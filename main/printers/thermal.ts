@@ -3212,10 +3212,12 @@ export function buildZReportBody(
       ? {
           manualOrderCents: Number(z.discounts.manual_order_cents) || 0,
           manualItemCents: Number(z.discounts.manual_item_cents) || 0,
-          offers: (Array.isArray(z.discounts.offers) ? z.discounts.offers : []).map((row: any) => ({
-            name: String(row?.name || row?.offer_id || ''),
-            discountCents: Number(row?.discount_cents) || 0,
-          })),
+          offers: (Array.isArray(z.discounts.offers) ? z.discounts.offers : []).map(
+            (row: { name?: unknown; offer_id?: unknown; discount_cents?: unknown }) => ({
+              name: String(row?.name || row?.offer_id || ''),
+              discountCents: Number(row?.discount_cents) || 0,
+            }),
+          ),
         }
       : null,
     expectedCashCents: Number(z?.expected_cash_cents) || 0,
