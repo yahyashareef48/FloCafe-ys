@@ -66,7 +66,7 @@ export function useTaxPreview(
       variant_id: item.variant?.id ?? null,
       quantity: item.quantity,
       addons: item.addons.map((a) => ({
-        price: Number(a.price),
+        id: a.id,
         quantity: Number(a.quantity) || 1,
       })),
       discount_amount: 0,

@@ -1,7 +1,7 @@
 import Decimal from 'decimal.js';
 import { getDatabase, getSettingValue } from '../db';
 import { normalizeOverridePrice } from './item-price-override';
-import { priceLine, type PricedLine } from './order-pricing';
+import { priceLine, resolveItemAddons, type PricedLine } from './order-pricing';
 import { resolveOrderItemVariant } from './product-variants';
 import { getBundledCountryPack } from '../tax-packs/bundled';
 import {
@@ -1542,6 +1542,12 @@ export async function calculateTaxPreview(req: any, res: any): Promise<void> {
       const rawQty = Number(itemData.quantity);
       const quantity = Number.isFinite(rawQty) && rawQty > 0 ? rawQty : 1;
       const rawDisc = Number(itemData.discount_amount);
+      let addons: ReturnType<typeof resolveItemAddons>;
+      try {
+        addons = resolveItemAddons(db, product.id, itemData.addons, quantity);
+      } catch (err: any) {
+        throw Object.assign(new Error(err?.message || 'Invalid add-ons'), { statusCode: 400 });
+      }
       const line = priceLine({
         product,
         variant,
@@ -1551,7 +1557,7 @@ export async function calculateTaxPreview(req: any, res: any): Promise<void> {
           itemData.price_override && Number.isFinite(overridePrice) && overridePrice >= 0
             ? normalizeOverridePrice(overridePrice, decimals)
             : undefined,
-        addons: itemData.addons,
+        addons,
         manualDiscount: Number.isFinite(rawDisc) && rawDisc >= 0 ? rawDisc : 0,
       });
 

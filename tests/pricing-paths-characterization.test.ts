@@ -1344,20 +1344,20 @@ async function main() {
     });
     assertEqualOrThrow(previewTampered.status, 200, 'tampered add-on preview answers');
     expectFields(
-      'tax preview trusts the client add-on price over the catalog price',
+      'tax preview prices add-ons from the catalog, not the client price',
       previewTampered.data.items[0],
       {
-        subtotal: (12500 * 2 + 100 * 2) / 100,
-        tax_amount: (630 + 630) / 100,
-        total: (25200 + 1260) / 100,
+        subtotal: (12500 * 2 + 1500 * 2) / 100,
+        tax_amount: (700 + 700) / 100,
+        total: (28000 + 1400) / 100,
       },
     );
-    expectFields('tax preview totals use the client add-on price', previewTampered.data.summary, {
-      subtotal: 25200 / 100,
-      tax_amount: (1260 + 100) / 100,
-      service_charge: 2520 / 100,
+    expectFields('tax preview totals use the catalog add-on price', previewTampered.data.summary, {
+      subtotal: 28000 / 100,
+      tax_amount: (1400 + 100) / 100,
+      service_charge: 2800 / 100,
       packaging_charge: 20,
-      total: (25200 + 1360 + 2000 + 2520) / 100,
+      total: (28000 + 1500 + 2000 + 2800) / 100,
     });
     const previewPriceless = await call('POST', '/api/tax/preview', {
       order_type: 'dine_in',
@@ -1367,12 +1367,12 @@ async function main() {
     });
     assertEqualOrThrow(previewPriceless.status, 200, 'priceless add-on preview answers');
     expectFields(
-      'tax preview prices an add-on sent without a price at zero',
+      'tax preview prices an add-on sent without a price from the catalog',
       previewPriceless.data.items[0],
       {
-        subtotal: (12500 * 2) / 100,
-        tax_amount: (625 + 625) / 100,
-        total: (25000 + 1250) / 100,
+        subtotal: (12500 * 2 + 1500 * 2) / 100,
+        tax_amount: (700 + 700) / 100,
+        total: (28000 + 1400) / 100,
       },
     );
 
