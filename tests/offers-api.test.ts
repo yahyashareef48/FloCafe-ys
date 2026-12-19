@@ -1517,6 +1517,28 @@ async function reservedTableCustomer(ctx: Ctx) {
   await pauseOffer(ctx, regular);
 }
 
+async function offerListStates(ctx: Ctx) {
+  console.log('\n19. The offers list says live only while an offer applies');
+  const weekdays = await createOffer(
+    ctx,
+    happyHourCoffee({
+      name: 'Weekday happy hour',
+      schedule: { windows: [{ days: [1, 2, 3, 4, 5], start: '16:00', end: '18:00' }] },
+    }),
+  );
+  const stateAt = async (time: string, date: string) => {
+    clockAt(time, date);
+    const row = (await ctx.call('GET', '/api/offers')).data.offers.find(
+      (offer: { id: string }) => offer.id === weekdays,
+    );
+    return [row.state, row.live_now];
+  };
+  assert.deepEqual(await stateAt('16:30', '2026-06-05'), ['live', true], 'Friday 16:30');
+  assert.deepEqual(await stateAt('19:00', '2026-06-05'), ['scheduled', false], 'Friday 19:00');
+  assert.deepEqual(await stateAt('16:30', '2026-06-07'), ['scheduled', false], 'Sunday 16:30');
+  await pauseOffer(ctx, weekdays);
+}
+
 async function salesWipe(ctx: Ctx) {
   console.log('\n12. The sales wipe keeps offers and drops their order rows (scenario 13)');
   const { db } = ctx;
@@ -1625,6 +1647,7 @@ async function main() {
     await offersSwitchedOff(ctx);
     await pauseOffer(ctx, offerId);
     await reservedTableCustomer(ctx);
+    await offerListStates(ctx);
     await salesWipe(ctx);
     console.log('\nAll offers API checks passed');
   } finally {

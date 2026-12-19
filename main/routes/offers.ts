@@ -92,10 +92,10 @@ function offerState(
   if (row.status === 'archived') return 'archived';
   if (row.status === 'paused') return 'paused';
   if (liveNow) return 'live';
-  const { dateFrom, dateTo } = definition.schedule ?? {};
+  const { dateTo } = definition.schedule ?? {};
   if (dateTo && today > dateTo) return 'ended';
-  if (dateFrom && today < dateFrom) return 'scheduled';
-  return 'live';
+  // Before its start date, or outside its time windows and weekdays today.
+  return 'scheduled';
 }
 
 function toOfferRow(row: StoredOfferRow, decimals: number, at: OfferLocalInstant) {
