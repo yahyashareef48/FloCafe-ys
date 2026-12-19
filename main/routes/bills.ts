@@ -60,6 +60,7 @@ import {
 } from '../services/tax';
 import { applyPayableRounding } from '../services/tax-engine';
 import { calculateOrderTotals, recomputeOrderTotals } from '../services/orders';
+import { manualOrderDiscount, orderCharges, repriceOrder } from '../services/order-pricing';
 import {
   chargeIdsAfterToggle,
   getChargeDefinitions,
@@ -4777,58 +4778,33 @@ router.post(
           );
         }
 
-        const freshTotals = calculateOrderTotals(db, currentBill.order_id);
-        let freshDiscountAmount: number;
-        if (type === 'percentage') {
-          freshDiscountAmount = (freshTotals.subtotal * value) / 100;
-        } else {
-          freshDiscountAmount = Math.min(value, freshTotals.subtotal);
-        }
-        freshDiscountAmount = Number(freshDiscountAmount.toFixed(decimals));
-
-        const freshCustomer = currentBill.customer_id
-          ? ((db.prepare('SELECT * FROM customers WHERE id = ?').get(currentBill.customer_id) as
-              | Customer
-              | undefined) ?? null)
-          : null;
-        const freshResolvedCharges = resolveOrderCharges({
-          definitions: getChargeDefinitions(),
-          orderType: currentOrder.type,
-          subtotal: freshTotals.subtotal,
-          discountAmount: freshDiscountAmount,
-          currency,
-          existingBreakdown: currentBill.charges_breakdown ?? currentOrder.charges_breakdown,
-        });
-        const freshAppliedCharges = freshResolvedCharges.configured
-          ? freshResolvedCharges.charges
-          : undefined;
-        const freshServiceCharge = freshResolvedCharges.ownsServiceChargeColumn
-          ? freshResolvedCharges.columns.service_charge
-          : Number(currentBill.service_charge) || 0;
-        const freshPackagingCharge = freshResolvedCharges.ownsPackagingChargeColumn
-          ? freshResolvedCharges.columns.packaging_charge
-          : Number(currentBill.packaging_charge) || 0;
-        const freshChargesBreakdown = freshResolvedCharges.configured
-          ? serializeAppliedCharges(freshResolvedCharges.charges)
-          : (currentBill.charges_breakdown ?? currentOrder.charges_breakdown ?? null);
-
-        const { taxRollup: freshTaxRollup, total: freshExactTotal } = recomputeOrderTotals({
-          tenantInfo,
-          chargeContext: {
-            ...currentOrder,
-            packaging_charge: freshPackagingCharge,
-            delivery_charge: currentBill.delivery_charge || 0,
-            service_charge: freshServiceCharge,
-          },
-          customer: freshCustomer,
-          totals: freshTotals,
-          discountAmount: freshDiscountAmount,
+        db.prepare(
+          'UPDATE orders SET discount_type = ?, discount_value = ?, discount_reason = ? WHERE id = ?',
+        ).run(type, value, reason || null, currentBill.order_id);
+        const repriced = repriceOrder(db, currentBill.order_id, {
+          at: now(),
+          customer: currentBill.customer_id
+            ? ((db.prepare('SELECT * FROM customers WHERE id = ?').get(currentBill.customer_id) as
+                | Customer
+                | undefined) ?? null)
+            : null,
+          orderDiscount: (subtotal) => manualOrderDiscount(type, value, subtotal, decimals),
+          charges: (order, subtotal, discountAmount) =>
+            orderCharges(
+              {
+                ...order,
+                charges_breakdown: currentBill.charges_breakdown ?? order.charges_breakdown,
+                service_charge: currentBill.service_charge,
+                packaging_charge: currentBill.packaging_charge,
+              },
+              subtotal,
+              discountAmount,
+            ),
           taxScaling: 'always',
-          appliedCharges: freshAppliedCharges,
+          syncBills: false,
         });
-        const freshTaxBreakdownJson = JSON.stringify(freshTaxRollup.breakdowns);
         const { total: freshNewTotal, adjustment: freshNewRoundOff } = applyPayableRounding(
-          freshExactTotal,
+          repriced.total,
           pack,
           currency,
         );
@@ -4852,6 +4828,8 @@ router.post(
         );
         const isNowPaid = freshPaidAmount > 0 && freshNewBalance === 0 && kitchenStatus.allowed;
 
+        // orders.total stays the exact, unrounded amount — only the bill (the
+        // settlement boundary) holds the pack-rounded payable total (#170).
         db.prepare(`
         UPDATE bills SET subtotal = ?, discount_amount = ?, discount_type = ?, discount_value = ?,
           discount_reason = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?,
@@ -4862,17 +4840,17 @@ router.post(
           updated_at = ?
         WHERE id = ?
       `).run(
-          freshTotals.subtotal,
-          freshDiscountAmount,
+          repriced.subtotal,
+          repriced.discountAmount,
           type,
           value,
           reason || null,
-          freshTaxRollup.taxAmount,
-          freshTaxBreakdownJson,
-          freshTaxRollup.snapshotJson,
-          freshServiceCharge,
-          freshPackagingCharge,
-          freshChargesBreakdown,
+          repriced.taxRollup.taxAmount,
+          JSON.stringify(repriced.taxRollup.breakdowns),
+          repriced.taxRollup.snapshotJson,
+          repriced.serviceCharge,
+          repriced.packagingCharge,
+          repriced.chargesJson,
           freshNewTotal,
           freshNewRoundOff,
           freshNewBalance,
@@ -4881,32 +4859,6 @@ router.post(
           now(),
           now(),
           req.params.id,
-        );
-
-        // orders.total stays the exact, unrounded amount — only the bill (the
-        // settlement boundary) holds the pack-rounded payable total (#170).
-        db.prepare(`
-        UPDATE orders SET subtotal = ?, discount_amount = ?, discount_type = ?, discount_value = ?,
-          discount_reason = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?,
-          service_charge = ?, packaging_charge = ?, charges_breakdown = ?,
-          total = ?, round_off = ?, updated_at = ?
-        WHERE id = ?
-      `).run(
-          freshTotals.subtotal,
-          freshDiscountAmount,
-          type,
-          value,
-          reason || null,
-          freshTaxRollup.taxAmount,
-          freshTaxBreakdownJson,
-          freshTaxRollup.snapshotJson,
-          freshServiceCharge,
-          freshPackagingCharge,
-          freshChargesBreakdown,
-          freshExactTotal,
-          0,
-          now(),
-          currentBill.order_id,
         );
 
         if (isNowPaid) {

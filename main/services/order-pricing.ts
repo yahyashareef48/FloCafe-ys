@@ -209,6 +209,8 @@ export function manualOrderDiscount(
 export interface RepriceOrderContext {
   /** Stamped on the order row; the price itself never depends on the clock. */
   at: string;
+  /** The customer tax is worked out for; defaults to the order's. */
+  customer?: Customer | null;
   /** The manual order discount for this subtotal; defaults to rescaling the stored one. */
   orderDiscount?: (subtotal: number, order: PricedOrderRow) => number;
   /** The charges to apply; defaults to re-resolving the order's own. */
@@ -252,11 +254,14 @@ export function repriceOrder(
     currency: getTenantCurrency(),
     taxes_enabled: getSettingValue('taxes_enabled') === 'true',
   };
-  const customer = order.customer_id
-    ? ((db.prepare('SELECT * FROM customers WHERE id = ?').get(order.customer_id) as
-        | Customer
-        | undefined) ?? null)
-    : null;
+  const customer =
+    ctx.customer !== undefined
+      ? ctx.customer
+      : order.customer_id
+        ? ((db.prepare('SELECT * FROM customers WHERE id = ?').get(order.customer_id) as
+            | Customer
+            | undefined) ?? null)
+        : null;
   const totals = calculateOrderTotals(db, orderId);
   const discountAmount = ctx.orderDiscount
     ? ctx.orderDiscount(totals.subtotal, order)
