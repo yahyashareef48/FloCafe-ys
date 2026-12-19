@@ -33,7 +33,7 @@ import {
 } from '../services/tax';
 import { applyPayableRounding } from '../services/tax-engine';
 import { calculateOrderTotals, recomputeOrderTotals } from '../services/orders';
-import { lineDiscount, type LineDiscount } from '../services/order-pricing';
+import { lineDiscount, priceLine, type PricedLine } from '../services/order-pricing';
 import {
   buildAppliedCharges,
   ChargeValidationError,
@@ -1795,12 +1795,9 @@ router.post(
           product: ProductRow;
           quantity: number;
           variant: ReturnType<typeof resolveOrderItemVariant>;
-          unitPrice: number;
-          menuUnitPrice: number;
           priceOverride: PriceOverrideInput | null;
           deduction: ReturnType<typeof resolveInventoryDeduction>;
-          itemSubtotal: number;
-          itemDiscount: LineDiscount;
+          line: PricedLine;
           itemId: string;
         }> = [];
 
@@ -1816,16 +1813,8 @@ router.post(
           }
 
           const quantity = item.quantity;
-          // Item discounts are applied via dedicated discount routes, not creation.
-          const itemDiscount = lineDiscount(0);
-
-          // Validate quantity and price
           validateProductQuantity(product, quantity);
           const variant = resolveOrderItemVariant(db, product, item, isOnlineOrder);
-          let unitPrice = variant
-            ? variantUnitPrice(variant, isOnlineOrder)
-            : parseFloat(product.price);
-          const menuUnitPrice = unitPrice;
           let priceOverride: PriceOverrideInput | null = null;
           if (item.price_override !== undefined && item.price_override !== null) {
             if (!hasPermission(authenticatedUserId, ITEM_PRICE_OVERRIDE_PERMISSION)) {
@@ -1837,39 +1826,17 @@ router.post(
               item.price_override,
               getCurrencyFractionDigits(getTenantCurrency()),
             );
-            unitPrice = priceOverride.price;
           }
           const deduction = resolveInventoryDeduction(product, quantity, variant);
-          if (unitPrice < 0 || !Number.isFinite(unitPrice)) {
-            throw Object.assign(
-              new Error(`Invalid price for ${product.name}: must be a non-negative number`),
-              { statusCode: 400 },
-            );
-          }
-
-          let itemSubtotal = unitPrice * quantity;
-          if (item.addons && Array.isArray(item.addons)) {
-            for (const addon of item.addons) {
-              if (!addon) continue;
-              if (addon.quantity !== undefined) {
-                if (
-                  typeof addon.quantity !== 'number' ||
-                  !Number.isInteger(addon.quantity) ||
-                  addon.quantity <= 0
-                ) {
-                  throw Object.assign(
-                    new Error(
-                      `Invalid add-on quantity for ${addon.name || 'addon'}: must be a positive integer`,
-                    ),
-                    { statusCode: 400 },
-                  );
-                }
-              }
-              const addonQty = addon.quantity || 1;
-              itemSubtotal += (addon.price || 0) * addonQty * quantity;
-            }
-          }
-          itemSubtotal = Math.max(0, itemSubtotal - itemDiscount.discount_amount);
+          // Item discounts are applied via dedicated discount routes, not creation.
+          const line = priceLine({
+            product,
+            variant,
+            isOnlineOrder,
+            quantity,
+            overridePrice: priceOverride?.price,
+            addons: item.addons,
+          });
 
           const itemId = String(item.id || item.product_id || idx + 1);
           validatedItems.push({
@@ -1877,17 +1844,14 @@ router.post(
             product,
             quantity,
             variant,
-            unitPrice,
-            menuUnitPrice,
             priceOverride,
             deduction,
-            itemSubtotal,
-            itemDiscount,
+            line,
             itemId,
           });
         }
 
-        const itemsSubtotal = validatedItems.reduce((acc, v) => acc + v.itemSubtotal, 0);
+        const itemsSubtotal = validatedItems.reduce((acc, v) => acc + v.line.subtotal, 0);
 
         const currency = getTenantCurrency();
         const decimals = getCurrencyFractionDigits(currency);
@@ -1921,7 +1885,7 @@ router.post(
             items: validatedItems.map((v, idx) => ({
               lineId: `line-${String(idx + 1).padStart(4, '0')}:${v.itemId}`,
               product: v.product,
-              taxableAmount: v.itemSubtotal,
+              taxableAmount: v.line.subtotal,
             })),
             chargeContext: appliedChargeContext,
             customer,
@@ -1929,18 +1893,8 @@ router.post(
         );
 
         for (let idx = 0; idx < validatedItems.length; idx++) {
-          const {
-            item,
-            product,
-            quantity,
-            variant,
-            unitPrice,
-            menuUnitPrice,
-            priceOverride,
-            deduction,
-            itemSubtotal,
-            itemDiscount,
-          } = validatedItems[idx];
+          const { item, product, quantity, variant, priceOverride, deduction, line } =
+            validatedItems[idx];
           const taxResult = documentTaxResults[idx];
 
           totalTax += taxResult.tax_amount;
@@ -1956,8 +1910,8 @@ router.post(
           allTaxSnapshots.push(itemTaxSnapshotJson);
 
           const itemTotal =
-            itemSubtotal + (taxResult.tax_type === 'inclusive' ? 0 : taxResult.tax_amount);
-          subtotal += itemSubtotal;
+            line.subtotal + (taxResult.tax_type === 'inclusive' ? 0 : taxResult.tax_amount);
+          subtotal += line.subtotal;
 
           const itemCreatedAt = now();
           const recipeSnapshot = buildRecipeSnapshot(
@@ -1974,19 +1928,19 @@ router.post(
             variant ? variant.id : null,
             product.name,
             product.sku,
-            unitPrice,
+            line.unitPrice,
             quantity,
             deduction ? deduction.deductedQuantity : 0,
             deduction ? deduction.productId : null,
             deduction?.variantId ?? null,
-            itemSubtotal,
+            line.subtotal,
             taxResult.tax_amount,
             JSON.stringify(taxResult.tax_breakdown),
             itemTaxSnapshotJson,
             taxResult.tax_type,
-            itemDiscount.discount_amount,
-            itemDiscount.offer_discount_amount,
-            itemDiscount.manual_discount_amount,
+            line.discount_amount,
+            line.offer_discount_amount,
+            line.manual_discount_amount,
             itemTotal,
             variant
               ? variantSelectionSnapshot(variant)
@@ -2003,7 +1957,7 @@ router.post(
           insertOrderItemAddons(db, insertItemResult.lastInsertRowid, item.addons, itemCreatedAt);
           if (priceOverride) {
             markItemPriceOverridden(db, insertItemResult.lastInsertRowid, {
-              originalUnitPrice: menuUnitPrice,
+              originalUnitPrice: line.menuUnitPrice,
               reason: priceOverride.reason,
               actorUserId: authenticatedUserId,
               at: itemCreatedAt,
@@ -2014,7 +1968,7 @@ router.post(
               actorUserId: authenticatedUserId,
               action: 'item_price_overridden',
               details: {
-                original_unit_price: menuUnitPrice,
+                original_unit_price: line.menuUnitPrice,
                 new_unit_price: priceOverride.price,
                 reason: priceOverride.reason,
               },
