@@ -19,6 +19,7 @@ import {
   utcDayBounds,
 } from '../shared/business-date';
 import { getCurrencyFractionDigits, resolveRegionalSnapshot } from './countries';
+import { now } from './services/clock';
 
 const USER_ROLE_SQL_CHECK = `CHECK (role IN (${ROLE_KEYS.map((role) => `'${role}'`).join(', ')}))`;
 
@@ -8951,11 +8952,6 @@ export function generateBillNumber(): string {
     .join('-');
 }
 
-export function now(): string {
-  // Returns SQLite CURRENT_TIMESTAMP format (`YYYY-MM-DD HH:MM:SS`, UTC).
-  return new Date().toISOString().replace('T', ' ').replace(/\..*$/, '');
-}
-
 /** Records who performed an order/item mutation (docs/reference/product-invariants.md). */
 export function recordOrderAudit(
   db: ReturnType<typeof getDatabase>,
@@ -8997,7 +8993,7 @@ export function utcTodayDate(): string {
 // release: every remaining import of a business-date symbol from this module is
 // visible in review instead of hidden behind a silent copy. Delete them and
 // repoint the importers in a follow-on, or the move is cosmetic.
-export { dayBoundsInTimezone, utcDayBounds };
+export { dayBoundsInTimezone, utcDayBounds, now };
 
 /** Deprecated positional alias of `businessDateForInstant`, kept so the existing
  *  `localDateInTimezone(instant, timezone, startTime)` importers keep their exact
