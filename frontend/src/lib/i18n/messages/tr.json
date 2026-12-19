@@ -1582,7 +1582,9 @@
       "wrapHint": "Bir sonraki satır taşarsa daha küçük bir sütun değeri seçin.",
       "success": "Bu metni okuyabiliyorsanız yazıcınız başarıyla çalışıyor!"
     },
-    "cutHere": "Buradan kesin"
+    "cutHere": "Buradan kesin",
+    "offerLine": "Kampanya",
+    "youSaved": "Kazancınız"
   },
   "products": {
     "includeDescriptions": "Açıklamaları dahil et",

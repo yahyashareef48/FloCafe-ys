@@ -16,7 +16,7 @@ import {
   resolveTenantCurrency,
 } from '@/lib/countries';
 import { formatDate } from './format-date';
-import { shouldShowCustomerNumber } from '@print/document';
+import { itemDiscountSnapshots, shouldShowCustomerNumber, youSavedAmount } from '@print/document';
 import { formatTaxComponentLabel, resolveTaxComponents } from './tax-components';
 import {
   hasUnsupportedPrinterChars,
@@ -73,6 +73,8 @@ export interface TaxBillOptions {
   language?: string;
   /** Selected thermal text capabilities; defaults to generic ESC/POS safety. */
   capabilities?: ThermalPrinterCapabilities;
+  /** Offers are enabled: print item discount lines and "You saved". Default: false */
+  showSavings?: boolean;
 }
 
 // Paper-size fallback only. Callers that know the configured printer pass
@@ -203,6 +205,7 @@ export function buildTaxBillBytes(
     rawEscPos = true,
     arabicShaping = false,
     language = 'en',
+    showSavings = false,
   } = opts;
   const labelFor = (key: string): string => printLabelResolver(key, language);
   const cols = opts.columns ?? CHARS[paperWidth];
@@ -446,9 +449,17 @@ export function buildTaxBillBytes(
   enc.rule({ style: 'single' });
 
   const items = (order?.items ?? []).filter((item) => !isExcludedFromBillReceipt(item?.status));
-  for (const item of items) {
+  const itemDiscounts = items.map((item) => (showSavings ? itemDiscountSnapshots(item) : []));
+  for (const [itemIndex, item] of items.entries()) {
+    const discounts = itemDiscounts[itemIndex];
     const line = formatItemHeading(item.product_name, item.variant_selection);
-    const amount = formatAmount(item.total, currency, amountLocale, trimDecimals, rawEscPos);
+    const amount = formatAmount(
+      Number(item.total) + discounts.reduce((sum, discount) => sum + discount.amount, 0),
+      currency,
+      amountLocale,
+      trimDecimals,
+      rawEscPos,
+    );
 
     writeSafeFinancialRow(line, amount);
 
@@ -498,6 +509,13 @@ export function buildTaxBillBytes(
             language,
           ).newline();
       }
+    }
+
+    for (const discount of discounts) {
+      writeSafeFinancialRow(
+        `   ${discount.kind === 'offer' && discount.name.trim() ? discount.name : labelFor(discount.kind === 'offer' ? 'print.offerLine' : 'pos.discount')}`,
+        `-${formatAmount(discount.amount, currency, amountLocale, trimDecimals, rawEscPos)}`,
+      );
     }
   }
 
@@ -572,6 +590,23 @@ export function buildTaxBillBytes(
     formatAmount(bill.total, currency, amountLocale, trimDecimals, rawEscPos),
   );
   enc.width(1).bold(false);
+  const youSaved = showSavings
+    ? youSavedAmount(
+        {
+          discountAmount: Number(bill.discount_amount) || 0,
+          ...(bill.offer_discount_amount !== undefined && bill.offer_discount_amount !== null
+            ? { offerDiscountAmount: Number(bill.offer_discount_amount) || 0 }
+            : {}),
+        },
+        itemDiscounts.map((discounts) => ({ discounts })),
+      )
+    : 0;
+  if (youSaved > 0) {
+    writeSafeFinancialRow(
+      labelFor('print.youSaved'),
+      formatAmount(youSaved, currency, amountLocale, trimDecimals, rawEscPos),
+    );
+  }
 
   // ── Payment Details ───────────────────────────────────────────────────────
   if (bill.payment_details && bill.payment_details.length > 0) {

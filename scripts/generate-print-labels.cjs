@@ -161,6 +161,8 @@ const PRINT_NAMESPACE_KEYS = [
   'print.test.wrapHint',
   'print.test.success',
   'print.cutHere',
+  'print.offerLine',
+  'print.youSaved',
 ];
 
 /**

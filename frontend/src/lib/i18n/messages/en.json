@@ -1582,7 +1582,9 @@
       "wrapHint": "If the next line wraps, choose a smaller column value.",
       "success": "If you can read this, your printer is working!"
     },
-    "cutHere": "Cut here"
+    "cutHere": "Cut here",
+    "offerLine": "Offer",
+    "youSaved": "You saved"
   },
   "products": {
     "includeDescriptions": "Include descriptions",

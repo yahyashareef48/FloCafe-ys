@@ -106,6 +106,8 @@ export interface ReceiptOptions {
   languages?: ResolvedPrintLanguages;
   /** Selected thermal text capabilities; defaults to generic ESC/POS safety. */
   capabilities?: ThermalPrinterCapabilities;
+  /** Offers are enabled: print item discount lines and "You saved". Default: false */
+  showSavings?: boolean;
 }
 
 function printReprintBanner(
@@ -358,6 +360,7 @@ function buildReceiptEnvironment(
     highlightToken: opts.highlightToken,
     isReprint: opts.isReprint,
     trimDecimals: opts.trimDecimals,
+    showSavings: opts.showSavings,
     languages,
   });
   return {
@@ -705,6 +708,23 @@ export function buildClassicReceiptBytes(
       }
     }
 
+    for (const discount of row.discounts ?? []) {
+      safePrinterText(
+        enc,
+        padRow(
+          truncate(`  ${labelOf(discount.label)}`, cols - 8),
+          `-${formatAmount(discount.amount, currency, locale, opts.trimDecimals === true, fractionDigits)}`,
+          cols,
+        ),
+        warnings,
+        false,
+        arabicShaping,
+        undefined,
+        undefined,
+        true,
+      ).newline();
+    }
+
     // Special instructions
     if (row.specialInstructions) {
       safePrinterText(
@@ -898,6 +918,28 @@ export function buildClassicReceiptBytes(
       true,
     );
     enc.bold(false).newline();
+    if (totals.youSaved) {
+      safePrinterText(
+        enc,
+        padRow(
+          labelOf(totals.youSaved.label),
+          formatAmount(
+            totals.youSaved.amount,
+            currency,
+            locale,
+            opts.trimDecimals === true,
+            fractionDigits,
+          ),
+          cols,
+        ),
+        warnings,
+        false,
+        arabicShaping,
+        undefined,
+        undefined,
+        true,
+      ).newline();
+    }
     enc.rule({ style: 'single' });
   }
 
@@ -1227,6 +1269,22 @@ export function buildCompactReceiptBytes(
         safePrinterText(enc, addonLabel, warnings, false, arabicShaping).newline();
       }
     }
+    for (const discount of row.discounts ?? []) {
+      safePrinterText(
+        enc,
+        padRow(
+          truncate(`  ${labelOf(discount.label)}`, cols - 8),
+          `-${formatAmount(discount.amount, currency, locale, trim, fractionDigits)}`,
+          cols,
+        ),
+        warnings,
+        false,
+        arabicShaping,
+        undefined,
+        undefined,
+        true,
+      ).newline();
+    }
     if (row.specialInstructions) {
       safePrinterText(
         enc,
@@ -1379,6 +1437,22 @@ export function buildCompactReceiptBytes(
       true,
     );
     enc.bold(false).newline();
+    if (totals.youSaved) {
+      safePrinterText(
+        enc,
+        padRow(
+          labelOf(totals.youSaved.label),
+          formatAmount(totals.youSaved.amount, currency, locale, trim, fractionDigits),
+          cols,
+        ),
+        warnings,
+        false,
+        arabicShaping,
+        undefined,
+        undefined,
+        true,
+      ).newline();
+    }
   }
 
   for (const line of payments?.lines ?? []) {

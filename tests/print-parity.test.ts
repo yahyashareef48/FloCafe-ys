@@ -167,6 +167,38 @@ export function buildParityFixtures() {
   return { order, bill, business, tenant };
 }
 
+/**
+ * The parity order with offer savings: a "Happy hour" offer of 50 on the first
+ * line and a manual item discount of 20 on the long-name line. Line totals and
+ * the bill are net of both, so offers on and off print the same money.
+ */
+export function withOfferSavings<T extends { order: any; bill: any }>(fixtures: T): T {
+  const items = fixtures.order.items.map((item: any) => {
+    if (item.product_name === LATIN_ITEM) {
+      return {
+        ...item,
+        total: item.total - 50,
+        offer_discount_amount: 50,
+        manual_discount_amount: 0,
+        offers: [{ offer_id: 'happy-hour', name: 'Happy hour', amount: 50, free_qty: 0 }],
+      };
+    }
+    if (item.product_name === LONG_ITEM) {
+      return { ...item, total: item.total - 20, manual_discount_amount: 20, offers: [] };
+    }
+    return item;
+  });
+  const order = { ...fixtures.order, items };
+  const bill = {
+    ...fixtures.bill,
+    subtotal: fixtures.bill.subtotal - 70,
+    total: fixtures.bill.total - 70,
+    offer_discount_amount: 50,
+    order,
+  };
+  return { ...fixtures, order, bill };
+}
+
 type Warnings = import('../frontend/src/lib/printer/warnings').PrintWarning[];
 
 /** Digit-normalizing content probe: immune to grouping/locale separator styles. */
@@ -1283,6 +1315,199 @@ function run(): void {
       warn(
         !normalized.includes(normalizeSemanticContent(ADDRESS_LABEL)),
         `${renderer}: no address label without an address`,
+      );
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // 2f. Offer savings — with offers on, every receipt path prints each
+  //     line's discount under it and a "You saved" row; with offers off the
+  //     same bill prints exactly as before.
+  // ------------------------------------------------------------------
+  section('Offer savings across receipt paths');
+  {
+    const offerFixtures = withOfferSavings({ order, bill });
+    const offerBill = offerFixtures.bill;
+    const offerOrder = offerFixtures.order;
+    const renderAll = (offersOn: boolean): Array<[string, string]> => {
+      const biz = { ...business, offers_enabled: offersOn };
+      const rendered: Array<[string, string]> = [];
+      for (const cols of WIDTH_LADDER) {
+        for (const template of ['classic', 'compact'] as const) {
+          rendered.push([
+            `backend/${template}@${cols}`,
+            escPosToText(
+              formatReceipt(
+                offerOrder,
+                offerBill,
+                biz,
+                template,
+                cols,
+                true,
+                false,
+                'full',
+                [],
+                false,
+                'en',
+              ),
+            ),
+          ]);
+        }
+      }
+      const feOpts = {
+        paperWidth: 80 as const,
+        useUnicode: true,
+        languages: ['en'],
+        showSavings: offersOn,
+      };
+      rendered.push(
+        [
+          'webusb/classic',
+          new TextDecoder().decode(
+            fe.receiptEncoder.buildClassicReceiptBytes(offerBill, tenant as any, feOpts, []),
+          ),
+        ],
+        [
+          'webusb/compact',
+          new TextDecoder().decode(
+            fe.receiptEncoder.buildCompactReceiptBytes(offerBill, tenant as any, feOpts, []),
+          ),
+        ],
+        [
+          'browser/html',
+          fe.webPrint.generateBillHtml(offerBill, tenant as any, {
+            paperSize: 'thermal80',
+            businessName: business.name,
+            languages: ['en'],
+            showSavings: offersOn,
+          }),
+        ],
+        [
+          'tax-bill',
+          new TextDecoder().decode(
+            fe.taxBillEncoder.buildTaxBillBytes(
+              offerBill,
+              tenant as any,
+              { paperWidth: 80, rawEscPos: true, language: 'en', showSavings: offersOn } as any,
+            ),
+          ),
+        ],
+      );
+      return rendered;
+    };
+    const YOU_SAVED = printLabel('en', 'print.youSaved');
+    const itemDiscountRow = (rows: string[]): string | undefined =>
+      rows.find(
+        (row) => /discount/i.test(row) && /-\D{0,6}20[.,]00/.test(row) && !/120[.,]00/.test(row),
+      );
+    const espressoRow = (rows: string[]): string =>
+      rows.find((row) => row.includes(LATIN_ITEM)) ?? '';
+
+    for (const [renderer, text] of renderAll(true)) {
+      const rows = contentRows(text);
+      const happyRow = rows.find((row) => row.includes('Happy hour')) ?? '';
+      warn(
+        /-\D{0,6}50[.,]00/.test(happyRow),
+        `${renderer}: the offer line reads "Happy hour -50.00"`,
+      );
+      warn(
+        itemDiscountRow(rows) !== undefined,
+        `${renderer}: the manual item discount prints as "Discount -20.00" under its line`,
+      );
+      warn(
+        rowAmountPresent(rows, new RegExp(YOU_SAVED, 'i'), 19000),
+        `${renderer}: "${YOU_SAVED}" is offers + item + bill discounts (190.00)`,
+      );
+      warn(
+        digitsOf(espressoRow(rows)).includes('50000'),
+        `${renderer}: the offer line's item prints its amount before the offer (500.00)`,
+      );
+      // The tax bill prints TOTAL double-width, so its amount wraps to the next row.
+      const totalPrinted =
+        renderer === 'tax-bill'
+          ? digitsOf(text).includes('104700')
+          : rowAmountPresent(rows, /total/i, 1047, /sub\s*total/i);
+      warn(totalPrinted, `${renderer}: the grand total is unchanged by the savings rows`);
+      warn(
+        rowAmountPresent(rows, /discount/i, 12000, /-\D{0,6}20[.,]00\s*$/),
+        `${renderer}: the bill Discount row stays the manual 120.00`,
+      );
+    }
+
+    for (const [renderer, text] of renderAll(false)) {
+      const rows = contentRows(text);
+      warn(!text.includes('Happy hour'), `${renderer}: offers off prints no offer line`);
+      warn(
+        !new RegExp(YOU_SAVED, 'i').test(text),
+        `${renderer}: offers off prints no "${YOU_SAVED}" row`,
+      );
+      warn(
+        itemDiscountRow(rows) === undefined,
+        `${renderer}: offers off prints no item discount line`,
+      );
+      warn(
+        digitsOf(espressoRow(rows)).includes('45000'),
+        `${renderer}: offers off prints the line's net amount as before (450.00)`,
+      );
+    }
+
+    // Offers off leaves the semantic document itself untouched.
+    {
+      const offData = buildBillPrintData(
+        offerOrder,
+        offerBill,
+        { ...business, offers_enabled: false },
+        false,
+      );
+      const offDocument = buildBillDocument(
+        offData,
+        buildBillPrintContext({ columns: 42, language: 'en', business }),
+      );
+      const json = JSON.stringify(offDocument);
+      warn(
+        !json.includes('"discounts"') && !json.includes('"youSaved"'),
+        'document: offers off adds no discount or "You saved" fields',
+      );
+      const onData = buildBillPrintData(
+        offerOrder,
+        offerBill,
+        { ...business, offers_enabled: true },
+        false,
+      );
+      const onDocument = buildBillDocument(
+        onData,
+        buildBillPrintContext({ columns: 42, language: 'en', business }),
+      );
+      const totals = onDocument.blocks.find((block) => block.kind === 'totals') as any;
+      warn(
+        totals?.youSaved?.amount === 190,
+        `document: "You saved" is 190 (got ${totals?.youSaved?.amount})`,
+      );
+      warn(totals?.discount?.amount === 120, 'document: the Discount row stays manual-only');
+    }
+
+    // Kitchen tickets carry no prices, so offers never reach them.
+    {
+      const pendingItems = offerOrder.items.map((item: any) => ({ ...item, status: 'pending' }));
+      const kot = escPosToText(
+        formatKOT(
+          { ...offerOrder, items: pendingItems },
+          pendingItems,
+          'Main Kitchen',
+          42,
+          false,
+          'full',
+          'en-US',
+          { timeZone: 'Asia/Kolkata' },
+          [],
+          false,
+          'en',
+        ),
+      );
+      warn(kot.includes(LATIN_ITEM), 'kot: the offer item itself is on the kitchen ticket');
+      warn(
+        !kot.includes('Happy hour') && !new RegExp(YOU_SAVED, 'i').test(kot),
+        'kot: no offer or savings rows on the kitchen ticket',
       );
     }
   }

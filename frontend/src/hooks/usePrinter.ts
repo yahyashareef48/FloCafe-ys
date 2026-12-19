@@ -16,6 +16,7 @@ import {
   type ReceiptOptions,
 } from '@/lib/printer/receipt-encoder';
 import { usePosSettingsStore } from '@/store/pos-settings';
+import { useOffersStore } from '@/store/offers';
 import { useAuthStore } from '@/store/auth';
 import {
   ensurePrintLanguagesLoaded,
@@ -167,6 +168,11 @@ interface PrinterState {
   copyLastReceiptHex: () => Promise<void>;
 }
 
+/** Bills print offer lines and "You saved" only while offers are on; an unknown state reads as off. */
+async function offersEnabledForPrint(): Promise<boolean> {
+  if (!useOffersStore.getState().active) await useOffersStore.getState().refreshActive();
+  return useOffersStore.getState().active?.enabled === true;
+}
 export const usePrinterStore = create<PrinterState>()(
   persist(
     (set, get) => ({
@@ -264,6 +270,8 @@ export const usePrinterStore = create<PrinterState>()(
             printerArabicShaping,
             printerTrimDecimals,
           } = usePosSettingsStore.getState();
+          const showSavings = await offersEnabledForPrint();
+          throwIfTenantChanged();
 
           const configuredPaperWidth: PaperWidth = printerPaperSize === 'thermal80' ? 80 : 58;
           // One width for every path this bill can take. The byte encoders, the
@@ -320,6 +328,7 @@ export const usePrinterStore = create<PrinterState>()(
                 useUnicode: printerUseUnicode,
                 isReprint,
                 trimDecimals: printerTrimDecimals,
+                showSavings,
               },
               reservedWindow,
             );
@@ -414,6 +423,7 @@ export const usePrinterStore = create<PrinterState>()(
             trimDecimals: printerTrimDecimals,
             languages,
             capabilities: nativeFallbackCapabilities(get().webusbPrinter?.capabilities),
+            showSavings,
           };
 
           let bytes: Uint8Array;
@@ -556,6 +566,8 @@ export const usePrinterStore = create<PrinterState>()(
             billShowTableNumber,
             billHighlightToken,
           } = usePosSettingsStore.getState();
+          const showSavings = await offersEnabledForPrint();
+          throwIfTenantChanged();
           const configuredPaperWidth: PaperWidth = printerPaperSize === 'thermal80' ? 80 : 58;
           const taxBillColumns = columnsForConfiguredPrinter(
             get().webusbPrinter?.paper_width,
@@ -601,6 +613,7 @@ export const usePrinterStore = create<PrinterState>()(
               highlightToken: billHighlightToken,
               useUnicode: printerUseUnicode,
               trimDecimals: printerTrimDecimals,
+              showSavings,
             });
             return browserWarnings;
           }
@@ -635,6 +648,7 @@ export const usePrinterStore = create<PrinterState>()(
               arabicShaping: printerArabicShaping,
               trimDecimals: printerTrimDecimals,
               rawEscPos: true,
+              showSavings,
               language: languages[0],
               capabilities: nativeFallbackCapabilities(get().webusbPrinter?.capabilities),
             },

@@ -1582,7 +1582,9 @@
       "wrapHint": "Wenn die nächste Zeile umbricht, wählen Sie eine kleinere Spaltenanzahl.",
       "success": "Wenn Sie dies lesen können, funktioniert Ihr Drucker!"
     },
-    "cutHere": "Hier abtrennen"
+    "cutHere": "Hier abtrennen",
+    "offerLine": "Angebot",
+    "youSaved": "Gespart"
   },
   "products": {
     "includeDescriptions": "Beschreibungen einschließen",

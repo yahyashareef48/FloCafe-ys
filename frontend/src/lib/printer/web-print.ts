@@ -100,6 +100,8 @@ export interface WebPrintOptions {
   language?: Language;
   /** Resolved receipt languages supplied by the caller's print policy. */
   languages?: ResolvedPrintLanguages;
+  /** Offers are enabled: print item discount lines and "You saved". */
+  showSavings?: boolean;
 }
 
 /** Resolve tax-id label printed on receipt (special case for Iranian Economic Code). */
@@ -258,6 +260,7 @@ export function generateBillHtml(
     highlightToken = false,
     isReprint = false,
     trimDecimals = false,
+    showSavings = false,
   } = opts;
 
   const languages = resolvePrintLanguages(opts);
@@ -284,6 +287,7 @@ export function generateBillHtml(
     highlightToken,
     isReprint,
     trimDecimals,
+    showSavings,
     languages,
   });
   const base = document.direction.base;
@@ -409,6 +413,7 @@ export function generateBillHtml(
             <td class="text-end num">${fmtAmount(row.unitPrice ?? 0)}</td>
             <td class="text-end num">${fmtAmount(row.amount)}</td>
           </tr>
+          ${(row.discounts ?? []).map((discount) => `<tr class="discount-row"><td colspan="3"><small>${escapeHtml(discount.label.primary)}</small></td><td class="text-end num">-${fmtAmount(discount.amount)}</td></tr>`).join('')}
         `,
           )
           .join('')}
@@ -451,6 +456,7 @@ export function generateBillHtml(
       ${totals.packagingCharge && !itemisedChargeIds.has('packaging_charge') ? `<tr><td>${escapeHtml(L.packagingCharge)}</td><td class="text-end num">${fmtAmount(totals.packagingCharge.amount)}</td></tr>` : ''}
       ${itemisedCharges.map((charge) => `<tr><td>${escapeHtml(charge.name)}</td><td class="text-end num">${fmtAmount(charge.amount)}</td></tr>`).join('')}
       <tr class="total-row"><td><strong>${escapeHtml(L.grandTotal)}</strong></td><td class="text-end num"><strong>${fmtAmount(totals.grandTotal.amount)}</strong></td></tr>
+      ${totals.youSaved ? `<tr><td>${escapeHtml(totals.youSaved.label.primary)}</td><td class="text-end num">${fmtAmount(totals.youSaved.amount)}</td></tr>` : ''}
       ${totals.pointsEarned ? `<tr><td>${escapeHtml(totals.pointsEarned.label.primary)}</td><td class="text-end num">${escapeHtml(totals.pointsEarned.points)} pts</td></tr>` : ''}
       ${totals.pointsBalance ? `<tr><td>${escapeHtml(totals.pointsBalance.label.primary)}</td><td class="text-end num">${escapeHtml(totals.pointsBalance.points)} pts</td></tr>` : ''}
       `
@@ -573,6 +579,7 @@ function getPaperStyles(size: PaperSize): string {
     .ltr { direction: ltr; unicode-bidi: isolate; }
     .text-muted { color: #666; }
     .text-italic { font-style: italic; color: #888; }
+    .items-table .discount-row td:first-child { padding-inline-start: 16px; }
   `;
 
   switch (size) {

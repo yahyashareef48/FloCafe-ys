@@ -1582,7 +1582,9 @@
       "wrapHint": "Si la ligne suivante passe à la ligne, choisissez un nombre de colonnes inférieur.",
       "success": "Si vous pouvez lire ceci, votre imprimante fonctionne !"
     },
-    "cutHere": "Couper ici"
+    "cutHere": "Couper ici",
+    "offerLine": "Offre",
+    "youSaved": "Vous économisez"
   },
   "products": {
     "includeDescriptions": "Inclure les descriptions",

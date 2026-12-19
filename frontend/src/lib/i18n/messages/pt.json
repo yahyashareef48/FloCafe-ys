@@ -1582,7 +1582,9 @@
       "wrapHint": "Se a próxima linha quebrar, escolha um valor de colunas menor.",
       "success": "Se você consegue ler isto, sua impressora está funcionando!"
     },
-    "cutHere": "Cortar aqui"
+    "cutHere": "Cortar aqui",
+    "offerLine": "Oferta",
+    "youSaved": "Você economizou"
   },
   "products": {
     "includeDescriptions": "Incluir descrições",

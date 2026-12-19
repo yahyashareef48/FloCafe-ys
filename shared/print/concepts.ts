@@ -77,6 +77,8 @@ export const PRINT_CONCEPT_IDS = [
   'print.test.wrapHint',
   'print.test.success',
   'print.cutHere',
+  'print.offerLine',
+  'print.youSaved',
   'receipt.billNumber',
   'receipt.date',
   'pos.tableLabel',

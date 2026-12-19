@@ -99,14 +99,22 @@ export interface ItemAddonSnapshot {
   readonly quantity?: number;
 }
 
+/** One saving on an item line: an applied offer by name, or the manual item discount. */
+export type ItemDiscountSnapshot =
+  | { readonly kind: 'offer'; readonly name: string; readonly amount: number }
+  | { readonly kind: 'manual'; readonly amount: number };
+
 /** One item row as printed truth. */
 export interface OrderItemSnapshot {
   readonly productName: string;
   readonly quantity: number;
   readonly unitPrice: number;
+  /** Line total after its discounts. */
   readonly total: number;
   readonly addons: readonly ItemAddonSnapshot[];
   readonly specialInstructions: string;
+  /** The line's discounts, already scaled to this bill; together they explain `total`. */
+  readonly discounts?: readonly ItemDiscountSnapshot[];
 }
 
 /** The order behind the bill, as printed truth. */
@@ -145,7 +153,10 @@ export interface TaxComponentSnapshot {
 export interface BillSnapshot {
   readonly billNumber: string;
   readonly subtotal: number;
+  /** Manual order or bill discount; offer savings live on the item lines. */
   readonly discountAmount: number;
+  /** Offer savings on this bill, when the bill carries them. */
+  readonly offerDiscountAmount?: number;
   readonly taxAmount: number;
   readonly total: number;
   /** Flat service charge, when the server-persisted bill carries one. */
@@ -196,6 +207,8 @@ export interface BusinessSnapshot {
   readonly showLogo?: boolean;
   readonly receiptLogo?: string;
   readonly receiptLogoRaster?: string;
+  /** Print item discount lines and "You saved"; true only while offers are enabled. */
+  readonly showSavings?: boolean;
 }
 
 /**
@@ -308,6 +321,13 @@ export interface ItemAddonValue {
   readonly quantity?: number;
 }
 
+/** One discount line under an item row; renderers print the amount negated. */
+export interface ItemDiscountValue {
+  /** The offer's name, or the manual-discount label. */
+  readonly label: SemanticLabel;
+  readonly amount: number;
+}
+
 /** One item row: semantic fields only — no layout widths, no byte tokens. */
 export interface ItemTableRow {
   readonly direction: TextDirection;
@@ -315,10 +335,12 @@ export interface ItemTableRow {
   readonly quantity: number;
   /** Per-unit price as printed truth, when the surface prints a rate column. */
   readonly unitPrice?: number;
-  /** Line total as printed truth. */
+  /** Line amount as printed truth: before its discount lines when it carries any. */
   readonly amount: number;
   readonly addons: readonly ItemAddonValue[];
   readonly specialInstructions: DirectionalText | null;
+  /** Present only when the line prints discount lines. */
+  readonly discounts?: readonly ItemDiscountValue[];
 }
 
 /** Column-header labels for the item table (concepts + resolved strings). */
@@ -377,6 +399,8 @@ export interface TotalsBlock {
    */
   readonly chargesBreakdown: string | null;
   readonly grandTotal: { readonly label: SemanticLabel; readonly amount: number };
+  /** Offers plus every discount, printed after the grand total; present only when shown. */
+  readonly youSaved?: { readonly label: SemanticLabel; readonly amount: number };
   readonly pointsRedeemed: { readonly label: SemanticLabel; readonly points: number } | null;
   readonly pointsEarned: { readonly label: SemanticLabel; readonly points: number } | null;
   readonly pointsBalance: { readonly label: SemanticLabel; readonly points: number } | null;
@@ -525,6 +549,60 @@ function toFiniteNumber(value: unknown): number {
   return Number.isFinite(numeric) ? numeric : 0;
 }
 
+function roundAmount(value: number): number {
+  return Math.round(value * 1e6) / 1e6;
+}
+
+/**
+ * The discounts a raw order-item payload carries: its applied `offers`, then its
+ * `manual_discount_amount`. Zero and malformed entries are dropped.
+ */
+export function itemDiscountSnapshots(
+  item:
+    | {
+        readonly offers?: unknown;
+        readonly manual_discount_amount?: unknown;
+      }
+    | null
+    | undefined,
+): ItemDiscountSnapshot[] {
+  const discounts: ItemDiscountSnapshot[] = [];
+  if (Array.isArray(item?.offers)) {
+    for (const offer of item.offers as unknown[]) {
+      if (offer === null || typeof offer !== 'object') continue;
+      const entry = offer as { name?: unknown; amount?: unknown };
+      const amount = toFiniteNumber(entry.amount);
+      if (amount > 0) discounts.push({ kind: 'offer', name: String(entry.name ?? ''), amount });
+    }
+  }
+  const manual = toFiniteNumber(item?.manual_discount_amount);
+  if (manual > 0) discounts.push({ kind: 'manual', amount: manual });
+  return discounts;
+}
+
+/**
+ * The receipt's "You saved" amount: the bill's offer savings (or, without one, the
+ * item offer lines), plus manual item discounts, plus the manual bill discount.
+ */
+export function youSavedAmount(
+  bill: Pick<BillSnapshot, 'discountAmount' | 'offerDiscountAmount'>,
+  items: readonly Pick<OrderItemSnapshot, 'discounts'>[],
+): number {
+  let itemOffers = 0;
+  let itemManual = 0;
+  for (const item of items) {
+    for (const discount of item.discounts ?? []) {
+      if (discount.kind === 'offer') itemOffers += toFiniteNumber(discount.amount);
+      else itemManual += toFiniteNumber(discount.amount);
+    }
+  }
+  const offers =
+    bill.offerDiscountAmount !== undefined ? toFiniteNumber(bill.offerDiscountAmount) : itemOffers;
+  return roundAmount(
+    Math.max(0, offers) + itemManual + Math.max(0, toFiniteNumber(bill.discountAmount)),
+  );
+}
+
 /** Coerce a persisted optional payment amount; absent or invalid values stay undefined. */
 export function optionalPaymentAmount(value: unknown): number | undefined {
   if ((typeof value !== 'number' && typeof value !== 'string') || String(value).trim() === '')
@@ -599,6 +677,8 @@ export function buildBillDocument(printData: PrintData, printContext: PrintConte
   const hasTax = toFiniteNumber(bill.taxAmount) !== 0 || taxComponents.length > 0;
 
   const showBreakdown = business.showTaxBreakdown && taxComponents.length > 0;
+  const showSavings = business.showSavings === true;
+  const youSaved = showSavings ? youSavedAmount(bill, order.items) : 0;
   const showTaxIdLine =
     business.taxRegistrationNumber.length > 0 &&
     (business.showTaxId === 'force' || (business.showTaxId === 'auto' && hasTax));
@@ -670,13 +750,20 @@ export function buildBillDocument(printData: PrintData, printContext: PrintConte
     }),
     noteLabel: resolveSemanticLabel(labels, 'print.note'),
     rows: Object.freeze(
-      order.items.map((item) =>
-        Object.freeze({
+      order.items.map((item) => {
+        const discounts = showSavings
+          ? (item.discounts ?? []).filter((discount) => toFiniteNumber(discount.amount) > 0)
+          : [];
+        const discountTotal = discounts.reduce(
+          (sum, discount) => sum + toFiniteNumber(discount.amount),
+          0,
+        );
+        return Object.freeze({
           direction: base,
           name: directionalText(item.productName, base),
           quantity: item.quantity,
           unitPrice: item.unitPrice,
-          amount: item.total,
+          amount: discounts.length > 0 ? roundAmount(item.total + discountTotal) : item.total,
           addons: Object.freeze(
             item.addons.map((addon) =>
               Object.freeze({
@@ -687,8 +774,25 @@ export function buildBillDocument(printData: PrintData, printContext: PrintConte
             ),
           ),
           specialInstructions: optionalDirectional(item.specialInstructions, base),
-        }),
-      ),
+          ...(discounts.length > 0
+            ? {
+                discounts: Object.freeze(
+                  discounts.map((discount) =>
+                    Object.freeze({
+                      label:
+                        discount.kind === 'manual'
+                          ? resolveSemanticLabel(labels, 'pos.discount')
+                          : discount.name.trim().length > 0
+                            ? literalLabel(discount.name)
+                            : resolveSemanticLabel(labels, 'print.offerLine'),
+                      amount: discount.amount,
+                    }),
+                  ),
+                ),
+              }
+            : {}),
+        });
+      }),
     ),
   });
 
@@ -754,6 +858,14 @@ export function buildBillDocument(printData: PrintData, printContext: PrintConte
       label: resolveSemanticLabel(labels, 'print.grandTotal'),
       amount: bill.total,
     }),
+    ...(youSaved > 0
+      ? {
+          youSaved: Object.freeze({
+            label: resolveSemanticLabel(labels, 'print.youSaved'),
+            amount: youSaved,
+          }),
+        }
+      : {}),
     pointsRedeemed:
       bill.pointsRedeemed > 0
         ? Object.freeze({
@@ -1431,7 +1543,15 @@ function isPrintDocumentBlock(value: unknown): value is PrintDocumentBlock {
                 isFiniteNumber(addon.price) &&
                 (addon.quantity === undefined || isFiniteNumber(addon.quantity)),
             ) &&
-            isOptionalDirectionalText(row.specialInstructions),
+            isOptionalDirectionalText(row.specialInstructions) &&
+            (row.discounts === undefined ||
+              (Array.isArray(row.discounts) &&
+                row.discounts.every(
+                  (discount) =>
+                    isRecord(discount) &&
+                    isSemanticLabel(discount.label) &&
+                    isFiniteNumber(discount.amount),
+                ))),
         )
       );
     case 'tax-breakdown':
@@ -1462,6 +1582,10 @@ function isPrintDocumentBlock(value: unknown): value is PrintDocumentBlock {
               isFiniteNumber(value[key].amount)),
         ) &&
         (value.chargesBreakdown === null || typeof value.chargesBreakdown === 'string') &&
+        (value.youSaved === undefined ||
+          (isRecord(value.youSaved) &&
+            isSemanticLabel(value.youSaved.label) &&
+            isFiniteNumber(value.youSaved.amount))) &&
         ['pointsRedeemed', 'pointsEarned', 'pointsBalance'].every(
           (key) =>
             value[key] === null ||

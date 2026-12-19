@@ -67,6 +67,7 @@ import {
 } from '../services/order-pricing';
 import {
   MANUAL_DISCOUNT_BLOCKED,
+  attachItemOffers,
   manualDiscountBlockedByOffers,
   offerCurrencyDecimals,
   offersEnabled,
@@ -665,9 +666,29 @@ export function projectOrderItems(
                 minorFactor,
               )[0] || null;
       if (quantity === undefined && taxDiscountRatioDec.eq(1) && !ownerAllocation) return item;
+      const scaleAmount = (amount: unknown): number =>
+        Number((Number(amount || 0) * quantityRatio).toFixed(decimals));
       return {
         ...item,
         ...(quantity === undefined ? {} : { quantity }),
+        ...(quantityRatio === 1
+          ? {}
+          : {
+              ...(item.offer_discount_amount === undefined
+                ? {}
+                : { offer_discount_amount: scaleAmount(item.offer_discount_amount) }),
+              ...(item.manual_discount_amount === undefined
+                ? {}
+                : { manual_discount_amount: scaleAmount(item.manual_discount_amount) }),
+              ...(Array.isArray(item.offers)
+                ? {
+                    offers: item.offers.map((offer: { amount: number }) => ({
+                      ...offer,
+                      amount: scaleAmount(offer.amount),
+                    })),
+                  }
+                : {}),
+            }),
         subtotal: Number((Number(item.subtotal) * quantityRatio).toFixed(decimals)),
         tax_amount: taxMinor / minorFactor,
         tax_breakdown: taxBreakdown,
@@ -795,7 +816,10 @@ export function getOrderWithItems(
       childItemAllocations = childAllocationsForBills(childBills, childRows, Number(billId));
     }
   }
-  const itemRows = db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(orderId) as any[];
+  const itemRows = attachItemOffers(
+    db,
+    db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(orderId) as any[],
+  );
   const minorFactor = getCurrencyMinorUnitFactor(getTenantCurrency());
   const projectedItems = projectOrderItems(
     order,

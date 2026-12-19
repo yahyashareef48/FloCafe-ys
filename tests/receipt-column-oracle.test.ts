@@ -32,7 +32,7 @@ import assert from 'node:assert/strict';
 
 import { formatReceipt } from '../main/printers/thermal';
 import { getSupportedPrinterProfiles } from '../main/printers/profiles';
-import { buildParityFixtures } from './print-parity.test';
+import { buildParityFixtures, withOfferSavings } from './print-parity.test';
 import {
   formatGoldenBlock,
   loadFrontendPrintModules,
@@ -142,21 +142,42 @@ function buildFixture(): {
 }
 
 const { order, bill, business, tenant } = buildFixture();
+/** The same receipt with offers on: an offer line, a manual item discount line and "You saved". */
+const offers = withOfferSavings({ order, bill });
 
-function measureBackend(template: (typeof TEMPLATES)[number], columns: number): EscPosMeasurement {
+function measureBackend(
+  template: (typeof TEMPLATES)[number],
+  columns: number,
+  withOffers = false,
+): EscPosMeasurement {
   return measureEscPos(
-    formatReceipt(order, bill, business, template, columns, false, false, undefined, []),
+    withOffers
+      ? formatReceipt(
+          offers.order,
+          offers.bill,
+          { ...business, offers_enabled: true },
+          template,
+          columns,
+          false,
+          false,
+          undefined,
+          [],
+        )
+      : formatReceipt(order, bill, business, template, columns, false, false, undefined, []),
   );
 }
 
 function measureFrontend(
   template: (typeof TEMPLATES)[number],
   paperWidth: (typeof PAPER_SIZES)[number],
+  withOffers = false,
 ): EscPosMeasurement {
+  const source = withOffers ? offers.bill : bill;
+  const options = withOffers ? { paperWidth, showSavings: true } : { paperWidth };
   const bytes =
     template === 'classic'
-      ? fe.receiptEncoder.buildClassicReceiptBytes(bill, tenant, { paperWidth }, [])
-      : fe.receiptEncoder.buildCompactReceiptBytes(bill, tenant, { paperWidth }, []);
+      ? fe.receiptEncoder.buildClassicReceiptBytes(source, tenant, options, [])
+      : fe.receiptEncoder.buildCompactReceiptBytes(source, tenant, options, []);
   return measureEscPos(bytes);
 }
 
@@ -180,6 +201,22 @@ function measureAll(): { title: string; measurement: EscPosMeasurement }[] {
       measured.push({
         title: `frontend ${template} ${paperWidth}mm`,
         measurement: measureFrontend(template, paperWidth),
+      });
+    }
+  }
+  for (const template of TEMPLATES) {
+    for (const columns of BACKEND_COLUMNS) {
+      measured.push({
+        title: `backend ${template} ${columns} columns offers`,
+        measurement: measureBackend(template, columns, true),
+      });
+    }
+  }
+  for (const template of TEMPLATES) {
+    for (const paperWidth of PAPER_SIZES) {
+      measured.push({
+        title: `frontend ${template} ${paperWidth}mm offers`,
+        measurement: measureFrontend(template, paperWidth, true),
       });
     }
   }

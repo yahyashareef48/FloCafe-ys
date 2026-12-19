@@ -435,6 +435,80 @@ async function runTests() {
     );
   }
 
+  console.log("\nTest: GET /api/bills/:id carries each line's offers, scaled to a split check");
+  {
+    const orderId = Number(
+      db
+        .prepare(
+          "INSERT INTO orders (order_number, user_id, subtotal, total, offer_discount_amount) VALUES ('ORD-PRINT-OFFERS', 'user-1', 16, 16, 4)",
+        )
+        .run().lastInsertRowid,
+    );
+    const itemId = Number(
+      db
+        .prepare(`INSERT INTO order_items (order_id, product_id, product_name, quantity, unit_price, subtotal, discount_amount,
+            offer_discount_amount, manual_discount_amount, total, status)
+          VALUES (?, 'p-burger', 'Burger', 2, 11, 16, 6, 4, 2, 16, 'served')`)
+        .run(orderId).lastInsertRowid,
+    );
+    db.prepare(`INSERT INTO order_item_offers (order_item_id, order_id, offer_id, offer_revision, offer_name, amount, free_qty)
+      VALUES (?, ?, 'happy', 1, 'Happy hour', 4, 0)`).run(itemId, orderId);
+    const wholeBillId = Number(
+      db
+        .prepare(
+          "INSERT INTO bills (bill_number, order_id, subtotal, total, offer_discount_amount) VALUES ('INV-PRINT-OFFERS', ?, 16, 16, 4)",
+        )
+        .run(orderId).lastInsertRowid,
+    );
+    const splitIds = ['A', 'B'].map((suffix) =>
+      Number(
+        db
+          .prepare(
+            "INSERT INTO bills (bill_number, order_id, subtotal, total, offer_discount_amount, split_group_id) VALUES (?, ?, 8, 8, 2, 'offers-split')",
+          )
+          .run(`INV-PRINT-OFFERS-${suffix}`, orderId).lastInsertRowid,
+      ),
+    );
+    for (const billId of splitIds) {
+      db.prepare('INSERT INTO bill_items (bill_id, order_item_id, quantity) VALUES (?, ?, 1)').run(
+        billId,
+        itemId,
+      );
+    }
+
+    const whole = await request(app)
+      .get(`/api/bills/${wholeBillId}`)
+      .set('Authorization', authHeader);
+    const wholeItem = whole.body.bill?.order?.items?.[0];
+    assert(whole.status === 200, `whole bill returns 200 (got ${whole.status})`);
+    assert(
+      JSON.stringify(wholeItem?.offers?.map((o: any) => [o.name, o.amount])) ===
+        JSON.stringify([['Happy hour', 4]]),
+      `whole bill item carries its offer (got ${JSON.stringify(wholeItem?.offers)})`,
+    );
+    assert(wholeItem?.manual_discount_amount === 2, 'whole bill item keeps its manual discount');
+
+    const split = await request(app)
+      .get(`/api/bills/${splitIds[0]}`)
+      .set('Authorization', authHeader);
+    const splitItem = split.body.bill?.order?.items?.[0];
+    assert(split.status === 200, `split check returns 200 (got ${split.status})`);
+    assert(splitItem?.quantity === 1, 'split check item carries its share of the quantity');
+    assert(
+      JSON.stringify(splitItem?.offers?.map((o: any) => [o.name, o.amount])) ===
+        JSON.stringify([['Happy hour', 2]]),
+      `split check item offer is scaled to its units (got ${JSON.stringify(splitItem?.offers)})`,
+    );
+    assert(
+      splitItem?.manual_discount_amount === 1,
+      'split check item manual discount is scaled to its units',
+    );
+    assert(
+      splitItem?.offer_discount_amount === 2,
+      'split check item offer total is scaled to its units',
+    );
+  }
+
   console.log('\n' + '='.repeat(50));
   console.log(`${passed}/${total} passed, ${failed} failed`);
 

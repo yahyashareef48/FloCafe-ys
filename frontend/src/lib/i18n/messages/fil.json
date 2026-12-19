@@ -1582,7 +1582,9 @@
       "wrapHint": "Kung may lumampas na linya, pumili ng mas mababang bilang ng column.",
       "success": "Gumagana nang maayos ang iyong printer!"
     },
-    "cutHere": "Gupitin dito"
+    "cutHere": "Gupitin dito",
+    "offerLine": "Alok",
+    "youSaved": "Natipid mo"
   },
   "products": {
     "includeDescriptions": "Isama ang mga paglalarawan",

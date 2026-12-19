@@ -1582,7 +1582,9 @@
       "wrapHint": "다음 줄이 줄바꿈되면 더 작은 열 값을 선택하세요.",
       "success": "이 글이 보인다면 프린터가 정상 작동하고 있습니다!"
     },
-    "cutHere": "여기를 자르세요"
+    "cutHere": "여기를 자르세요",
+    "offerLine": "할인 혜택",
+    "youSaved": "절약한 금액"
   },
   "products": {
     "includeDescriptions": "설명 포함",

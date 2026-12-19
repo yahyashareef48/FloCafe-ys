@@ -105,6 +105,34 @@ regenerate it, and `npm run generate:print-labels -- --check` to assert it is no
 | `thankYou` | `SemanticLabel \| null` | A thank-you line applies. |
 | `taxIncluded` | `SemanticLabel` | Required; carries the tax-inclusive pricing note. |
 
+### Offer savings
+
+`BusinessSnapshot.showSavings` is true only while the `offers_enabled` setting is on. The backend
+print route reads the setting; the frontend reads `enabled` from `GET /api/offers/active` and
+treats an unknown state as off. While it is false the builder adds nothing, so the document and
+every renderer print exactly what they printed before offers existed.
+
+While it is true:
+
+- **Item lines.** An item row carries `discounts`: each applied offer by its name (the
+  `print.offerLine` label when the name is blank), then the manual item discount under the
+  `pos.discount` label. The row prints its amount before those lines, so the lines take it back down
+  to the line total.
+- **"You saved".** `TotalsBlock.youSaved` prints after the grand total when it is above zero. It is
+  the bill's `offer_discount_amount` (the item offer lines when the bill carries none), plus the
+  manual item discounts, plus the manual bill discount. The `discount` row stays the manual bill
+  discount only.
+
+Bill payloads carry each item's `offers`. On a split check, the item's `offers`,
+`offer_discount_amount` and `manual_discount_amount` are scaled to the units on that check.
+
+Every receipt renderer prints both: classic, compact, merchant (through classic), WebUSB classic and
+compact, browser HTML, and the tax bill. A merchant template cannot relabel `youSaved`, because it
+is not one of the totals label fields. Compliance line templates keep their declared rows and print
+neither. Kitchen tickets carry no prices, so offers never reach them.
+`tests/print-parity.test.ts` checks every path with offers on and off, and the receipt column
+golden pins the offers-on layout in the blocks whose titles end in `offers`.
+
 ## Language policy
 
 Four language domains are stored and resolved independently, so a receipt, a kitchen ticket, and a

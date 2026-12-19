@@ -1582,7 +1582,9 @@
       "wrapHint": "次の行が折り返される場合は、列数を小さくしてください。",
       "success": "この行を読めれば、プリンターは正常に動作しています！"
     },
-    "cutHere": "ここで切り取り"
+    "cutHere": "ここで切り取り",
+    "offerLine": "特典",
+    "youSaved": "お得額"
   },
   "products": {
     "includeDescriptions": "説明を含める",

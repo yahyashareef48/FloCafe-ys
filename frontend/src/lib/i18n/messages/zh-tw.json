@@ -1582,7 +1582,9 @@
       "wrapHint": "如果下一行換行，請選擇較小的欄位數值。",
       "success": "如果能讀到這行字，說明印表機工作正常！"
     },
-    "cutHere": "從此處撕下"
+    "cutHere": "從此處撕下",
+    "offerLine": "優惠",
+    "youSaved": "您省下"
   },
   "products": {
     "includeDescriptions": "包含描述",

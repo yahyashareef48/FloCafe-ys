@@ -1582,7 +1582,9 @@
       "wrapHint": "Nëse rreshti tjetër thyhet, zgjidhni një vlerë më të vogël kolonash.",
       "success": "Nëse mund ta lexoni këtë, printeri juaj funksionon!"
     },
-    "cutHere": "Prisni këtu"
+    "cutHere": "Prisni këtu",
+    "offerLine": "Ofertë",
+    "youSaved": "Kurseve"
   },
   "products": {
     "includeDescriptions": "Përfshi përshkrimet",

@@ -1582,7 +1582,9 @@
       "wrapHint": "Als de volgende regel wordt afgebroken, kiest u een kleinere kolomwaarde.",
       "success": "Als u dit kunt lezen, werkt uw printer!"
     },
-    "cutHere": "Hier afscheuren"
+    "cutHere": "Hier afscheuren",
+    "offerLine": "Aanbieding",
+    "youSaved": "Je bespaart"
   },
   "products": {
     "includeDescriptions": "Beschrijvingen opnemen",

@@ -1582,7 +1582,9 @@
       "wrapHint": "Jika baris berikutnya terpotong, pilih nilai kolom yang lebih kecil.",
       "success": "Jika Anda dapat membaca ini, printer Anda berfungsi!"
     },
-    "cutHere": "Potong di sini"
+    "cutHere": "Potong di sini",
+    "offerLine": "Promo",
+    "youSaved": "Anda hemat"
   },
   "products": {
     "includeDescriptions": "Sertakan deskripsi",

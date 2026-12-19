@@ -160,15 +160,40 @@ export function addonRows(
   }
 
   const price = formatCurrency(addon.price, prefix, locale, trimDecimals, fractionDigits);
+  return indentedAmountRows(fullName, price, nameLen, cols);
+}
 
+/** An item's discount line, printed indented under it with the amount negated. */
+export function itemDiscountRows(
+  label: string,
+  amount: number,
+  nameLen: number,
+  cols: number,
+  prefix: string,
+  locale: string = 'en-US',
+  trimDecimals: boolean = false,
+  fractionDigits: number = 2,
+  capabilities?: ThermalPrinterCapabilities,
+): string[] {
+  const fullName = '  ' + normalizeThermalText(label, capabilities);
+  const value = '-' + formatCurrency(amount, prefix, locale, trimDecimals, fractionDigits);
+  return indentedAmountRows(fullName, value, nameLen, cols);
+}
+
+function indentedAmountRows(
+  fullName: string,
+  value: string,
+  nameLen: number,
+  cols: number,
+): string[] {
   if (displayCellWidth(fullName) <= nameLen) {
     const label = padToDisplayCells(fullName, nameLen);
-    return [label + rightAlign(price, cols - displayCellWidth(label))];
+    return [label + rightAlign(value, cols - displayCellWidth(label))];
   }
 
   const nameLines = wrapText(fullName, nameLen);
   const firstLine = padToDisplayCells(nameLines[0] || '', nameLen);
-  const firstRow = firstLine + rightAlign(price, cols - displayCellWidth(firstLine));
+  const firstRow = firstLine + rightAlign(value, cols - displayCellWidth(firstLine));
 
   const result = [firstRow];
   for (let i = 1; i < nameLines.length; i++) {

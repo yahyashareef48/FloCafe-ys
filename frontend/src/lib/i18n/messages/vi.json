@@ -1582,7 +1582,9 @@
       "wrapHint": "Nếu dòng tiếp theo xuống dòng, hãy chọn số cột nhỏ hơn.",
       "success": "Nếu bạn đọc được nội dung này, máy in đang hoạt động!"
     },
-    "cutHere": "Cắt tại đây"
+    "cutHere": "Cắt tại đây",
+    "offerLine": "Ưu đãi",
+    "youSaved": "Bạn tiết kiệm"
   },
   "products": {
     "includeDescriptions": "Bao gồm mô tả",

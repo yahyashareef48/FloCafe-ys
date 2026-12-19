@@ -20,6 +20,7 @@ import {
   financialRows,
   formatCurrency,
   itemAmountWidth,
+  itemDiscountRows,
   itemRows,
   itemNameWidth,
   normalizeThermalText,
@@ -430,6 +431,36 @@ export function renderBillDocumentToCompactLines(
         );
         financialSourceLines.push(Boolean(addon.price));
       }
+      for (const discount of row.discounts ?? []) {
+        const discountLabel = labelOf(discount.label);
+        const discountLines = itemDiscountRows(
+          discountLabel,
+          discount.amount,
+          nameLen,
+          cols,
+          prefix,
+          options.locale,
+          trimDecimals,
+          fractionDigits,
+          options.capabilities,
+        );
+        const discountStart = lines.length;
+        lines.push(...discountLines);
+        recordFinancialLines(discountStart, discountLines);
+        const discountValue =
+          '-' +
+          formatCurrency(discount.amount, prefix, options.locale, trimDecimals, fractionDigits);
+        sourceLines.push(`  ${discountLabel} ${discountValue}`);
+        sourceControlLines.push(discountLines[0] ?? '');
+        sourceLayouts.push({
+          kind: 'financial-summary',
+          columns: [
+            { text: `  ${discountLabel}`, align: 'left', widthRatio: nameLen / cols },
+            { text: discountValue, align: 'right', widthRatio: (cols - nameLen) / cols },
+          ],
+        });
+        financialSourceLines.push(true);
+      }
       if (row.specialInstructions) {
         const instructionLine = normalize(
           '  ' +
@@ -688,6 +719,27 @@ export function renderBillDocumentToCompactLines(
       labelOf(totals.grandTotal.label),
       grandTotalValue,
     );
+    if (totals.youSaved) {
+      const savedValue = formatCurrency(
+        totals.youSaved.amount,
+        prefix,
+        options.locale,
+        trimDecimals,
+        fractionDigits,
+      );
+      pushTotalRow(
+        financialRows(
+          labelOf(totals.youSaved.label),
+          savedValue,
+          cols,
+          options.language,
+          options.capabilities,
+        ),
+        false,
+        labelOf(totals.youSaved.label),
+        savedValue,
+      );
+    }
   }
   markGroup(
     'totals',

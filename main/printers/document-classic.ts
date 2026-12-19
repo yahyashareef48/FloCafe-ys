@@ -34,6 +34,7 @@ import {
   formatCurrency,
   formatVariantItemHeading,
   itemAmountWidth,
+  itemDiscountRows,
   itemRows,
   itemNameWidth,
   normalizeThermalText,
@@ -50,6 +51,7 @@ import {
 import {
   buildBillDocument,
   containsRtlScript,
+  itemDiscountSnapshots,
   type ItemTableBlock,
   type PaymentSnapshot,
   type PrintContext,
@@ -156,12 +158,16 @@ export function buildBillPrintData(
           };
         }),
         specialInstructions: String(item?.special_instructions ?? ''),
+        discounts: itemDiscountSnapshots(item),
       })),
     },
     bill: {
       billNumber: String(bill?.bill_number ?? ''),
       subtotal: Number(bill?.subtotal) || 0,
       discountAmount: Number(bill?.discount_amount) || 0,
+      ...(Object.prototype.hasOwnProperty.call(bill || {}, 'offer_discount_amount')
+        ? { offerDiscountAmount: Number(bill?.offer_discount_amount) || 0 }
+        : {}),
       taxAmount: Number(bill?.tax_amount) || 0,
       total: Number(bill?.total) || 0,
       ...(Object.prototype.hasOwnProperty.call(bill || {}, 'service_charge')
@@ -207,6 +213,7 @@ export function buildBillPrintData(
       receiptLogo: typeof business?.receipt_logo === 'string' ? business.receipt_logo : '',
       receiptLogoRaster:
         typeof business?.receipt_logo_raster === 'string' ? business.receipt_logo_raster : '',
+      showSavings: business?.offers_enabled === true,
     },
   };
 }
@@ -445,6 +452,23 @@ export function renderBillDocumentToClassicLines(
       label,
       value,
     );
+    if (block.youSaved) {
+      const savedLabel = labelOf(block.youSaved.label);
+      const savedValue = formatCurrency(
+        block.youSaved.amount,
+        prefix,
+        options.locale,
+        trimDecimals,
+        fractionDigits,
+      );
+      appendFinancial(
+        target,
+        financialRows(savedLabel, savedValue, cols, options.language, options.capabilities),
+        false,
+        savedLabel,
+        savedValue,
+      );
+    }
   };
 
   const renderCharges = (block: TotalsBlock, target: BlockSegments): void => {
@@ -826,6 +850,39 @@ export function renderBillDocumentToClassicLines(
                 : undefined,
             );
             financialSourceLines.push(Boolean(addon.price));
+          }
+          for (const discount of row.discounts ?? []) {
+            const discountStart = segment.main.length;
+            const discountLabel = labelOf(discount.label);
+            const discountLines = itemDiscountRows(
+              discountLabel,
+              discount.amount,
+              nameLen,
+              cols,
+              prefix,
+              options.locale,
+              trimDecimals,
+              fractionDigits,
+              options.capabilities,
+            );
+            segment.main.push(...discountLines);
+            segment.financialRanges.main.push({
+              start: discountStart,
+              count: discountLines.length,
+            });
+            const discountValue =
+              '-' +
+              formatCurrency(discount.amount, prefix, options.locale, trimDecimals, fractionDigits);
+            sourceLines.push(`  ${discountLabel} ${discountValue}`);
+            sourceControlLines.push(discountLines[0] ?? '');
+            sourceLayouts.push({
+              kind: 'financial-summary',
+              columns: [
+                { text: `  ${discountLabel}`, align: 'left', widthRatio: nameLen / cols },
+                { text: discountValue, align: 'right', widthRatio: (cols - nameLen) / cols },
+              ],
+            });
+            financialSourceLines.push(true);
           }
           if (row.specialInstructions) {
             const instructionLine = normalize(

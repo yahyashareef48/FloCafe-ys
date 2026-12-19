@@ -1582,7 +1582,9 @@
       "wrapHint": "如果下一行换行，请选择更小的列数值。",
       "success": "如果能读到这行字，说明打印机工作正常！"
     },
-    "cutHere": "从此处撕下"
+    "cutHere": "从此处撕下",
+    "offerLine": "优惠",
+    "youSaved": "您节省了"
   },
   "products": {
     "includeDescriptions": "包含描述",
