@@ -4,6 +4,7 @@ import {
   OfferValidationError,
   evaluateOffers,
   normalizeOfferDefinition,
+  offerIdsTimedForLine,
   offerLineGrossMinor,
 } from '../shared/offers';
 import type {
@@ -1156,6 +1157,46 @@ test('normalizeOfferDefinition fills defaults and rejects bad input by field', (
     tagged.params.tiers.map((tier) => tier.qty),
     [3, 6],
   );
+});
+
+test('manual presets carry requires_approval; other activations drop it', () => {
+  const preset = offer({
+    id: 'staff',
+    kind: 'order_discount',
+    activation: 'manual',
+    requires_approval: true,
+    params: { mode: 'percent', tiers: [{ minSubtotalMinor: 0, value: 50 }] },
+  });
+  assert.equal(preset.requires_approval, true);
+  const auto = offer({ ...happyHour(), requires_approval: true });
+  assert.equal('requires_approval' in auto, false, 'only manual presets take a PIN');
+  const unset = offer({
+    id: 'staff2',
+    kind: 'order_discount',
+    activation: 'manual',
+    params: { mode: 'percent', tiers: [{ minSubtotalMinor: 0, value: 50 }] },
+  });
+  assert.equal('requires_approval' in unset, false);
+  assert.throws(
+    () => offer({ ...preset, requires_approval: 'yes' }),
+    (error: unknown) => error instanceof OfferValidationError && error.field === 'requires_approval',
+  );
+});
+
+test('offerIdsTimedForLine matches the line exactly as the evaluation does', () => {
+  const definitions = [happyHour(), bogo()];
+  const coffee = line('coffee');
+  const at = (hhmm: string) => ({ localDate: FRIDAY, minuteOfDay: time(hhmm) });
+  // BOGO scopes its sets in params, so its common scope covers every line all day.
+  assert.deepEqual(offerIdsTimedForLine(definitions, coffee, at('16:30')), ['bogo', 'happy']);
+  assert.deepEqual(offerIdsTimedForLine(definitions, coffee, at('18:00')), ['bogo']);
+  const burger = line('burger', { categoryPath: ['burgers'] });
+  assert.deepEqual(offerIdsTimedForLine(definitions, burger, at('16:30')), ['bogo']);
+  for (const minute of ['15:59', '16:00', '17:59', '18:00']) {
+    const inWindow = offerIdsTimedForLine(definitions, coffee, at(minute)).includes('happy');
+    const evaluated = run(definitions, [line('coffee', { at: at(minute) })]);
+    assert.equal(inWindow, discounts(evaluated).coffee > 0, `same answer at ${minute}`);
+  }
 });
 
 let failures = 0;

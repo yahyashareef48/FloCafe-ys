@@ -194,6 +194,8 @@ export interface OfferCommon {
   /** Lower-cased payment method keys; compared with `context.paymentMethod`. */
   paymentMethods?: string[];
   limits: OfferLimits;
+  /** Manual presets only: applying one needs a manager PIN. */
+  requires_approval?: boolean;
 }
 
 export type OfferDefinition = {
@@ -719,6 +721,12 @@ export function normalizeOfferDefinition(raw: unknown, currencyDecimals: number)
   if (customer) common.customer = customer;
   const paymentMethods = readStringList(record.paymentMethods, 'paymentMethods', true);
   if (paymentMethods) common.paymentMethods = paymentMethods;
+  if (
+    readBoolean(record.requires_approval, 'requires_approval', false) &&
+    common.activation === 'manual'
+  ) {
+    common.requires_approval = true;
+  }
 
   const params = readRecord(record.params, 'params');
   switch (kind) {
@@ -950,7 +958,7 @@ function buildWorkLines(lines: readonly OfferLineInput[], maxMinor: number): Wor
   return work;
 }
 
-type LineMatcher = (line: WorkLine) => boolean;
+type LineMatcher = (line: Pick<WorkLine, 'input' | 'categories' | 'tags'>) => boolean;
 
 function anyIn(values: Set<string>, wanted: Set<string>): boolean {
   for (const value of wanted) if (values.has(value)) return true;
@@ -2041,6 +2049,31 @@ function gateReason(
   const stage = STAGE_OF_KIND[offer.kind];
   if (frozenOrder && (stage === 'basket' || stage === 'order')) return 'order_frozen';
   return null;
+}
+
+/** Ids of the offers whose targets, schedule and birthday window cover a line at `at`. Line
+ *  eligibility is the only place the engine reads the pricing instant, so a line priced at either
+ *  of two instants with the same set gets the same result. */
+export function offerIdsTimedForLine(
+  definitions: readonly OfferDefinition[],
+  line: Pick<OfferLineInput, 'productId' | 'variantId' | 'categoryPath' | 'tags'>,
+  at: OfferLocalInstant,
+  customer: OfferCustomer | null = null,
+): string[] {
+  const subject = {
+    input: line as OfferLineInput,
+    categories: new Set(line.categoryPath),
+    tags: new Set(line.tags.map((tag) => String(tag).trim().toLowerCase())),
+  };
+  return definitions
+    .filter(
+      (offer) =>
+        compileTargets(offer.targets)(subject) &&
+        isScheduleActiveAt(offer.schedule, at) &&
+        onDateForCustomer(offer.customer, customer, at),
+    )
+    .map((offer) => offer.id)
+    .sort(compareText);
 }
 
 /** Line eligibility and, when nothing qualifies, the most specific reason. */
