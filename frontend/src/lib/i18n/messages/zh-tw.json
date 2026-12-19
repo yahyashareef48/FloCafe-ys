@@ -1574,7 +1574,11 @@
       "none": "（無）",
       "paymentCount": "x{count}",
       "count": "數量：",
-      "amount": "合計："
+      "amount": "合計：",
+      "discounts": "折扣",
+      "manualOrderDiscounts": "手動訂單折扣",
+      "manualItemDiscounts": "手動品項折扣",
+      "discountTotal": "折扣總計"
     },
     "test": {
       "title": "Al Baik POS 印表機測試",

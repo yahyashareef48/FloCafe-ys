@@ -1,5 +1,6 @@
 'use client';
 import { Ltr } from '@/components/layout/Ltr';
+import type { ZDiscountTotals } from '@/hooks/useCashClose';
 
 /**
  * Designed paper-ticket preview for the day-close Z report.
@@ -34,6 +35,10 @@ export interface CashCloseTicketPreviewLabels {
   noRefunds: string;
   noTax: string;
   noStaff: string;
+  discounts: string;
+  manualOrderDiscounts: string;
+  manualItemDiscounts: string;
+  discountTotal: string;
   billCount: (count: number) => string;
   closedAt: (date: string) => string;
   footer: string;
@@ -74,6 +79,7 @@ export interface CashCloseTicketPreviewProps {
     payment_methods: PaymentMethodRow[];
     staff_sales: StaffSalesRow[];
     tax_components: TaxComponentRow[];
+    discounts?: ZDiscountTotals | null;
     closed_by: string;
     closed_by_name: string;
     notes: string | null;
@@ -106,6 +112,26 @@ export function CashCloseTicketPreview({
   const hasTax = taxRows.length > 0;
   const hasStaff = (z.staff_sales ?? []).length > 0;
   const hasPayments = (z.payment_methods ?? []).length > 0;
+  const discountRows = z.discounts
+    ? [
+        {
+          key: 'manual-order',
+          label: labels.manualOrderDiscounts,
+          cents: z.discounts.manual_order_cents,
+        },
+        {
+          key: 'manual-item',
+          label: labels.manualItemDiscounts,
+          cents: z.discounts.manual_item_cents,
+        },
+        ...z.discounts.offers.map((offer) => ({
+          key: `offer-${offer.offer_id}`,
+          label: offer.name,
+          cents: offer.discount_cents,
+        })),
+      ].filter((row) => Number(row.cents) !== 0)
+    : [];
+  const discountTotalCents = discountRows.reduce((sum, row) => sum + Number(row.cents), 0);
 
   return (
     <div className="flex justify-center">
@@ -181,6 +207,27 @@ export function CashCloseTicketPreview({
             </>
           ) : (
             <div className="mt-3 text-xs text-zinc-400 italic">{labels.noRefunds}</div>
+          )}
+
+          {/* Discounts: only on closures that stored them, and only when non-zero. */}
+          {discountRows.length > 0 && (
+            <>
+              <div className="mt-3 text-[10px] uppercase tracking-[0.18em] text-zinc-500">
+                {labels.discounts}
+              </div>
+              {discountRows.map((row) => (
+                <Row
+                  key={row.key}
+                  label={row.label}
+                  value={formatter(Number(row.cents) / minorFactor)}
+                />
+              ))}
+              <Row
+                label={labels.discountTotal}
+                value={formatter(discountTotalCents / minorFactor)}
+                bold
+              />
+            </>
           )}
 
           {/* Tax breakdown */}

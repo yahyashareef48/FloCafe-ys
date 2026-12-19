@@ -1574,7 +1574,11 @@
       "none": "(없음)",
       "paymentCount": "x{count}",
       "count": "건수:",
-      "amount": "합계:"
+      "amount": "합계:",
+      "discounts": "할인",
+      "manualOrderDiscounts": "수동 주문 할인",
+      "manualItemDiscounts": "수동 항목 할인",
+      "discountTotal": "총 할인"
     },
     "test": {
       "title": "Al Baik POS 프린터 테스트",

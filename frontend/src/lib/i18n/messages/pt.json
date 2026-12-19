@@ -1574,7 +1574,11 @@
       "none": "(nenhum)",
       "paymentCount": "{count}×",
       "count": "Contagem:",
-      "amount": "Total:"
+      "amount": "Total:",
+      "discounts": "Descontos",
+      "manualOrderDiscounts": "Descontos manuais do pedido",
+      "manualItemDiscounts": "Descontos manuais de itens",
+      "discountTotal": "Total de descontos"
     },
     "test": {
       "title": "Teste da impressora Al Baik POS",

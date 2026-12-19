@@ -3208,6 +3208,16 @@ export function buildZReportBody(
       orderCount: Number(row?.orderCount ?? row?.orders) || 0,
       revenueCents: Number(row?.revenue_cents ?? row?.revenue) || 0,
     })),
+    discounts: z?.discounts
+      ? {
+          manualOrderCents: Number(z.discounts.manual_order_cents) || 0,
+          manualItemCents: Number(z.discounts.manual_item_cents) || 0,
+          offers: (Array.isArray(z.discounts.offers) ? z.discounts.offers : []).map((row: any) => ({
+            name: String(row?.name || row?.offer_id || ''),
+            discountCents: Number(row?.discount_cents) || 0,
+          })),
+        }
+      : null,
     expectedCashCents: Number(z?.expected_cash_cents) || 0,
     countedCashCents: Number(z?.counted_cash_cents) || 0,
     varianceCents: Number(z?.variance_cents) || 0,
@@ -3336,6 +3346,20 @@ export function buildZReportBody(
     true,
   );
   sections.push('');
+
+  if (zDocument.discounts) {
+    pushZReportSectionHeading(sections, zDocument.discounts.heading, zContext);
+    for (const row of zDocument.discounts.rows)
+      pushZReportRow(sections, row.label, formatAmount(row.cents), zContext);
+    pushZReportLabelValue(
+      sections,
+      zDocument.discounts.total.label,
+      formatAmount(zDocument.discounts.total.cents),
+      zContext,
+      true,
+    );
+    sections.push('');
+  }
 
   pushZReportSectionHeading(sections, zDocument.tax.heading, zContext);
   if (zDocument.tax.rows.length === 0) pushZReportEmpty(sections, zDocument.tax.none, zContext);

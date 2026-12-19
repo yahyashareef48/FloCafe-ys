@@ -1574,7 +1574,11 @@
       "none": "(нет)",
       "paymentCount": "x{count}",
       "count": "Количество:",
-      "amount": "Сумма:"
+      "amount": "Сумма:",
+      "discounts": "Скидки",
+      "manualOrderDiscounts": "Ручные скидки на заказ",
+      "manualItemDiscounts": "Ручные скидки на позиции",
+      "discountTotal": "Всего скидок"
     },
     "test": {
       "title": "Тестовая страница печати Al Baik POS",

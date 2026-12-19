@@ -27,6 +27,7 @@ import { openSessionBlockingDayClose } from '../services/cash-day-close-guards';
 import {
   computeDayAggregates,
   expectedCashFromAggregates,
+  parseStoredDiscounts,
   paymentMethodBreakdown,
 } from './cash-closures';
 import { getCurrencyFractionDigits } from '../countries';
@@ -1185,6 +1186,7 @@ router.get('/z-report', requirePermission('reports.view'), (req: Request, res: R
     const userRow = db.prepare(`SELECT name FROM users WHERE id = ?`).get(row.closed_by) as
       | { name: string }
       | undefined;
+    const discounts = parseStoredDiscounts(row.discounts_json);
     res.json({
       zReport: {
         id: row.id,
@@ -1208,6 +1210,7 @@ router.get('/z-report', requirePermission('reports.view'), (req: Request, res: R
         staff_sales: JSON.parse(row.staff_sales_json || '[]'),
         tax_components: JSON.parse(row.tax_components_json || '[]'),
         cash_movements: JSON.parse(row.cash_movements_json || '[]'),
+        ...(discounts ? { discounts } : {}),
         z_number: row.z_number,
         closed_by: row.closed_by,
         closed_by_name: userRow?.name ?? row.closed_by,

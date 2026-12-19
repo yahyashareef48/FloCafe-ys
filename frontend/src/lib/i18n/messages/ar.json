@@ -1574,7 +1574,11 @@
       "none": "(لا شيء)",
       "paymentCount": "x{count}",
       "count": "العدد:",
-      "amount": "المجموع:"
+      "amount": "المجموع:",
+      "discounts": "الخصومات",
+      "manualOrderDiscounts": "خصومات الطلب اليدوية",
+      "manualItemDiscounts": "خصومات الأصناف اليدوية",
+      "discountTotal": "إجمالي الخصومات"
     },
     "test": {
       "title": "اختبار طابعة Al Baik POS",

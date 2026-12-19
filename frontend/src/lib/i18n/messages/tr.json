@@ -1574,7 +1574,11 @@
       "none": "(yok)",
       "paymentCount": "{count} kez",
       "count": "Sayı:",
-      "amount": "Toplam:"
+      "amount": "Toplam:",
+      "discounts": "İndirimler",
+      "manualOrderDiscounts": "Manuel sipariş indirimleri",
+      "manualItemDiscounts": "Manuel ürün indirimleri",
+      "discountTotal": "Toplam indirim"
     },
     "test": {
       "title": "Al Baik POS Yazıcı Testi",

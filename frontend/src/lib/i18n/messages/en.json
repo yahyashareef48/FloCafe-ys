@@ -1574,7 +1574,11 @@
       "none": "(none)",
       "paymentCount": "x{count}",
       "count": "Count:",
-      "amount": "Total:"
+      "amount": "Total:",
+      "discounts": "Discounts",
+      "manualOrderDiscounts": "Manual order discounts",
+      "manualItemDiscounts": "Manual item discounts",
+      "discountTotal": "Total discounts"
     },
     "test": {
       "title": "Al Baik POS Printer Test",

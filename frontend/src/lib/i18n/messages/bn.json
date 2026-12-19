@@ -1574,7 +1574,11 @@
       "none": "(কোনও)",
       "paymentCount": "x{count}",
       "count": "গণনা:",
-      "amount": "মোট:"
+      "amount": "মোট:",
+      "discounts": "ছাড়সমূহ",
+      "manualOrderDiscounts": "ম্যানুয়াল অর্ডার ছাড়",
+      "manualItemDiscounts": "ম্যানুয়াল আইটেম ছাড়",
+      "discountTotal": "মোট ছাড়"
     },
     "test": {
       "title": "Al Baik POS প্রিন্টার পরীক্ষা",

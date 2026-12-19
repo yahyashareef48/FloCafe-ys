@@ -26,6 +26,12 @@ export interface ZReportStaffSnapshot {
   readonly revenue?: number;
 }
 
+export interface ZReportDiscountsSnapshot {
+  readonly manualOrderCents: number;
+  readonly manualItemCents: number;
+  readonly offers: readonly { readonly name: string; readonly discountCents: number }[];
+}
+
 /** Stored cash-closure truth normalized for the print document builder. */
 export interface ZReportPrintData {
   readonly zNumber: string | number;
@@ -41,6 +47,8 @@ export interface ZReportPrintData {
   readonly refundedCents: number;
   readonly taxComponents: readonly ZReportTaxSnapshot[];
   readonly staffSales: readonly ZReportStaffSnapshot[];
+  /** Absent or null for closures taken while offers were off. */
+  readonly discounts?: ZReportDiscountsSnapshot | null;
   readonly expectedCashCents: number;
   readonly countedCashCents: number;
   readonly varianceCents: number;
@@ -73,6 +81,17 @@ export interface ZReportPaymentRow {
 export interface ZReportAmountRow {
   readonly label: SemanticLabel;
   readonly amount: number;
+}
+
+export interface ZReportCentsRow {
+  readonly label: SemanticLabel;
+  readonly cents: number;
+}
+
+export interface ZReportDiscountsBlock {
+  readonly heading: SemanticLabel;
+  readonly rows: readonly ZReportCentsRow[];
+  readonly total: ZReportCentsRow;
 }
 
 export interface ZReportCountAmountBlock {
@@ -111,6 +130,8 @@ export interface ZReportDocument {
   };
   readonly payments: ZReportSection<ZReportPaymentRow>;
   readonly refunds: ZReportCountAmountBlock;
+  /** Null unless the closure stored discounts and at least one is non-zero. */
+  readonly discounts: ZReportDiscountsBlock | null;
   readonly tax: ZReportSection<ZReportAmountRow>;
   readonly staff: ZReportSection<ZReportPaymentRow>;
   readonly cash: {
@@ -158,6 +179,38 @@ function paymentLabel(context: ZReportContext, method: string): SemanticLabel {
 function numberOrZero(value: unknown): number {
   const number = Number(value);
   return Number.isFinite(number) ? number : 0;
+}
+
+function discountsBlock(
+  context: ZReportContext,
+  discounts: ZReportDiscountsSnapshot | null | undefined,
+): ZReportDiscountsBlock | null {
+  if (!discounts) return null;
+  const rows = [
+    {
+      label: label(context, 'print.zReport.manualOrderDiscounts'),
+      cents: numberOrZero(discounts.manualOrderCents),
+    },
+    {
+      label: label(context, 'print.zReport.manualItemDiscounts'),
+      cents: numberOrZero(discounts.manualItemCents),
+    },
+    ...discounts.offers.map((offer) => ({
+      label: literalLabel(String(offer.name)),
+      cents: numberOrZero(offer.discountCents),
+    })),
+  ]
+    .filter((row) => row.cents !== 0)
+    .map((row) => Object.freeze(row));
+  if (rows.length === 0) return null;
+  return Object.freeze({
+    heading: label(context, 'print.zReport.discounts'),
+    rows: Object.freeze(rows),
+    total: Object.freeze({
+      label: label(context, 'print.zReport.discountTotal'),
+      cents: rows.reduce((sum, row) => sum + row.cents, 0),
+    }),
+  });
 }
 
 /** Build a typed, localized Z-report document from stored closure truth. */
@@ -244,6 +297,7 @@ export function buildZReportDocument(
       totalLabel: label(context, 'print.zReport.amount'),
       totalCents: numberOrZero(data.refundedCents),
     }),
+    discounts: discountsBlock(context, data.discounts),
     tax: Object.freeze({
       heading: label(context, 'print.zReport.tax'),
       none: label(context, 'print.zReport.none'),

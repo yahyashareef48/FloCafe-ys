@@ -1574,7 +1574,11 @@
       "none": "(asnjë)",
       "paymentCount": "x{count}",
       "count": "Numri:",
-      "amount": "Totali:"
+      "amount": "Totali:",
+      "discounts": "Zbritjet",
+      "manualOrderDiscounts": "Zbritje manuale të porosisë",
+      "manualItemDiscounts": "Zbritje manuale të artikujve",
+      "discountTotal": "Totali i zbritjeve"
     },
     "test": {
       "title": "Testi i printerit Al Baik POS",

@@ -1574,7 +1574,11 @@
       "paymentCount": "x{count}",
       "count": "Số lượng:",
       "amount": "Tổng:",
-      "refunds": "Hoàn tiền"
+      "refunds": "Hoàn tiền",
+      "discounts": "Giảm giá",
+      "manualOrderDiscounts": "Giảm giá đơn hàng thủ công",
+      "manualItemDiscounts": "Giảm giá món thủ công",
+      "discountTotal": "Tổng giảm giá"
     },
     "test": {
       "title": "Kiểm tra máy in Al Baik POS",

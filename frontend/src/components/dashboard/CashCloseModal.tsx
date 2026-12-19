@@ -81,6 +81,7 @@ export function CashCloseModal({ model }: { model: CashCloseModel }) {
     printZ,
   } = model;
   const tPos = useTranslations('pos');
+  const tPrint = useTranslations('print');
   const blockingOpenShift = xReport?.blockingOpenShift ?? null;
   const exportMenu = (report: 'x' | 'z') => (
     <DropdownMenu>
@@ -535,6 +536,10 @@ export function CashCloseModal({ model }: { model: CashCloseModel }) {
                     noRefunds: t('ticketNoRefunds'),
                     noTax: t('ticketNoTax'),
                     noStaff: t('ticketNoStaff'),
+                    discounts: tPrint('zReport.discounts'),
+                    manualOrderDiscounts: tPrint('zReport.manualOrderDiscounts'),
+                    manualItemDiscounts: tPrint('zReport.manualItemDiscounts'),
+                    discountTotal: tPrint('zReport.discountTotal'),
                     billCount: (n: number) => t('billsCount', { count: n }),
                     closedAt: (d: string) => t('ticketClosedAt', { date: d }),
                     footer: t('ticketFooter'),

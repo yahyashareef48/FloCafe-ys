@@ -1574,7 +1574,11 @@
       "none": "(ไม่มี)",
       "paymentCount": "x{count}",
       "count": "จำนวน:",
-      "amount": "ยอดรวม:"
+      "amount": "ยอดรวม:",
+      "discounts": "ส่วนลด",
+      "manualOrderDiscounts": "ส่วนลดคำสั่งซื้อแบบกำหนดเอง",
+      "manualItemDiscounts": "ส่วนลดรายการแบบกำหนดเอง",
+      "discountTotal": "ส่วนลดรวม"
     },
     "test": {
       "title": "ทดสอบเครื่องพิมพ์ Al Baik POS",

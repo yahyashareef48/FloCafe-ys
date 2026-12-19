@@ -1574,7 +1574,11 @@
       "none": "(هیچ‌کدام)",
       "paymentCount": "{count} عدد",
       "count": "تعداد:",
-      "amount": "مجموع:"
+      "amount": "مجموع:",
+      "discounts": "تخفیف‌ها",
+      "manualOrderDiscounts": "تخفیف‌های دستی سفارش",
+      "manualItemDiscounts": "تخفیف‌های دستی اقلام",
+      "discountTotal": "مجموع تخفیف‌ها"
     },
     "test": {
       "title": "آزمون چاپگر Al Baik POS",

@@ -1574,7 +1574,11 @@
       "none": "（なし）",
       "paymentCount": "x{count}",
       "count": "件数：",
-      "amount": "合計："
+      "amount": "合計：",
+      "discounts": "割引",
+      "manualOrderDiscounts": "手動の注文割引",
+      "manualItemDiscounts": "手動の商品割引",
+      "discountTotal": "割引合計"
     },
     "test": {
       "title": "Al Baik POSプリンターテスト",

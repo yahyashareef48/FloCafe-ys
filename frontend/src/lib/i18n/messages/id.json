@@ -1574,7 +1574,11 @@
       "none": "(tidak ada)",
       "paymentCount": "x{count}",
       "count": "Jumlah:",
-      "amount": "Total:"
+      "amount": "Total:",
+      "discounts": "Diskon",
+      "manualOrderDiscounts": "Diskon pesanan manual",
+      "manualItemDiscounts": "Diskon item manual",
+      "discountTotal": "Total diskon"
     },
     "test": {
       "title": "Uji printer Al Baik POS",

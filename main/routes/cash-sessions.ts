@@ -152,7 +152,7 @@ function closeSessionTxn(
       bill_count, refund_count,
       payment_methods_json, staff_sales_json, tax_components_json,
       pay_in_cents, pay_out_cents, safe_drop_cents, cash_movements_json,
-      z_number, closed_by, notes, created_at
+      z_number, closed_by, notes, created_at, discounts_json
     ) VALUES (
       'session', ?, ?, ?,
       ?, ?, ?, ?,
@@ -160,7 +160,7 @@ function closeSessionTxn(
       ?, ?,
       ?, ?, ?,
       ?, ?, ?, ?,
-      ?, ?, ?, ?
+      ?, ?, ?, ?, ?
     )
   `)
     .run(
@@ -187,6 +187,7 @@ function closeSessionTxn(
       closerId,
       notes,
       closedAt,
+      aggregates.discounts ? JSON.stringify(aggregates.discounts) : null,
     );
   const closureId = Number(insert.lastInsertRowid);
   db.prepare(

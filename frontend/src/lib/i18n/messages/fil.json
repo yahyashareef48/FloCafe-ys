@@ -1574,7 +1574,11 @@
       "none": "(wala)",
       "paymentCount": "{count} beses",
       "count": "Bilang:",
-      "amount": "Kabuuan:"
+      "amount": "Kabuuan:",
+      "discounts": "Mga diskwento",
+      "manualOrderDiscounts": "Manwal na diskwento sa order",
+      "manualItemDiscounts": "Manwal na diskwento sa item",
+      "discountTotal": "Kabuuang diskwento"
     },
     "test": {
       "title": "Al Baik POS Printer Test",

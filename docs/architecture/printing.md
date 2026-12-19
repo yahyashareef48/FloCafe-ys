@@ -133,6 +133,13 @@ neither. Kitchen tickets carry no prices, so offers never reach them.
 `tests/print-parity.test.ts` checks every path with offers on and off, and the receipt column
 golden pins the offers-on layout in the blocks whose titles end in `offers`.
 
+The Z report prints a **Discounts** section after refunds from the closure's stored `discounts`
+snapshot: manual order discounts, manual item discounts, one row per offer, and a total. Rows that
+are zero are left out, and the section is left out when every row is zero. A closure taken while
+offers were off stores no snapshot, so its Z (and every reprint) prints exactly as before. The
+on-screen ticket preview mirrors the section. `tests/z-report-discounts.test.ts` covers the
+snapshot and the printed section.
+
 ## Language policy
 
 Four language domains are stored and resolved independently, so a receipt, a kitchen ticket, and a

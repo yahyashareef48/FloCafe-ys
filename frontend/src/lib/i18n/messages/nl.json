@@ -1574,7 +1574,11 @@
       "none": "(geen)",
       "paymentCount": "x{count}",
       "count": "Aantal:",
-      "amount": "Totaal:"
+      "amount": "Totaal:",
+      "discounts": "Kortingen",
+      "manualOrderDiscounts": "Handmatige orderkortingen",
+      "manualItemDiscounts": "Handmatige artikelkortingen",
+      "discountTotal": "Totaal kortingen"
     },
     "test": {
       "title": "Al Baik POS-printertest",

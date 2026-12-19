@@ -1574,7 +1574,11 @@
       "none": "(कोई नहीं)",
       "paymentCount": "x{count}",
       "count": "गिनती:",
-      "amount": "कुल:"
+      "amount": "कुल:",
+      "discounts": "छूट",
+      "manualOrderDiscounts": "मैनुअल ऑर्डर छूट",
+      "manualItemDiscounts": "मैनुअल आइटम छूट",
+      "discountTotal": "कुल छूट"
     },
     "test": {
       "title": "Al Baik POS प्रिंटर टेस्ट",

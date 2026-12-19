@@ -1574,7 +1574,11 @@
       "none": "(keine)",
       "paymentCount": "{count}-mal",
       "count": "Anzahl:",
-      "amount": "Summe:"
+      "amount": "Summe:",
+      "discounts": "Rabatte",
+      "manualOrderDiscounts": "Manuelle Bestellrabatte",
+      "manualItemDiscounts": "Manuelle Artikelrabatte",
+      "discountTotal": "Rabatte gesamt"
     },
     "test": {
       "title": "Al Baik POS Drucker-Test",

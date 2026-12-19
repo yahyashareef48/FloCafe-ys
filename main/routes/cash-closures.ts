@@ -47,6 +47,8 @@ import { getPendingSalesWipe, markSalesWipePending, wipeSalesData } from '../ser
 import { nextZNumber } from '../db';
 import { getTenantCurrency } from '../services/refund';
 import { openSessionBlockingDayClose } from '../services/cash-day-close-guards';
+import { offerSalesBetween } from '../services/offer-sales';
+import { offersEnabled } from '../services/order-offers';
 import {
   getOpenSession,
   NO_CASH_SESSION_ID,
@@ -279,6 +281,8 @@ function activeOpeningFloatCents(
  *  - JSON columns (`payment_methods_json`, `staff_sales_json`,
  *    `tax_components_json`, `cash_movements_json`) are parsed into typed arrays;
  *    malformed snapshot data fails the print rather than omitting sections.
+ *  - `discounts_json` is NULL on closures taken while offers were off; it
+ *    shapes to `discounts: null`, which prints no discount section.
  *  - `__isReprint` is the synthetic flag the body builder uses to add
  *    the localized reprint marker; caller passes `true` for reprints.
  */
@@ -309,7 +313,69 @@ function shapeZReportSnapshot(
     staff_sales: safeJson(row.staff_sales_json, 'staff_sales_json'),
     tax_components: safeJson(row.tax_components_json, 'tax_components_json'),
     cash_movements: safeJson(row.cash_movements_json, 'cash_movements_json'),
+    discounts: parseStoredDiscounts(row.discounts_json),
     __isReprint: isReprint,
+  };
+}
+
+/** Discount totals of a closure period, in minor units. */
+export interface ZDiscountTotals {
+  manual_order_cents: number;
+  manual_item_cents: number;
+  offers: { offer_id: string; name: string; applications: number; discount_cents: number }[];
+}
+
+export function parseStoredDiscounts(raw: unknown): ZDiscountTotals | null {
+  if (typeof raw !== 'string' || raw.length === 0) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && Array.isArray(parsed.offers)) return parsed;
+  } catch {}
+  console.error('[CashClosures] Invalid stored discounts_json');
+  throw new Error('Stored cash closure discounts_json is invalid');
+}
+
+/**
+ * Manual order, manual item and per-offer discounts on bills paid in the
+ * window, or null while offers are off so the Z prints exactly as before.
+ * Item lines use the daily export's status filter and split allocation.
+ */
+export function zDiscountTotals(
+  db: ReturnType<typeof getDatabase>,
+  start: string,
+  end: string,
+  minorFactor: number,
+): ZDiscountTotals | null {
+  if (!offersEnabled()) return null;
+  const toCents = (value: unknown) => Math.round(Number(value || 0) * minorFactor);
+  const orderRow = db
+    .prepare(`
+    SELECT COALESCE(SUM(discount_amount), 0) AS manual_order
+    FROM bills WHERE paid_at >= ? AND paid_at < ?
+  `)
+    .get(start, end) as { manual_order: number };
+  const itemRow = db
+    .prepare(`
+    SELECT COALESCE(SUM(COALESCE(oi.manual_discount_amount, 0) *
+      CASE WHEN b.split_group_id IS NULL OR b.split_group_id = '' THEN 1.0
+        ELSE CAST(bi.quantity AS REAL) / NULLIF(oi.quantity, 0) END), 0) AS manual_item
+    FROM bills b
+    JOIN order_items oi ON oi.order_id = b.order_id
+    LEFT JOIN bill_items bi ON bi.bill_id = b.id AND bi.order_item_id = oi.id
+    WHERE b.paid_at >= ? AND b.paid_at < ?
+      AND (oi.status IS NULL OR oi.status NOT IN ('cancelled', 'voided', 'void_adjustment'))
+      AND (b.split_group_id IS NULL OR b.split_group_id = '' OR bi.bill_id IS NOT NULL)
+  `)
+    .get(start, end) as { manual_item: number };
+  return {
+    manual_order_cents: toCents(orderRow.manual_order),
+    manual_item_cents: toCents(itemRow.manual_item),
+    offers: offerSalesBetween(db, start, end).map((row) => ({
+      offer_id: row.offer_id,
+      name: row.name,
+      applications: row.applications,
+      discount_cents: toCents(row.discount),
+    })),
   };
 }
 
@@ -349,6 +415,7 @@ export interface DayAggregates {
     orderCount: number;
   }[];
   taxComponents: DisplayTaxComponent[];
+  discounts: ZDiscountTotals | null;
 }
 
 /**
@@ -919,6 +986,7 @@ export function computePeriodAggregates(
       orderCount: Number(row.orderCount || 0),
     })),
     taxComponents,
+    discounts: zDiscountTotals(db, start, end, minorFactor),
   };
 }
 
@@ -1216,7 +1284,7 @@ router.post('/', requirePermission('cash.day-close'), (req: Request, res: Respon
             bill_count, refund_count,
             payment_methods_json, staff_sales_json, tax_components_json,
             pay_in_cents, pay_out_cents, safe_drop_cents, cash_movements_json,
-            z_number, closed_by, notes, created_at
+            z_number, closed_by, notes, created_at, discounts_json
           ) VALUES (
             'day', ?, ?, ?,
             ?, ?, ?, ?,
@@ -1224,7 +1292,7 @@ router.post('/', requirePermission('cash.day-close'), (req: Request, res: Respon
             ?, ?,
             ?, ?, ?,
             ?, ?, ?, ?,
-            ?, ?, ?, ?
+            ?, ?, ?, ?, ?
           )
         `).run(
           businessDate,
@@ -1250,6 +1318,7 @@ router.post('/', requirePermission('cash.day-close'), (req: Request, res: Respon
           closedBy,
           notes,
           createdAt,
+          aggregates.discounts ? JSON.stringify(aggregates.discounts) : null,
         );
       } catch (err: any) {
         // Race: another writer slipped through between the SELECT and this
@@ -1292,6 +1361,7 @@ router.post('/', requirePermission('cash.day-close'), (req: Request, res: Respon
         pay_out_cents: aggregates.payOutCents,
         safe_drop_cents: aggregates.safeDropCents,
         cash_movements: aggregates.cashMovements,
+        ...(aggregates.discounts ? { discounts: aggregates.discounts } : {}),
         z_number: zNumber,
         closed_by: closedBy,
         notes,

@@ -69,6 +69,13 @@ interface XReport {
   } | null;
 }
 
+/** Discount totals stored with a closure while offers were on, in minor units. */
+export interface ZDiscountTotals {
+  manual_order_cents: number;
+  manual_item_cents: number;
+  offers: { offer_id: string; name: string; applications: number; discount_cents: number }[];
+}
+
 /** Immutable close-of-day snapshot returned by POST /api/cash-closures and
  *  GET /api/reports/z-report. Money fields are integer cents. */
 interface ZReport {
@@ -104,6 +111,8 @@ interface ZReport {
     amount_cents: number;
     reason: string | null;
   }[];
+  /** Null for closures taken while offers were off. */
+  discounts?: ZDiscountTotals | null;
   z_number: number;
   closed_by: string;
   closed_by_name: string;
