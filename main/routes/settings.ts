@@ -2063,8 +2063,14 @@ router.put(
       ) {
         return res.status(400).json({ error: 'upi_id must look like name@bank' });
       }
-      if (req.params.key === 'kot_print_unassigned_items' && value !== 'true' && value !== 'false') {
-        return res.status(400).json({ error: "kot_print_unassigned_items must be 'true' or 'false'" });
+      if (
+        req.params.key === 'kot_print_unassigned_items' &&
+        value !== 'true' &&
+        value !== 'false'
+      ) {
+        return res
+          .status(400)
+          .json({ error: "kot_print_unassigned_items must be 'true' or 'false'" });
       }
       if (req.params.key === 'theme_mode' && !isThemeMode(value)) {
         return res.status(400).json({ error: 'Invalid theme_mode value' });
