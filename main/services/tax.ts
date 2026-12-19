@@ -1904,10 +1904,61 @@ export function quoteCart(body: any, options: QuoteCartOptions = {}): QuoteCartR
   };
 }
 
+type PreviewRequest = Record<string, unknown> & { items?: unknown; discount_value?: unknown };
+
+function previewItems(body: PreviewRequest): unknown[] | null {
+  return Array.isArray(body.items) ? body.items : null;
+}
+
+function hasManualDiscount(body: PreviewRequest): boolean {
+  return (
+    Number(body.discount_value) > 0 ||
+    (previewItems(body) ?? []).some(
+      (item) => Number((item as { discount_amount?: unknown } | null)?.discount_amount) > 0,
+    )
+  );
+}
+
+/** The cart without the manual discounts order creation applies afterwards. */
+function withoutManualDiscounts(body: PreviewRequest): PreviewRequest {
+  const items = previewItems(body);
+  return {
+    ...body,
+    discount_type: undefined,
+    discount_value: undefined,
+    items: items
+      ? items.map((item) =>
+          item && typeof item === 'object' ? { ...item, discount_amount: 0 } : item,
+        )
+      : body.items,
+  };
+}
+
+/**
+ * While offers are on, `summary.order_total_before_manual_minor` is the total order creation
+ * checks `expected_total_minor` against, priced at the same instant as the preview itself.
+ */
 export async function calculateTaxPreview(req: any, res: any): Promise<void> {
   try {
-    const { items, summary } = quoteCart(req.body);
-    res.json({ items, summary });
+    const at = now();
+    const quote = quoteCart(req.body, { at });
+    if (!quote.offers) {
+      res.json({ items: quote.items, summary: quote.summary });
+      return;
+    }
+    const request: PreviewRequest = req.body && typeof req.body === 'object' ? req.body : {};
+    const beforeManual = hasManualDiscount(request)
+      ? quoteCart(withoutManualDiscounts(request), { at })
+      : quote;
+    res.json({
+      items: quote.items,
+      summary: {
+        ...quote.summary,
+        order_total_before_manual_minor: Math.round(
+          beforeManual.exactTotal * beforeManual.minorFactor,
+        ),
+      },
+    });
   } catch (error: any) {
     console.error('[Tax] Preview error:', error);
     res

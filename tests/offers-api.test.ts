@@ -1233,6 +1233,54 @@ async function setOffers(ctx: Ctx, changes: Record<string, unknown>) {
   assert.equal(saved.status, 200, JSON.stringify(saved.data));
 }
 
+async function previewMatchesCollected(ctx: Ctx) {
+  console.log('\n13. The tax preview carries the total the prepaid guard checks');
+  clockAt('17:59:40');
+  const body = {
+    order_type: 'takeaway',
+    waived_charge_ids: [],
+    opted_in_charge_ids: [],
+    items: [{ ...coffee(1), discount_amount: 0 }],
+    offer_selections: { manual_offer_ids: [], suppressed_offer_ids: [], coupon_codes: [] },
+  };
+  const preview = await ctx.call('POST', '/api/tax/preview', body);
+  assert.equal(preview.status, 200, JSON.stringify(preview.data));
+  assert.equal(preview.data.summary.total, 80);
+  assert.equal(
+    preview.data.summary.order_total_before_manual_minor,
+    8000,
+    'the preview the modal collects from names its own guard total',
+  );
+  const discounted = await ctx.call('POST', '/api/tax/preview', {
+    ...body,
+    discount_type: 'percentage',
+    discount_value: 10,
+  });
+  assert.equal(discounted.data.summary.total, 72);
+  assert.equal(
+    discounted.data.summary.order_total_before_manual_minor,
+    8000,
+    'a manual discount entered in the modal stays out of the guard total',
+  );
+  clockAt('18:00:20');
+  const late = await createOrder(
+    ctx,
+    [coffee(1)],
+    { expected_total_minor: preview.data.summary.order_total_before_manual_minor },
+    { ...ctx.ownerHeader, 'Idempotency-Key': 'preview-guard-late' },
+  );
+  assert.equal(late.status, 409, 'a modal left open across 18:00 cannot collect 80 for 100');
+  assert.equal(late.data.code, 'offers_changed');
+  await setOffers(ctx, { offers_enabled: false });
+  const off = await ctx.call('POST', '/api/tax/preview', body);
+  assert.equal(
+    off.data.summary.order_total_before_manual_minor,
+    undefined,
+    'offers off: unchanged',
+  );
+  await setOffers(ctx, { offers_enabled: true });
+}
+
 async function retriesReplayFirst(ctx: Ctx) {
   console.log('\n14. A retry replays before its offer choices are checked again');
   const { db } = ctx;
@@ -1423,6 +1471,7 @@ async function main() {
     await heldSelections(ctx);
     await taxes(ctx);
     assert.equal((await ctx.call('POST', `/api/offers/${offerId}/resume`)).status, 200);
+    await previewMatchesCollected(ctx);
     await retriesReplayFirst(ctx);
     await pauseOffer(ctx, offerId);
     await salesWipe(ctx);
