@@ -340,7 +340,7 @@ export function registerRoutes(app: Express): void {
           .get(phoneDigits);
 
         if (customer) {
-          res.json({ found: true, customer });
+          res.json({ found: true, customer: parseCustomer(customer) });
         } else {
           res.json({ found: false, customer: null });
         }

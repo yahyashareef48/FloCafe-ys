@@ -680,7 +680,8 @@ Router: `main/routes/customers.ts`. Full path: `/api/customers`.
 characters, trimmed and deduplicated ignoring case; both feed [customer offers](../architecture/order-lifecycle.md#offers).
 An omitted field keeps the stored value; `null`, `''` for `birthday`, or `[]` for `tags` clears it, except that
 re-creating a deactivated customer with the same phone keeps the stored value for a field sent empty. Anything
-else is a `400`. The list, detail, create, and update responses return `tags` as an array.
+else is a `400`. The list, detail, create, and update responses, `/api/customers-search` and
+`/api/crm/lookup` return `tags` as an array.
 
 ### Staff and users
 

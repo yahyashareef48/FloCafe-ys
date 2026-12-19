@@ -38,6 +38,7 @@ const { settingsRoutes } = require('../main/routes/settings');
 const { billRoutes } = require('../main/routes/bills');
 const { refundRoutes } = require('../main/routes/refunds');
 const { customerRoutes } = require('../main/routes/customers');
+const { registerRoutes } = require('../main/routes');
 const { getJWTSecret } = require('../main/routes/auth');
 
 type Call = (
@@ -49,6 +50,8 @@ type Call = (
 
 interface Ctx {
   call: Call;
+  /** The full route table, for routes mounted outside the route modules (customer lookups). */
+  allRoutesCall: Call;
   baseUrl: string;
   db: any;
   managerId: string;
@@ -482,6 +485,15 @@ async function customerOffers(ctx: Ctx) {
     'VIP',
     'regular',
   ]);
+  const searched = await ctx.allRoutesCall('GET', '/api/customers-search?q=Asha');
+  assert.equal(searched.status, 200, JSON.stringify(searched.data));
+  assert.deepEqual(searched.data[0].tags, ['VIP', 'regular'], 'POS search returns a tag array');
+  const looked = await ctx.allRoutesCall(
+    'GET',
+    `/api/crm/lookup?phone=${encodeURIComponent('+919876500001')}`,
+  );
+  assert.equal(looked.status, 200, JSON.stringify(looked.data));
+  assert.deepEqual(looked.data.customer.tags, ['VIP', 'regular'], 'CRM lookup returns a tag array');
 
   const firstOrder = await createOffer(
     ctx,
@@ -977,11 +989,17 @@ async function main() {
   );
   const call: Call = (method, urlPath, body, headers) =>
     api(baseUrl, urlPath, { method, body, headers: headers ?? owner.authHeader });
+  const allRoutesApp = createApp({});
+  registerRoutes(allRoutesApp);
+  const allRoutes = await startServer(allRoutesApp);
+  const allRoutesCall: Call = (method, urlPath, body, headers) =>
+    api(allRoutes.baseUrl, urlPath, { method, body, headers: headers ?? owner.authHeader });
 
   try {
     setClockForTests(kolkata('11:00'));
     const ctx: Ctx = {
       call,
+      allRoutesCall,
       baseUrl,
       db,
       managerId: manager.userId,
@@ -1000,6 +1018,7 @@ async function main() {
   } finally {
     setClockForTests(null);
     server.close();
+    allRoutes.server.close();
     closeDatabase();
     fs.rmSync(testDir, { recursive: true, force: true });
   }
