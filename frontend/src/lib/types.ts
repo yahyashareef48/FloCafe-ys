@@ -193,6 +193,9 @@ export interface Customer {
   tag_counts?: Record<string, number> | null;
   address?: string | null;
   notes?: string | null;
+  /** `MM-DD`. */
+  birthday?: string | null;
+  tags?: string[];
 }
 
 export interface Order {

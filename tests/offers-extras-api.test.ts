@@ -35,6 +35,7 @@ const { offerRoutes } = require('../main/routes/offers');
 const { settingsRoutes } = require('../main/routes/settings');
 const { billRoutes } = require('../main/routes/bills');
 const { refundRoutes } = require('../main/routes/refunds');
+const { customerRoutes } = require('../main/routes/customers');
 const { getJWTSecret } = require('../main/routes/auth');
 
 type Call = (
@@ -66,6 +67,8 @@ const clockAt = (time: string, date?: string) => setClockForTests(kolkata(time, 
 
 const coffee = (quantity = 1) => ({ product_id: 'prod-coffee', quantity });
 const burger = (quantity = 1) => ({ product_id: 'prod-burger', quantity });
+const tea = (quantity = 1) => ({ product_id: 'prod-tea', quantity });
+const cake = (quantity = 1) => ({ product_id: 'prod-cake', quantity });
 
 async function createOffer(ctx: Ctx, definition: Record<string, unknown>) {
   const response = await ctx.call('POST', '/api/offers', { definition });
@@ -412,6 +415,139 @@ async function couponCodes(ctx: Ctx) {
   await pauseOffer(ctx, autoOffer);
 }
 
+function percentOff(name: string, productId: string, value: number, extra: object = {}) {
+  return {
+    kind: 'item_discount',
+    name,
+    targets: { productIds: [productId] },
+    params: { mode: 'percent', value, applyToAddons: false },
+    ...extra,
+  };
+}
+
+async function quoteFor(ctx: Ctx, items: unknown[], customerId: string | null) {
+  const response = await ctx.call('POST', '/api/offers/quote', {
+    type: 'takeaway',
+    customer_id: customerId,
+    items,
+    offer_selections: {},
+  });
+  assert.equal(response.status, 200, JSON.stringify(response.data));
+  return response.data;
+}
+
+async function customerOffers(ctx: Ctx) {
+  console.log('\n2. Customer offers: first order, every Nth visit, birthday week, tags, customers');
+  const { call } = ctx;
+  clockAt('12:00');
+  const created = await call('POST', '/api/customers', {
+    name: 'Asha',
+    phone: '+919876500001',
+    birthday: '06-07',
+    tags: ['VIP', 'vip', ' regular '],
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+  assert.equal(created.data.customer.birthday, '06-07');
+  assert.deepEqual(created.data.customer.tags, ['VIP', 'regular'], 'tags are trimmed and deduped');
+  const asha = created.data.customer.id as string;
+  for (const body of [
+    { birthday: '13-01' },
+    { birthday: '02-30' },
+    { birthday: '6-7' },
+    { tags: 'vip' },
+    { tags: ['ok', ''] },
+  ]) {
+    const invalid = await call('POST', '/api/customers', { name: 'Bad', ...body });
+    assert.equal(invalid.status, 400, JSON.stringify(body));
+  }
+  const ben = (await call('POST', '/api/customers', { name: 'Ben', phone: '+919876500002' })).data
+    .customer.id as string;
+  const cleared = await call('PUT', `/api/customers/${ben}`, { birthday: '02-29', tags: ['x'] });
+  assert.equal(cleared.status, 200, JSON.stringify(cleared.data));
+  assert.equal(cleared.data.customer.birthday, '02-29');
+  const reset = await call('PUT', `/api/customers/${ben}`, { birthday: null, tags: [] });
+  assert.equal(reset.data.customer.birthday, null);
+  assert.deepEqual(reset.data.customer.tags, []);
+  const kept = await call('PUT', `/api/customers/${asha}`, { notes: 'likes tea' });
+  assert.equal(kept.data.customer.birthday, '06-07', 'leaving the fields out keeps them');
+  assert.deepEqual(kept.data.customer.tags, ['VIP', 'regular']);
+  const list = await call('GET', '/api/customers');
+  assert.deepEqual(list.data.data.find((row: { id: string }) => row.id === asha).tags, [
+    'VIP',
+    'regular',
+  ]);
+
+  const firstOrder = await createOffer(
+    ctx,
+    percentOff('First order coffee', 'prod-coffee', 50, { customer: { firstOrder: true } }),
+  );
+  assert.equal(
+    (await quoteFor(ctx, [coffee(1)], null)).offer_discount,
+    0,
+    'walk-ins never qualify',
+  );
+  assert.equal((await quoteFor(ctx, [coffee(1)], asha)).offer_discount, 50);
+  const firstVisit = await createdOrder(ctx, [coffee(1)], { customer_id: asha });
+  assert.equal(firstVisit.total, 50);
+  await payBill(ctx, firstVisit.id);
+  assert.equal(
+    (await quoteFor(ctx, [coffee(1)], asha)).offer_discount,
+    0,
+    'a paid bill makes the next order a repeat visit',
+  );
+  await pauseOffer(ctx, firstOrder);
+
+  const thirdVisit = await createOffer(
+    ctx,
+    percentOff('Every third visit', 'prod-burger', 25, { customer: { everyNthVisit: 3 } }),
+  );
+  assert.equal((await quoteFor(ctx, [burger(1)], asha)).offer_discount, 0, 'visit 2 of 3');
+  const unpaid = await createdOrder(ctx, [coffee(1)], { customer_id: asha });
+  assert.equal(
+    (await quoteFor(ctx, [burger(1)], asha)).offer_discount,
+    0,
+    'an unpaid order is not a visit',
+  );
+  await payBill(ctx, unpaid.id);
+  assert.equal((await quoteFor(ctx, [burger(1)], asha)).offer_discount, 50, 'visit 3 of 3');
+  const third = await createdOrder(ctx, [burger(1)], { customer_id: asha });
+  assert.equal(third.total, 150, 'the order being priced is not counted as a past visit');
+  await pauseOffer(ctx, thirdVisit);
+
+  const birthday = await createOffer(
+    ctx,
+    percentOff('Birthday cake', 'prod-cake', 50, { customer: { birthdayWithinDays: 3 } }),
+  );
+  assert.equal((await quoteFor(ctx, [cake(1)], asha)).offer_discount, 40, 'two days before');
+  assert.equal((await quoteFor(ctx, [cake(1)], ben)).offer_discount, 0, 'no birthday on file');
+  clockAt('12:00', '2026-06-11');
+  assert.equal((await quoteFor(ctx, [cake(1)], asha)).offer_discount, 0, 'four days after');
+  clockAt('12:00');
+  await pauseOffer(ctx, birthday);
+
+  const tagged = await createOffer(
+    ctx,
+    percentOff('Regulars tea', 'prod-tea', 10, { customer: { tags: ['Regular'] } }),
+  );
+  const named = await createOffer(
+    ctx,
+    percentOff('Ben tea', 'prod-tea', 20, { customer: { customerIds: [ben] } }),
+  );
+  assert.equal((await quoteFor(ctx, [tea(2)], asha)).offer_discount, 10, 'tags match in any case');
+  assert.equal((await quoteFor(ctx, [tea(2)], ben)).offer_discount, 20);
+  const order = await createdOrder(ctx, [tea(1)], { customer_id: ben });
+  assert.equal(order.total, 40);
+  const toAsha = await call('PATCH', `/api/orders/${order.id}/customer`, { customer_id: asha });
+  assert.equal(toAsha.status, 200, JSON.stringify(toAsha.data));
+  const total = () =>
+    Number(ctx.db.prepare('SELECT total FROM orders WHERE id = ?').get(order.id).total);
+  assert.equal(total(), 45, 'changing the customer prices the order again');
+  await call('PATCH', `/api/orders/${order.id}/customer`, { customer_id: null });
+  assert.equal(total(), 50);
+  await pauseOffer(ctx, tagged);
+  await pauseOffer(ctx, named);
+}
+
 async function main() {
   resetPinRateLimitForTests();
   const db = initTestDb();
@@ -441,6 +577,8 @@ async function main() {
   seedCategory(db, 'cat-food', 'Food');
   seedProduct(db, 'prod-coffee', 'cat-drinks', 'Coffee', 100);
   seedProduct(db, 'prod-burger', 'cat-food', 'Burger', 200);
+  seedProduct(db, 'prod-tea', 'cat-drinks', 'Tea', 50);
+  seedProduct(db, 'prod-cake', 'cat-food', 'Cake', 80);
   const { baseUrl, server } = await startServer(
     createApp({
       '/api/orders': orderRoutes,
@@ -448,6 +586,7 @@ async function main() {
       '/api/settings': settingsRoutes,
       '/api/bills': billRoutes,
       '/api/refunds': refundRoutes,
+      '/api/customers': customerRoutes,
     }),
   );
   const call: Call = (method, urlPath, body, headers) =>
@@ -465,6 +604,7 @@ async function main() {
       serverHeader: staffHeader('server-extras', 'server'),
     };
     await couponCodes(ctx);
+    await customerOffers(ctx);
     console.log('\nAll offers extras API checks passed');
   } finally {
     setClockForTests(null);

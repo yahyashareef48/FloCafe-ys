@@ -175,6 +175,9 @@
   "customer": {
     "add": "Magdagdag ng Customer",
     "added": "Naidagdag ang customer",
+    "birthday": "Kaarawan",
+    "birthdayDay": "Araw",
+    "birthdayMonth": "Buwan",
     "edit": "I-edit ang Customer",
     "email": "Email",
     "ledgerLoadFailed": "Nabigong i-load ang customer ledger",
@@ -186,6 +189,8 @@
     "ptsSuffix": "pts",
     "saveFailed": "Nabigong i-save ang customer",
     "search": "Maghanap ng mga customer...",
+    "tags": "Mga tag",
+    "tagsHint": "Paghiwalayin ang mga tag gamit ang kuwit. Maaaring tumarget ng isang tag ang mga alok sa customer.",
     "totalSpent": "Kabuuang Nagastos",
     "update": "I-update ang Customer",
     "updated": "Na-update ang customer",

@@ -175,6 +175,9 @@
   "customer": {
     "add": "Müşteri Ekle",
     "added": "Müşteri eklendi",
+    "birthday": "Doğum günü",
+    "birthdayDay": "Gün",
+    "birthdayMonth": "Ay",
     "edit": "Müşteriyi Düzenle",
     "email": "E-posta",
     "ledgerLoadFailed": "Müşteri hesap dökümü yüklenemedi",
@@ -186,6 +189,8 @@
     "ptsSuffix": "Puan",
     "saveFailed": "Müşteri kaydedilemedi",
     "search": "Müşteri Ara",
+    "tags": "Etiketler",
+    "tagsHint": "Etiketleri virgülle ayırın. Müşteri teklifleri bir etiketi hedefleyebilir.",
     "totalSpent": "Toplam Harcama",
     "update": "Müşteriyi Güncelle",
     "updated": "Müşteri güncellendi",

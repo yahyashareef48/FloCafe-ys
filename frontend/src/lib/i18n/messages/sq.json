@@ -175,6 +175,9 @@
   "customer": {
     "add": "Shto klient",
     "added": "Klienti u shtua",
+    "birthday": "Ditëlindja",
+    "birthdayDay": "Dita",
+    "birthdayMonth": "Muaji",
     "edit": "Ndrysho klientin",
     "email": "Email",
     "ledgerLoadFailed": "Regjistri i besnikërisë nuk mund të ngarkohej",
@@ -186,6 +189,8 @@
     "ptsSuffix": "pikë",
     "saveFailed": "Ruajtja dështoi",
     "search": "Kërkoni sipas emrit, telefonit ose emailit...",
+    "tags": "Etiketat",
+    "tagsHint": "Ndaji etiketat me presje. Ofertat për klientët mund të synojnë një etiketë.",
     "totalSpent": "Totali i shpenzuar",
     "update": "Përditëso",
     "updated": "Klienti u përditësua",

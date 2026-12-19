@@ -23,6 +23,7 @@ import {
 import { priceLine } from './order-pricing';
 import { calculateItemTax, type Customer, type TenantInfo } from './tax';
 import { checkCouponCodes, couponOfferIds, type RejectedCoupon } from './offer-coupons';
+import { offerCustomerFor } from './offer-customers';
 
 type Database = ReturnType<typeof getDatabase>;
 
@@ -557,6 +558,13 @@ export const DELIVERY_WAIVER_ID = 'delivery';
 // ── Applying offers to an order ─────────────────────────────────────────────
 
 /** The order's locked-in definitions plus active ones it has not locked in yet. */
+export function countsVisits(definitions: Iterable<OfferDefinition>): boolean {
+  for (const definition of definitions) {
+    if (definition.customer?.firstOrder || definition.customer?.everyNthVisit) return true;
+  }
+  return false;
+}
+
 function evaluationSet(
   db: Database,
   snapshot: OffersSnapshot,
@@ -935,6 +943,10 @@ export function applyOrderOffers(
     definitions: [...definitions.values()],
     orderType: String(order.type || ''),
     onlinePlatform: order.online_platform ?? null,
+    customer: offerCustomerFor(db, options.customer, {
+      excludeOrderId: order.id,
+      countVisits: countsVisits(definitions.values()),
+    }),
     manualOfferIds: before.manual_offer_ids,
     couponOfferIds: [...couponOfferIds(db, before.coupon_codes).values()],
     suppressedOfferIds: before.suppressed_offer_ids,

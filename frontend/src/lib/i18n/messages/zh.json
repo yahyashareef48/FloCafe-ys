@@ -175,6 +175,9 @@
   "customer": {
     "add": "添加顾客",
     "added": "顾客已添加",
+    "birthday": "生日",
+    "birthdayDay": "日",
+    "birthdayMonth": "月",
     "edit": "编辑顾客",
     "email": "电子邮箱",
     "ledgerLoadFailed": "加载积分流水失败",
@@ -186,6 +189,8 @@
     "ptsSuffix": "分",
     "saveFailed": "保存失败",
     "search": "按姓名、电话或邮箱搜索…",
+    "tags": "标签",
+    "tagsHint": "请用逗号分隔标签。顾客优惠可以针对某个标签。",
     "totalSpent": "累计消费",
     "update": "更新",
     "updated": "顾客已更新",

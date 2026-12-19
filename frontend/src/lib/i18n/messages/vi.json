@@ -175,6 +175,9 @@
   "customer": {
     "add": "Thêm khách hàng",
     "added": "Đã thêm khách hàng",
+    "birthday": "Sinh nhật",
+    "birthdayDay": "Ngày",
+    "birthdayMonth": "Tháng",
     "edit": "Chỉnh sửa khách hàng",
     "email": "Email",
     "ledgerLoadFailed": "Không thể tải sổ theo dõi tích điểm",
@@ -186,6 +189,8 @@
     "ptsSuffix": "điểm",
     "saveFailed": "Không thể lưu",
     "search": "Tìm theo tên, số điện thoại hoặc email…",
+    "tags": "Thẻ",
+    "tagsHint": "Phân tách các thẻ bằng dấu phẩy. Ưu đãi cho khách hàng có thể nhắm đến một thẻ.",
     "totalSpent": "Tổng chi tiêu",
     "update": "Cập nhật",
     "updated": "Đã cập nhật khách hàng",

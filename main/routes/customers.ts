@@ -8,11 +8,17 @@ import { serializeOperationFailure } from '../lib/operation-failure';
 import { parsePhoneE164, stripPhoneDigits } from '../lib/phone';
 import { validateCustomerAddress } from './orders-validation';
 import { TERMINAL_ITEM_STATUSES } from '../../shared/order-item-status';
+import { parseCustomerTags, readBirthdayInput, readTagsInput } from '../services/offer-customers';
+
+/** A customer row with `tags` read from its stored JSON. */
+function withCustomerTags<T extends { tags?: unknown }>(c: T): T & { tags: string[] } {
+  return { ...c, tags: parseCustomerTags(c.tags) };
+}
 
 export function parseCustomer(c: any): any {
   if (!c) return c;
   return {
-    ...c,
+    ...withCustomerTags(c),
     tag_counts: c.tag_counts
       ? (() => {
           try {
@@ -386,8 +392,8 @@ router.get(
         query += ` LIMIT 200`;
       }
 
-      const customers = db.prepare(query).all(...params);
-      res.json({ data: customers });
+      const customers = db.prepare(query).all(...params) as { tags?: unknown }[];
+      res.json({ data: customers.map(withCustomerTags) });
     } catch (error: any) {
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });
@@ -524,6 +530,15 @@ router.post(
         captureCustomerValidation('fc.backend.customer.create.validation', 'name_required');
         return res.status(400).json({ error: 'Name is required', message: 'Name is required' });
       }
+      let birthday: string | null | undefined;
+      let tags: string | null | undefined;
+      try {
+        birthday = readBirthdayInput(req.body.birthday);
+        tags = readTagsInput(req.body.tags);
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : 'Invalid customer';
+        return res.status(400).json({ error: message, message });
+      }
 
       const db = getDatabase();
 
@@ -571,6 +586,8 @@ router.post(
               country_code = ?,
               address = ?,
               notes = ?,
+              birthday = COALESCE(?, birthday),
+              tags = COALESCE(?, tags),
               is_active = 1,
               updated_at = ?
             WHERE id = ?
@@ -581,11 +598,15 @@ router.post(
               finalCountryCode,
               address ? String(address).trim() : null,
               notes ? String(notes).trim() : null,
+              birthday ?? null,
+              tags ?? null,
               now(),
               existing.id,
             );
-            const customer = db.prepare('SELECT * FROM customers WHERE id = ?').get(existing.id);
-            return res.status(201).json({ customer });
+            const customer = db
+              .prepare('SELECT * FROM customers WHERE id = ?')
+              .get(existing.id) as { tags?: unknown };
+            return res.status(201).json({ customer: withCustomerTags(customer) });
           } else {
             const failure = serializeOperationFailure({
               capture_point: 'fc.backend.customer.duplicate_phone',
@@ -608,8 +629,8 @@ router.post(
       const id = `cust-${randomUUID()}`;
       const timestamp = now();
       db.prepare(`
-      INSERT INTO customers (id, phone, name, email, country_code, address, notes, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO customers (id, phone, name, email, country_code, address, notes, birthday, tags, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
         id,
         finalPhone,
@@ -618,12 +639,16 @@ router.post(
         finalCountryCode,
         address ? String(address).trim() : null,
         notes ? String(notes).trim() : null,
+        birthday ?? null,
+        tags ?? null,
         timestamp,
         timestamp,
       );
 
-      const customer = db.prepare('SELECT * FROM customers WHERE id = ?').get(id);
-      res.status(201).json({ customer });
+      const customer = db.prepare('SELECT * FROM customers WHERE id = ?').get(id) as {
+        tags?: unknown;
+      };
+      res.status(201).json({ customer: withCustomerTags(customer) });
     } catch (error: any) {
       console.error('[Customer POST error]', error);
       res
@@ -703,6 +728,18 @@ router.put(
         address !== undefined ? (address ? String(address).trim() : null) : customer.address;
       const finalNotes =
         notes !== undefined ? (notes ? String(notes).trim() : null) : customer.notes;
+      let finalBirthday: string | null = customer.birthday ?? null;
+      let finalTags: string | null = customer.tags ?? null;
+      try {
+        const birthday = readBirthdayInput(req.body.birthday);
+        const tags = readTagsInput(req.body.tags);
+        if (birthday !== undefined) finalBirthday = birthday;
+        if (tags !== undefined) finalTags = tags;
+      } catch (err: unknown) {
+        return res
+          .status(400)
+          .json({ error: err instanceof Error ? err.message : 'Invalid customer' });
+      }
 
       // Only a newly supplied address is checked, so a legacy long row stays
       // editable and printable.
@@ -723,6 +760,8 @@ router.put(
         country_code = ?,
         address = ?,
         notes = ?,
+        birthday = ?,
+        tags = ?,
         updated_at = ?
       WHERE id = ?
     `).run(
@@ -732,12 +771,16 @@ router.put(
         finalCountryCode,
         finalAddress,
         finalNotes,
+        finalBirthday,
+        finalTags,
         now(),
         req.params.id,
       );
 
-      const updated = db.prepare('SELECT * FROM customers WHERE id = ?').get(req.params.id);
-      res.json({ customer: updated });
+      const updated = db.prepare('SELECT * FROM customers WHERE id = ?').get(req.params.id) as {
+        tags?: unknown;
+      };
+      res.json({ customer: withCustomerTags(updated) });
     } catch (error: any) {
       console.error('[API] Internal error:', error);
       res.status(500).json({ error: 'Internal server error' });

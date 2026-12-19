@@ -175,6 +175,9 @@
   "customer": {
     "add": "Add Customer",
     "added": "Customer added",
+    "birthday": "Birthday",
+    "birthdayDay": "Day",
+    "birthdayMonth": "Month",
     "edit": "Edit Customer",
     "email": "Email",
     "ledgerLoadFailed": "Failed to load loyalty ledger",
@@ -186,6 +189,8 @@
     "ptsSuffix": "pts",
     "saveFailed": "Failed to save",
     "search": "Search by name, phone, or email…",
+    "tags": "Tags",
+    "tagsHint": "Separate tags with commas. Customer offers can target a tag.",
     "totalSpent": "Total Spent",
     "update": "Update",
     "updated": "Customer updated",

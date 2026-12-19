@@ -175,6 +175,9 @@
   "customer": {
     "add": "Aggiungi cliente",
     "added": "Cliente aggiunto",
+    "birthday": "Compleanno",
+    "birthdayDay": "Giorno",
+    "birthdayMonth": "Mese",
     "edit": "Modifica cliente",
     "email": "Email",
     "ledgerLoadFailed": "Impossibile caricare il registro fedeltà",
@@ -186,6 +189,8 @@
     "ptsSuffix": "pt",
     "saveFailed": "Salvataggio non riuscito",
     "search": "Cerca per nome, telefono o email…",
+    "tags": "Etichette",
+    "tagsHint": "Separa le etichette con virgole. Le offerte per i clienti possono riguardare un'etichetta.",
     "totalSpent": "Totale speso",
     "update": "Aggiorna",
     "updated": "Cliente aggiornato",

@@ -175,6 +175,9 @@
   "customer": {
     "add": "Klant toevoegen",
     "added": "Klant toegevoegd",
+    "birthday": "Verjaardag",
+    "birthdayDay": "Dag",
+    "birthdayMonth": "Maand",
     "edit": "Klant bewerken",
     "email": "E-mail",
     "ledgerLoadFailed": "Kan loyaliteitsgrootboek niet laden",
@@ -186,6 +189,8 @@
     "ptsSuffix": "punten",
     "saveFailed": "Kan niet opslaan",
     "search": "Zoek op naam, telefoonnummer of e-mailadres...",
+    "tags": "Labels",
+    "tagsHint": "Scheid labels met komma's. Klantaanbiedingen kunnen op een label gericht zijn.",
     "totalSpent": "Totaal uitgegeven",
     "update": "Bijwerken",
     "updated": "Klant bijgewerkt",

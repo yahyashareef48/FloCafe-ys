@@ -7,6 +7,7 @@ import { currentTime, now } from './clock';
 import {
   DELIVERY_WAIVER_ID,
   categoryPathResolver,
+  countsVisits,
   evaluateOfferPricing,
   inclusiveFixedLevy,
   loadActiveOfferDefinitions,
@@ -18,6 +19,7 @@ import {
   storeTimezone,
 } from './order-offers';
 import { checkCouponCodes, type RejectedCoupon } from './offer-coupons';
+import { offerCustomerFor } from './offer-customers';
 import { getBundledCountryPack } from '../tax-packs/bundled';
 import {
   getCountryByCode,
@@ -1677,6 +1679,10 @@ export function quoteCart(body: any, options: QuoteCartOptions = {}): QuoteCartR
         definitions,
         orderType: typeof order_type === 'string' ? order_type : '',
         onlinePlatform: isOnlineOrder ? online_platform : null,
+        customer: offerCustomerFor(db, customer, {
+          excludeOrderId: null,
+          countVisits: countsVisits(definitions),
+        }),
         manualOfferIds: selections.manualOfferIds,
         couponOfferIds: [...coupons.accepted.values()],
         suppressedOfferIds: selections.suppressedOfferIds,

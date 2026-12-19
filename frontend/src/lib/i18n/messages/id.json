@@ -175,6 +175,9 @@
   "customer": {
     "add": "Tambah Pelanggan",
     "added": "Pelanggan ditambahkan",
+    "birthday": "Ulang tahun",
+    "birthdayDay": "Hari",
+    "birthdayMonth": "Bulan",
     "edit": "Ubah Pelanggan",
     "email": "Email",
     "ledgerLoadFailed": "Gagal memuat buku besar loyalitas",
@@ -186,6 +189,8 @@
     "ptsSuffix": "poin",
     "saveFailed": "Gagal menyimpan",
     "search": "Cari berdasarkan nama, telepon, atau email…",
+    "tags": "Tag",
+    "tagsHint": "Pisahkan tag dengan koma. Penawaran pelanggan dapat menargetkan sebuah tag.",
     "totalSpent": "Total Belanja",
     "update": "Perbarui",
     "updated": "Pelanggan diperbarui",

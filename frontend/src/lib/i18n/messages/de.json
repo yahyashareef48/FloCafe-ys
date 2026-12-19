@@ -175,6 +175,9 @@
   "customer": {
     "add": "Kunde hinzufügen",
     "added": "Kunde hinzugefügt",
+    "birthday": "Geburtstag",
+    "birthdayDay": "Tag",
+    "birthdayMonth": "Monat",
     "edit": "Kunde bearbeiten",
     "email": "E-Mail",
     "ledgerLoadFailed": "Treuepunkte-Protokoll konnte nicht geladen werden",
@@ -186,6 +189,8 @@
     "ptsSuffix": "Pkt.",
     "saveFailed": "Speichern fehlgeschlagen",
     "search": "Nach Name, Telefon oder E-Mail suchen…",
+    "tags": "Schlagwörter",
+    "tagsHint": "Schlagwörter durch Kommas trennen. Kundenangebote können ein Schlagwort ansprechen.",
     "totalSpent": "Gesamtausgaben",
     "update": "Aktualisieren",
     "updated": "Kunde aktualisiert",

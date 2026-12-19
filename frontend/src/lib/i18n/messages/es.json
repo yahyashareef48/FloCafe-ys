@@ -175,6 +175,9 @@
   "customer": {
     "add": "Agregar Cliente",
     "added": "Cliente agregado",
+    "birthday": "Cumpleaños",
+    "birthdayDay": "Día",
+    "birthdayMonth": "Mes",
     "edit": "Editar Cliente",
     "email": "Correo",
     "ledgerLoadFailed": "No se pudo cargar el historial de fidelidad",
@@ -186,6 +189,8 @@
     "ptsSuffix": "pts",
     "saveFailed": "No se pudo guardar",
     "search": "Buscar por nombre, teléfono o correo…",
+    "tags": "Etiquetas",
+    "tagsHint": "Separa las etiquetas con comas. Las ofertas para clientes pueden dirigirse a una etiqueta.",
     "totalSpent": "Total Gastado",
     "update": "Actualizar",
     "updated": "Cliente actualizado",

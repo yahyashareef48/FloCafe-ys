@@ -46,7 +46,10 @@ const ReactDOMServer = frontendRequire('react-dom/server');
 const cartState: { customer: { id: string | number; name: string } | null } = { customer: null };
 const apiCalls: string[] = [];
 const mocks: Record<string, unknown> = {
-  'use-intl': { useTranslations: (namespace: string) => (key: string) => `${namespace}.${key}` },
+  'use-intl': {
+    useTranslations: (namespace: string) => (key: string) => `${namespace}.${key}`,
+    useLocale: () => 'en',
+  },
   '@/hooks/useFormatNumber': { useFormatNumber: () => (value: number) => String(value) },
   'lucide-react': { History: () => null },
   '@/lib/api': {
@@ -566,6 +569,8 @@ async function testCustomersPageModalAddressAndNotes() {
       email: 'ada@example.com',
       address: '10 Downing St',
       notes: 'VIP guest',
+      birthday: '12-25',
+      tags: ['vip', 'staff'],
       visits_count: 3,
       total_spent: 120,
       wallet_balance: 0,
@@ -648,6 +653,20 @@ async function testCustomersPageModalAddressAndNotes() {
   notesField.props.onChange({ target: { value: 'Ring bell twice' } });
   modalTree = renderTree();
 
+  findField(modalTree, 'birthdayMonth', 'customer.birthdayMonth').props.onChange({
+    target: { value: '02' },
+  });
+  modalTree = renderTree();
+  const daySelect = findField(modalTree, 'birthdayDay', 'customer.birthdayDay');
+  const dayOptions = collectElements(daySelect, (el) => el.type === 'option');
+  assert.equal(dayOptions.length, 30, 'February offers days 1 to 29 after the empty choice');
+  daySelect.props.onChange({ target: { value: '29' } });
+  modalTree = renderTree();
+  findField(modalTree, 'tags', 'customer.tags').props.onChange({
+    target: { value: ' VIP, , regular ' },
+  });
+  modalTree = renderTree();
+
   const createForm = collectElements(modalTree, (el) => el.type === 'form')[0];
   await createForm.props.onSubmit({ preventDefault: () => undefined });
   assert.equal(submissions.length, 1, 'submitting the create modal sends POST /customers');
@@ -655,6 +674,8 @@ async function testCustomersPageModalAddressAndNotes() {
   assert.equal(submissions[0].url, '/customers');
   assert.equal(submissions[0].payload.address, '221B Baker St', 'create payload includes address');
   assert.equal(submissions[0].payload.notes, 'Ring bell twice', 'create payload includes notes');
+  assert.equal(submissions[0].payload.birthday, '02-29', 'create payload carries the birthday');
+  assert.deepEqual(submissions[0].payload.tags, ['VIP', 'regular'], 'tags split on commas');
 
   const openEditRow = (rowIndex: number) => {
     const tree = renderTree();
@@ -677,6 +698,9 @@ async function testCustomersPageModalAddressAndNotes() {
     'edit modal hydrates existing customer address',
   );
   assert.equal(notesField.props.value, 'VIP guest', 'edit modal hydrates existing customer notes');
+  assert.equal(findField(modalTree, 'birthdayMonth', 'customer.birthdayMonth').props.value, '12');
+  assert.equal(findField(modalTree, 'birthdayDay', 'customer.birthdayDay').props.value, '25');
+  assert.equal(findField(modalTree, 'tags', 'customer.tags').props.value, 'vip, staff');
 
   addressField.props.onChange({ target: { value: '42 Wallaby Way' } });
   modalTree = renderTree();
@@ -699,6 +723,8 @@ async function testCustomersPageModalAddressAndNotes() {
     'Leave at reception',
     'edit payload includes updated notes',
   );
+  assert.equal(submissions[1].payload.birthday, '12-25', 'edit keeps the stored birthday');
+  assert.deepEqual(submissions[1].payload.tags, ['vip', 'staff'], 'edit keeps the stored tags');
 
   openEditRow(0);
   modalTree = renderTree();

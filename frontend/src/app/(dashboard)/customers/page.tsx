@@ -22,11 +22,34 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import type { Customer } from '@/lib/types';
 import { countryName } from '@/lib/countries';
 import { dialCodeFor, normalizeOptionalPhone } from '@/lib/phone';
-import { useTranslations } from 'use-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { Ltr } from '@/components/layout/Ltr';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { useFormatDate } from '@/hooks/useFormatDate';
 import { useFormatNumber } from '@/hooks/useFormatNumber';
+
+const BIRTHDAY_DAYS = Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0'));
+const BIRTHDAY_MONTHS = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0'));
+const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+interface CustomerForm {
+  name: string;
+  phone: string;
+  email: string;
+  address: string;
+  notes: string;
+  country_code: string;
+  birthdayMonth: string;
+  birthdayDay: string;
+  tags: string;
+}
+
+function splitTags(text: string): string[] {
+  return text
+    .split(',')
+    .map((tag) => tag.trim())
+    .filter((tag) => tag !== '');
+}
 
 function SortIcon({
   field,
@@ -58,6 +81,7 @@ export default function CustomersPage() {
   const tPos = useTranslations('pos');
   const tNav = useTranslations('nav');
   const tCommon = useTranslations('common');
+  const locale = useLocale();
   const fmt = useFormatCurrency();
   const { formatDate } = useFormatDate();
   const fmtNum = useFormatNumber();
@@ -76,14 +100,21 @@ export default function CustomersPage() {
   const [showForm, setShowForm] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
 
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<CustomerForm>({
     name: '',
     phone: '',
     email: '',
     address: '',
     notes: '',
     country_code: dialCode,
+    birthdayMonth: '',
+    birthdayDay: '',
+    tags: '',
   });
+  const monthName = (month: string) =>
+    new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' }).format(
+      new Date(Date.UTC(2024, Number(month) - 1, 1)),
+    );
 
   const [ledgerCustomer, setLedgerCustomer] = useState<Customer | null>(null);
   const [ledgerData, setLedgerData] = useState<{
@@ -161,6 +192,9 @@ export default function CustomersPage() {
       address: '',
       notes: '',
       country_code: dialCode,
+      birthdayMonth: '',
+      birthdayDay: '',
+      tags: '',
     });
     setShowForm(true);
   };
@@ -175,6 +209,9 @@ export default function CustomersPage() {
       address: c.address || '',
       notes: c.notes || '',
       country_code: c.country_code || dialCode,
+      birthdayMonth: c.birthday?.slice(0, 2) ?? '',
+      birthdayDay: c.birthday?.slice(3, 5) ?? '',
+      tags: (c.tags ?? []).join(', '),
     });
     setShowForm(true);
   };
@@ -190,13 +227,15 @@ export default function CustomersPage() {
       toast.error(tPos('invalidPhone', { country: countryName(defaultCountry) }));
       return;
     }
-    const { address, ...restForm } = form;
+    const { address, birthdayMonth, birthdayDay, tags, ...restForm } = form;
     const includeAddress = !editingCustomer || address !== (editingCustomer.address || '');
     const payload = {
       ...restForm,
       ...(includeAddress ? { address } : {}),
       phone: norm.e164 ?? '',
       country_code: norm.countryCode ?? '',
+      birthday: birthdayMonth && birthdayDay ? `${birthdayMonth}-${birthdayDay}` : null,
+      tags: splitTags(tags),
     };
     try {
       if (editingCustomer) {
@@ -645,6 +684,65 @@ export default function CustomersPage() {
                 onChange={(e) => setForm({ ...form, address: e.target.value })}
                 className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-brand"
               />
+              <fieldset>
+                <legend className="mb-1 text-sm text-muted-foreground">
+                  {`${tCustomer('birthday')} (${tCommon('optional')})`}
+                </legend>
+                <div className="flex gap-2">
+                  <select
+                    aria-label={tCustomer('birthdayMonth')}
+                    value={form.birthdayMonth}
+                    onChange={(e) => {
+                      const birthdayMonth = e.target.value;
+                      const maxDay = birthdayMonth ? DAYS_IN_MONTH[Number(birthdayMonth) - 1] : 31;
+                      setForm({
+                        ...form,
+                        birthdayMonth,
+                        birthdayDay: Number(form.birthdayDay) > maxDay ? '' : form.birthdayDay,
+                      });
+                    }}
+                    className="flex-1 min-h-11 px-3 py-2 border rounded-lg bg-background outline-none focus:ring-2 focus:ring-brand"
+                  >
+                    <option value="">{tCustomer('birthdayMonth')}</option>
+                    {BIRTHDAY_MONTHS.map((month) => (
+                      <option key={month} value={month}>
+                        {monthName(month)}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label={tCustomer('birthdayDay')}
+                    value={form.birthdayDay}
+                    onChange={(e) => setForm({ ...form, birthdayDay: e.target.value })}
+                    className="w-24 min-h-11 px-3 py-2 border rounded-lg bg-background outline-none focus:ring-2 focus:ring-brand"
+                  >
+                    <option value="">{tCustomer('birthdayDay')}</option>
+                    {BIRTHDAY_DAYS.slice(
+                      0,
+                      form.birthdayMonth ? DAYS_IN_MONTH[Number(form.birthdayMonth) - 1] : 31,
+                    ).map((day) => (
+                      <option key={day} value={day}>
+                        {fmtNum(Number(day))}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </fieldset>
+              <div>
+                <input
+                  type="text"
+                  name="tags"
+                  aria-label={tCustomer('tags')}
+                  aria-describedby="customer-tags-hint"
+                  placeholder={`${tCustomer('tags')} (${tCommon('optional')})`}
+                  value={form.tags}
+                  onChange={(e) => setForm({ ...form, tags: e.target.value })}
+                  className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-brand"
+                />
+                <p id="customer-tags-hint" className="mt-1 text-xs text-muted-foreground">
+                  {tCustomer('tagsHint')}
+                </p>
+              </div>
               <textarea
                 name="notes"
                 aria-label={tOrders('notesOptional')}

@@ -175,6 +175,9 @@
   "customer": {
     "add": "Ajouter un client",
     "added": "Client ajouté",
+    "birthday": "Anniversaire",
+    "birthdayDay": "Jour",
+    "birthdayMonth": "Mois",
     "edit": "Modifier le client",
     "email": "Adresse e-mail",
     "ledgerLoadFailed": "Impossible de charger le relevé de fidélité",
@@ -186,6 +189,8 @@
     "ptsSuffix": "pts",
     "saveFailed": "Échec de l’enregistrement",
     "search": "Rechercher par nom, téléphone ou adresse e-mail…",
+    "tags": "Étiquettes",
+    "tagsHint": "Séparez les étiquettes par des virgules. Les offres client peuvent cibler une étiquette.",
     "totalSpent": "Total dépensé",
     "update": "Mettre à jour",
     "updated": "Client mis à jour",

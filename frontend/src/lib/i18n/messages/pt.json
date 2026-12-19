@@ -175,6 +175,9 @@
   "customer": {
     "add": "Adicionar Cliente",
     "added": "Cliente adicionado",
+    "birthday": "Aniversário",
+    "birthdayDay": "Dia",
+    "birthdayMonth": "Mês",
     "edit": "Editar Cliente",
     "email": "E-mail",
     "ledgerLoadFailed": "Falha ao carregar o extrato de fidelidade",
@@ -186,6 +189,8 @@
     "ptsSuffix": "pts",
     "saveFailed": "Falha ao salvar",
     "search": "Buscar por nome, telefone ou e-mail…",
+    "tags": "Etiquetas",
+    "tagsHint": "Separe as etiquetas com vírgulas. As ofertas para clientes podem ter uma etiqueta como alvo.",
     "totalSpent": "Total Gasto",
     "update": "Atualizar",
     "updated": "Cliente atualizado",

@@ -175,6 +175,9 @@
   "customer": {
     "add": "顧客を追加",
     "added": "顧客を追加しました",
+    "birthday": "誕生日",
+    "birthdayDay": "日",
+    "birthdayMonth": "月",
     "edit": "顧客を編集",
     "email": "メールアドレス",
     "ledgerLoadFailed": "ポイント履歴の読み込みに失敗しました",
@@ -186,6 +189,8 @@
     "ptsSuffix": "pt",
     "saveFailed": "保存に失敗しました",
     "search": "名前、電話番号、メールアドレスで検索…",
+    "tags": "タグ",
+    "tagsHint": "タグはカンマで区切ってください。顧客向けオファーはタグを対象にできます。",
     "totalSpent": "利用総額",
     "update": "更新",
     "updated": "顧客を更新しました",

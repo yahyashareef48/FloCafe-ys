@@ -175,6 +175,9 @@
   "customer": {
     "add": "新增顧客",
     "added": "顧客已新增",
+    "birthday": "生日",
+    "birthdayDay": "日",
+    "birthdayMonth": "月",
     "edit": "編輯顧客",
     "email": "電子郵件",
     "ledgerLoadFailed": "載入積分流水失敗",
@@ -186,6 +189,8 @@
     "ptsSuffix": "分",
     "saveFailed": "儲存失敗",
     "search": "按姓名、電話或電子郵件搜尋…",
+    "tags": "標籤",
+    "tagsHint": "請以逗號分隔標籤。顧客優惠可以針對特定標籤。",
     "totalSpent": "累計消費",
     "update": "更新",
     "updated": "顧客已更新",
