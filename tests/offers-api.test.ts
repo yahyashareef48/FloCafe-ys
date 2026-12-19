@@ -1539,6 +1539,22 @@ async function offerListStates(ctx: Ctx) {
   await pauseOffer(ctx, weekdays);
 }
 
+async function readLimitPerUser(ctx: Ctx) {
+  console.log('\n21. The offers read limit is per signed-in user, not per address');
+  const statusFor = async (headers: Record<string, string>) =>
+    (await fetch(`${ctx.baseUrl}/api/offers/active`, { headers })).status;
+  let status = 200;
+  for (let attempt = 0; attempt < 300 && status !== 429; attempt += 1) {
+    status = await statusFor(ctx.cashierHeader);
+  }
+  assert.equal(status, 429, 'one user can still be limited');
+  assert.equal(
+    await statusFor(ctx.secondCashierHeader),
+    200,
+    'another till on the same address is not',
+  );
+}
+
 async function salesWipe(ctx: Ctx) {
   console.log('\n12. The sales wipe keeps offers and drops their order rows (scenario 13)');
   const { db } = ctx;
@@ -1648,6 +1664,7 @@ async function main() {
     await pauseOffer(ctx, offerId);
     await reservedTableCustomer(ctx);
     await offerListStates(ctx);
+    await readLimitPerUser(ctx);
     await salesWipe(ctx);
     console.log('\nAll offers API checks passed');
   } finally {

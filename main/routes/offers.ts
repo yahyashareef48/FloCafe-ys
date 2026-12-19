@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import expressRateLimit from 'express-rate-limit';
+import expressRateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { randomUUID } from 'crypto';
 import { getDatabase, now, withTxn } from '../db';
 import { requireAnyPermission, requirePermission } from '../services/authorization';
@@ -36,11 +36,16 @@ import { isTimeScopedOffer, observeOfferClock } from '../services/offer-clock-gu
 import { offerStats } from '../services/offer-stats';
 
 const router = Router();
+// The waiter app and the main till both call from localhost, so each signed-in user gets a bucket.
 const offerReadRateLimit = expressRateLimit({
   windowMs: 60 * 1000,
   limit: 240,
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: (req) => {
+    const userId = (req as Request & { user?: { userId?: string } }).user?.userId;
+    return userId ? `user:${userId}` : ipKeyGenerator(req.ip ?? '');
+  },
 });
 const offerWriteRateLimit = expressRateLimit({
   windowMs: 60 * 1000,
