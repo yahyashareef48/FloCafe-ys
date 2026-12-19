@@ -44,11 +44,7 @@ import {
   InventoryServiceError,
   resolveInventoryDeduction,
 } from '../services/inventory';
-import {
-  resolveOrderItemVariant,
-  variantUnitPrice,
-  type ProductVariant,
-} from '../services/product-variants';
+import { resolveOrderItemVariant, type ProductVariant } from '../services/product-variants';
 import {
   applyRecipeSnapshot,
   buildRecipeSnapshot,
@@ -892,18 +888,7 @@ function insertOrderItems(
       });
     }
     const quantity = item.quantity;
-    // Item discounts are applied via dedicated discount routes, not creation;
-    // quantity edits on existing items preserve their scaled discount.
-    const itemDiscount = lineDiscount(
-      context.preserveUnitPrice &&
-        typeof item.manual_discount_amount === 'number' &&
-        Number.isFinite(item.manual_discount_amount) &&
-        item.manual_discount_amount > 0
-        ? item.manual_discount_amount
-        : 0,
-    );
 
-    // Validate quantity and price
     validateProductQuantity(product, quantity);
     const variant = resolveOrderItemVariant(db, product, item, isOnlineOrder, {
       // A quantity reduction keeps the stored selection even if the merchant
@@ -913,12 +898,6 @@ function insertOrderItems(
       allowInactive: !!context.preserveSelections,
       allowUnselected: !!context.preserveSelections,
     });
-    let unitPrice = context.preserveUnitPrice
-      ? Number(item.unit_price)
-      : variant
-        ? variantUnitPrice(variant, isOnlineOrder)
-        : parseFloat(String(product.price));
-    const menuUnitPrice = unitPrice;
     let priceOverride: PriceOverrideInput | null = null;
     if (item.price_override !== undefined && item.price_override !== null) {
       if (!context.canOverridePrice) {
@@ -930,7 +909,6 @@ function insertOrderItems(
         item.price_override,
         getCurrencyFractionDigits(getTenantCurrency()),
       );
-      unitPrice = priceOverride.price;
     }
     const deduction =
       context.preserveSelections && typeof item.inventory_deducted_quantity === 'number'
@@ -945,40 +923,29 @@ function insertOrderItems(
             }
           : null
         : resolveInventoryDeduction(product, quantity, variant);
-    if (unitPrice < 0 || !Number.isFinite(unitPrice)) {
-      throw Object.assign(
-        new Error(`Invalid price for ${product.name}: must be a non-negative number`),
-        { statusCode: 400 },
-      );
-    }
+    // Item discounts are applied via dedicated discount routes, not creation;
+    // quantity edits on existing items preserve their scaled discount.
+    const manualDiscount = item.manual_discount_amount;
+    const line = priceLine({
+      product,
+      variant,
+      isOnlineOrder,
+      quantity,
+      soldUnitPrice: context.preserveUnitPrice ? Number(item.unit_price) : undefined,
+      overridePrice: priceOverride?.price,
+      addons: item.addons,
+      manualDiscount:
+        context.preserveUnitPrice &&
+        typeof manualDiscount === 'number' &&
+        Number.isFinite(manualDiscount) &&
+        manualDiscount > 0
+          ? manualDiscount
+          : 0,
+    });
 
-    let itemSubtotal = unitPrice * quantity;
-    if (item.addons && Array.isArray(item.addons)) {
-      for (const addon of item.addons) {
-        if (!addon) continue;
-        if (addon.quantity !== undefined) {
-          if (
-            typeof addon.quantity !== 'number' ||
-            !Number.isInteger(addon.quantity) ||
-            addon.quantity <= 0
-          ) {
-            throw Object.assign(
-              new Error(
-                `Invalid add-on quantity for ${addon.name || 'addon'}: must be a positive integer`,
-              ),
-              { statusCode: 400 },
-            );
-          }
-        }
-        const addonQty = addon.quantity || 1;
-        itemSubtotal += (addon.price || 0) * addonQty * quantity;
-      }
-    }
-    itemSubtotal = Math.max(0, itemSubtotal - itemDiscount.discount_amount);
-
-    const taxResult = calculateItemTax(tenantInfo, product, itemSubtotal, customer);
+    const taxResult = calculateItemTax(tenantInfo, product, line.subtotal, customer);
     const itemTotal =
-      itemSubtotal + (taxResult.tax_type === 'inclusive' ? 0 : taxResult.tax_amount);
+      line.subtotal + (taxResult.tax_type === 'inclusive' ? 0 : taxResult.tax_amount);
     const itemTaxSnapshotJson = taxResult.tax_snapshot
       ? JSON.stringify(taxResult.tax_snapshot)
       : null;
@@ -996,19 +963,19 @@ function insertOrderItems(
       variant ? variant.id : null,
       product.name,
       product.sku,
-      unitPrice,
+      line.unitPrice,
       quantity,
       deduction ? deduction.deductedQuantity : 0,
       deduction ? deduction.productId : null,
       deduction?.variantId ?? null,
-      itemSubtotal,
+      line.subtotal,
       taxResult.tax_amount,
       JSON.stringify(taxResult.tax_breakdown),
       itemTaxSnapshotJson,
       taxResult.tax_type,
-      itemDiscount.discount_amount,
-      itemDiscount.offer_discount_amount,
-      itemDiscount.manual_discount_amount,
+      line.discount_amount,
+      line.offer_discount_amount,
+      line.manual_discount_amount,
       itemTotal,
       context.preserveSelections && item.variant_selection !== undefined
         ? JSON.stringify(item.variant_selection ?? null)
@@ -1029,7 +996,7 @@ function insertOrderItems(
     insertedItemIds.push(insertItemResult.lastInsertRowid);
     if (priceOverride) {
       markItemPriceOverridden(db, insertItemResult.lastInsertRowid, {
-        originalUnitPrice: menuUnitPrice,
+        originalUnitPrice: line.menuUnitPrice,
         reason: priceOverride.reason,
         actorUserId,
         at: itemCreatedAt,
@@ -1040,7 +1007,7 @@ function insertOrderItems(
         actorUserId,
         action: 'item_price_overridden',
         details: {
-          original_unit_price: menuUnitPrice,
+          original_unit_price: line.menuUnitPrice,
           new_unit_price: priceOverride.price,
           reason: priceOverride.reason,
         },
