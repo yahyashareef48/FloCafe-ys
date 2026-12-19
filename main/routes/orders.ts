@@ -32,7 +32,6 @@ import {
   type Customer,
 } from '../services/tax';
 import { applyPayableRounding } from '../services/tax-engine';
-import { calculateOrderTotals, recomputeOrderTotals } from '../services/orders';
 import {
   lineDiscount,
   manualOrderDiscount,
@@ -40,8 +39,8 @@ import {
   orderCharges,
   priceLine,
   repriceOrder,
-  resolveOrderLevelDiscountAmount,
   type PricedLine,
+  type PricedOrderRow,
 } from '../services/order-pricing';
 import {
   buildAppliedCharges,
@@ -218,63 +217,6 @@ function structuredOperationFailure(
     outcome: failure.outcome,
     correlation_id: failure.correlation_id,
     ...(failure.facts.display_code ? { display_code: failure.facts.display_code } : {}),
-  };
-}
-
-/**
- * Resolves the unified engine's charges for an order, carrying forward the
- * waivers already recorded on it so a recompute never silently un-waives a fee.
- * Returns null when the merchant configured nothing that matches this order, so
- * the row keeps the charge amounts it already carried.
- */
-/** The order columns the charge engine reads. */
-interface EngineChargeOrderRow {
-  type?: string | null;
-  charges_breakdown?: string | null;
-  service_charge?: number | null;
-  packaging_charge?: number | null;
-}
-
-function resolveEngineCharges(
-  order: EngineChargeOrderRow,
-  subtotal: number,
-  discountAmount: number,
-) {
-  const resolved = buildAppliedCharges({
-    currency: getTenantCurrency(),
-    orderType: String(order?.type || ''),
-    subtotal,
-    discountAmount,
-    existingBreakdown: order?.charges_breakdown,
-  });
-  if (
-    !resolved.configured &&
-    !resolved.ownsServiceChargeColumn &&
-    !resolved.ownsPackagingChargeColumn
-  )
-    return null;
-  const chargeColumnOverrides: { service_charge?: number; packaging_charge?: number } = {};
-  if (resolved.ownsServiceChargeColumn)
-    chargeColumnOverrides.service_charge = resolved.columns.service_charge;
-  if (resolved.ownsPackagingChargeColumn)
-    chargeColumnOverrides.packaging_charge = resolved.columns.packaging_charge;
-  return {
-    appliedCharges: resolved.charges,
-    ownsServiceChargeColumn: resolved.ownsServiceChargeColumn,
-    ownsPackagingChargeColumn: resolved.ownsPackagingChargeColumn,
-    chargeColumnOverrides,
-    // Applicable definitions and retained snapshots own their standard column;
-    // unmatched legacy amounts stay on the row.
-    columns: {
-      ...resolved.columns,
-      service_charge: resolved.ownsServiceChargeColumn
-        ? resolved.columns.service_charge
-        : Number(order?.service_charge || 0),
-      packaging_charge: resolved.ownsPackagingChargeColumn
-        ? resolved.columns.packaging_charge
-        : Number(order?.packaging_charge || 0),
-    },
-    chargesJson: serializeAppliedCharges(resolved.charges),
   };
 }
 
@@ -1053,7 +995,7 @@ function insertOrderItems(
   return insertedItemIds;
 }
 
-interface EditableOrderRow extends EngineChargeOrderRow {
+interface EditableOrderRow extends PricedOrderRow {
   status: string;
   customer_id: string | null;
   online_platform: string | null;
@@ -6343,44 +6285,15 @@ function applyOrderEditInTxn(
     for (const id of [...addedIds, ...extraIds]) kitchenLines.push({ id, quantity: 0 });
   }
 
-  const totals = calculateOrderTotals(db, orderId);
-  const discountAmount = resolveOrderLevelDiscountAmount(order, totals.subtotal, decimals);
-  const engineCharges = resolveEngineCharges(order, totals.subtotal, discountAmount);
-  const { taxRollup, total, roundOff } = recomputeOrderTotals({
-    tenantInfo,
-    chargeContext: order,
-    customer,
-    totals,
+  const {
+    subtotal,
     discountAmount,
-    taxScaling: 'when-discounted',
-    appliedCharges: engineCharges ? engineCharges.appliedCharges : null,
-    chargeColumnOverrides: engineCharges?.chargeColumnOverrides,
-  });
-  const serviceCharge = engineCharges
-    ? engineCharges.columns.service_charge
-    : order.service_charge || 0;
-  const packagingCharge = engineCharges
-    ? engineCharges.columns.packaging_charge
-    : order.packaging_charge || 0;
-  const chargesJson = engineCharges ? engineCharges.chargesJson : (order.charges_breakdown ?? null);
-  db.prepare(`
-    UPDATE orders SET subtotal = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?, discount_amount = ?,
-      total = ?, service_charge = ?, packaging_charge = ?, charges_breakdown = ?, round_off = ?, updated_at = ?
-    WHERE id = ?
-  `).run(
-    totals.subtotal,
-    taxRollup.taxAmount,
-    JSON.stringify(taxRollup.breakdowns),
-    taxRollup.snapshotJson,
-    discountAmount,
+    taxRollup,
     total,
     serviceCharge,
     packagingCharge,
     chargesJson,
-    roundOff,
-    at,
-    orderId,
-  );
+  } = repriceOrder(db, orderId, { at, syncBills: false });
 
   let billTotal: number | null = null;
   let paidMinor = 0;
@@ -6480,7 +6393,7 @@ function applyOrderEditInTxn(
         paid_at = CASE WHEN ? = 'paid' THEN COALESCE(paid_at, ?) ELSE paid_at END, updated_at = ?
       WHERE id = ?
     `).run(
-      totals.subtotal,
+      subtotal,
       billTotal,
       paidMinor / minorFactor,
       Math.max(0, billTotalMinor - paidMinor) / minorFactor,
