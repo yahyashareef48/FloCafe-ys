@@ -548,6 +548,70 @@ async function customerOffers(ctx: Ctx) {
   await pauseOffer(ctx, named);
 }
 
+function dailyUsage(db: any, offerId: string, businessDate: string) {
+  return db
+    .prepare(
+      'SELECT applications, units FROM offer_daily_usage WHERE offer_id = ? AND business_date = ?',
+    )
+    .get(offerId, businessDate) as { applications: number; units: number } | undefined;
+}
+
+async function dailyCaps(ctx: Ctx) {
+  console.log('\n3. Daily caps count paid bills per business date');
+  const { call, db } = ctx;
+  clockAt('12:00');
+  const invalid = await call('POST', '/api/offers', {
+    definition: percentOff('Bad cap', 'prod-coffee', 50, { limits: { maxApplicationsPerDay: 0 } }),
+  });
+  assert.equal(invalid.status, 400);
+  assert.equal(invalid.data.field, 'limits.maxApplicationsPerDay');
+  const offerId = await createOffer(
+    ctx,
+    percentOff('First three coffees', 'prod-coffee', 50, { limits: { maxApplicationsPerDay: 3 } }),
+  );
+  assert.equal((await quoteFor(ctx, [coffee(2)], null)).offer_discount, 100);
+  const first = await createdOrder(ctx, [coffee(2)]);
+  assert.equal(first.total, 100);
+  assert.equal(dailyUsage(db, offerId, '2026-06-05'), undefined, 'nothing counts before payment');
+  assert.equal(
+    (await quoteFor(ctx, [coffee(2)], null)).offer_discount,
+    100,
+    'open orders do not reserve the daily cap',
+  );
+  const firstBill = await payBill(ctx, first.id);
+  assert.deepEqual(dailyUsage(db, offerId, '2026-06-05'), { applications: 2, units: 2 });
+  assert.equal((await quoteFor(ctx, [coffee(2)], null)).offer_discount, 50, 'one left today');
+  const second = await createdOrder(ctx, [coffee(2)]);
+  assert.equal(second.total, 150);
+  await payBill(ctx, second.id);
+  assert.deepEqual(dailyUsage(db, offerId, '2026-06-05'), { applications: 3, units: 2 + 2 });
+  assert.equal((await quoteFor(ctx, [coffee(1)], null)).offer_discount, 0, 'the cap is reached');
+
+  await refundWholeBill(ctx, first.id, firstBill);
+  assert.deepEqual(
+    dailyUsage(db, offerId, '2026-06-05'),
+    { applications: 1, units: 2 },
+    'a full refund gives the day back its applications',
+  );
+
+  clockAt('12:00', '2026-06-06');
+  db.prepare(
+    "INSERT INTO offer_daily_usage (offer_id, business_date, units, applications) VALUES (?, '2026-05-20', 1, 1), (?, '2026-05-30', 1, 1)",
+  ).run(offerId, offerId);
+  const held = await createdOrder(ctx, [coffee(1)]);
+  assert.equal(held.total, 50, 'a new business day starts a new count');
+  const rush = await createdOrder(ctx, [coffee(3)]);
+  assert.equal(rush.total, 150);
+  await payBill(ctx, rush.id);
+  assert.deepEqual(dailyUsage(db, offerId, '2026-06-06'), { applications: 3, units: 3 });
+  assert.equal(dailyUsage(db, offerId, '2026-05-20'), undefined, 'rows older than 7 days go');
+  assert.ok(dailyUsage(db, offerId, '2026-05-30'), 'the last 7 days are kept');
+  const more = await call('POST', `/api/orders/${held.id}/items`, { items: [coffee(1)] });
+  assert.equal(more.status, 200, JSON.stringify(more.data));
+  assert.equal(more.data.order.total, 150, 'an open order keeps the applications it holds');
+  await pauseOffer(ctx, offerId);
+}
+
 async function main() {
   resetPinRateLimitForTests();
   const db = initTestDb();
@@ -605,6 +669,7 @@ async function main() {
     };
     await couponCodes(ctx);
     await customerOffers(ctx);
+    await dailyCaps(ctx);
     console.log('\nAll offers extras API checks passed');
   } finally {
     setClockForTests(null);

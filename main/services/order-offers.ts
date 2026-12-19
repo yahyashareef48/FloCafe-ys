@@ -24,6 +24,7 @@ import { priceLine } from './order-pricing';
 import { calculateItemTax, type Customer, type TenantInfo } from './tax';
 import { checkCouponCodes, couponOfferIds, type RejectedCoupon } from './offer-coupons';
 import { offerCustomerFor } from './offer-customers';
+import { dailyUsageRemaining } from './offer-usage';
 
 type Database = ReturnType<typeof getDatabase>;
 
@@ -196,6 +197,8 @@ export interface OffersSnapshot {
   suppressed_offer_ids: string[];
   /** Codes the order holds, validated when they were added. */
   coupon_codes: string[];
+  /** Per applied offer: engine applications the order claims, counted against a daily cap. */
+  applications: Record<string, number>;
   /** What the order counted when its first bill was paid; present means counted. */
   usage?: OfferUsageRecord;
   /** The manual delivery charge a "free delivery" waiver zeroed, restored if the waiver lapses. */
@@ -246,6 +249,7 @@ export function parseOffersSnapshot(raw: unknown, decimals: number): OffersSnaps
     manual_offer_ids: [],
     suppressed_offer_ids: [],
     coupon_codes: [],
+    applications: {},
   };
   if (typeof raw !== 'string' || raw === '') return snapshot;
   let parsed: Record<string, unknown>;
@@ -263,6 +267,12 @@ export function parseOffersSnapshot(raw: unknown, decimals: number): OffersSnaps
   snapshot.manual_offer_ids = stringList(parsed.manual_offer_ids);
   snapshot.suppressed_offer_ids = stringList(parsed.suppressed_offer_ids);
   snapshot.coupon_codes = stringList(parsed.coupon_codes);
+  if (parsed.applications && typeof parsed.applications === 'object') {
+    for (const [id, value] of Object.entries(parsed.applications as Record<string, unknown>)) {
+      const count = Number(value);
+      if (Number.isSafeInteger(count) && count > 0) snapshot.applications[id] = count;
+    }
+  }
   const usage = parseUsage(parsed.usage);
   if (usage) snapshot.usage = usage;
   const waived = Number(parsed.waived_delivery_charge);
@@ -485,6 +495,7 @@ export interface OfferPricingContext {
   manualOfferIds: string[];
   couponOfferIds?: string[];
   suppressedOfferIds: string[];
+  usageRemaining?: Record<string, number>;
   decimals: number;
   resolution: OfferResolution;
 }
@@ -542,6 +553,7 @@ export function evaluateOfferPricing(
         manualOfferIds: context.manualOfferIds,
         couponOfferIds: context.couponOfferIds ?? [],
         suppressedOfferIds: context.suppressedOfferIds,
+        usageRemaining: context.usageRemaining,
       },
       currencyDecimals: context.decimals,
       resolution: context.resolution,
@@ -950,6 +962,7 @@ export function applyOrderOffers(
     manualOfferIds: before.manual_offer_ids,
     couponOfferIds: [...couponOfferIds(db, before.coupon_codes).values()],
     suppressedOfferIds: before.suppressed_offer_ids,
+    usageRemaining: dailyUsageRemaining(db, definitions.values(), options.at, before.applications),
     decimals,
     resolution: settings.offers_resolution,
   });
@@ -1002,11 +1015,16 @@ export function applyOrderOffers(
     manual_offer_ids: before.manual_offer_ids,
     suppressed_offer_ids: before.suppressed_offer_ids,
     coupon_codes: before.coupon_codes,
+    applications: {},
   };
   if (before.usage) after.usage = before.usage;
   for (const offer of result.applied) {
     const definition = definitions.get(offer.offerId);
     if (definition) after.offers[offer.offerId] = definition;
+    // Once money is taken only new lines are evaluated, so their applications add to the held ones.
+    const applications =
+      offer.applications + (paid ? (before.applications[offer.offerId] ?? 0) : 0);
+    if (applications > 0) after.applications[offer.offerId] = applications;
   }
 
   // "Free delivery" zeroes the manual delivery column and remembers it, so it returns if the

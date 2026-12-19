@@ -5,6 +5,9 @@ import {
   type getDatabase,
 } from '../db';
 import { businessDateForInstant } from '../../shared/business-date';
+import { shiftLocalDate } from '../../shared/offer-schedule';
+import type { OfferDefinition } from '../../shared/offers';
+import { TERMINAL_ITEM_STATUSES } from '../../shared/order-item-status';
 import { couponOfferIds } from './offer-coupons';
 import {
   offerCurrencyDecimals,
@@ -16,6 +19,8 @@ import {
 
 type Database = ReturnType<typeof getDatabase>;
 
+const DAILY_USAGE_KEEP_DAYS = 7;
+
 export function storeBusinessDate(at: string): string {
   return businessDateForInstant({
     instant: parseDbTimestamp(at),
@@ -25,10 +30,49 @@ export function storeBusinessDate(at: string): string {
 }
 
 /**
- * Counts an order's coupon uses once, inside the transaction that marks its first bill paid. A
- * capped code never goes past `max_uses`: open orders reserve their codes, and in the case only a
- * direct database edit could reach, the use is left uncounted and audited instead of refusing a
- * payment that may already be part-collected.
+ * Applications each capped offer may still claim at `at`: the day's cap less what paid bills
+ * counted on that business date, never less than what the order already holds.
+ */
+export function dailyUsageRemaining(
+  db: Database,
+  definitions: Iterable<OfferDefinition>,
+  at: string,
+  held: Record<string, number> = {},
+): Record<string, number> | undefined {
+  const capped = [...definitions].filter((definition) => definition.limits.maxApplicationsPerDay);
+  if (capped.length === 0) return undefined;
+  const businessDate = storeBusinessDate(at);
+  const counted = db.prepare(
+    'SELECT applications FROM offer_daily_usage WHERE offer_id = ? AND business_date = ?',
+  );
+  const remaining: Record<string, number> = {};
+  for (const definition of capped) {
+    const row = counted.get(definition.id, businessDate) as { applications: number } | undefined;
+    const left = (definition.limits.maxApplicationsPerDay ?? 0) - Number(row?.applications ?? 0);
+    remaining[definition.id] = Math.max(0, left, held[definition.id] ?? 0);
+  }
+  return remaining;
+}
+
+/** Item quantity on the order's active lines that carry each offer. */
+function offerUnits(db: Database, orderId: number | string): Map<string, number> {
+  const terminal = TERMINAL_ITEM_STATUSES.map(() => '?').join(', ');
+  const rows = db
+    .prepare(`
+      SELECT oio.offer_id, SUM(oi.quantity) AS units
+      FROM order_item_offers oio JOIN order_items oi ON oi.id = oio.order_item_id
+      WHERE oio.order_id = ? AND COALESCE(oi.status, '') NOT IN (${terminal})
+      GROUP BY oio.offer_id
+    `)
+    .all(orderId, ...TERMINAL_ITEM_STATUSES) as { offer_id: string; units: number }[];
+  return new Map(rows.map((row) => [row.offer_id, Number(row.units) || 0]));
+}
+
+/**
+ * Counts an order's coupon uses and daily offer usage once, inside the transaction that marks its
+ * first bill paid. A capped code never goes past `max_uses`: open orders reserve their codes, and
+ * in the case only a direct database edit could reach, the use is left uncounted and audited
+ * instead of refusing a payment that may already be part-collected.
  */
 export function countOrderOfferUsage(db: Database, orderId: number | string, at: string): void {
   const row = db
@@ -56,6 +100,23 @@ export function countOrderOfferUsage(db: Database, orderId: number | string, at:
       });
     }
   }
+  const units = offerUnits(db, orderId);
+  const addDaily = db.prepare(`
+    INSERT INTO offer_daily_usage (offer_id, business_date, units, applications) VALUES (?, ?, ?, ?)
+    ON CONFLICT(offer_id, business_date) DO UPDATE SET
+      units = units + excluded.units, applications = applications + excluded.applications
+  `);
+  for (const offerId of applied) {
+    const entry = {
+      applications: snapshot.applications[offerId] ?? 0,
+      units: units.get(offerId) ?? 0,
+    };
+    usage.offers[offerId] = entry;
+    addDaily.run(offerId, usage.business_date, entry.units, entry.applications);
+  }
+  db.prepare('DELETE FROM offer_daily_usage WHERE business_date < ?').run(
+    shiftLocalDate(usage.business_date, -DAILY_USAGE_KEEP_DAYS),
+  );
   writeOffersSnapshot(db, orderId, (current) => {
     current.usage = usage;
   });
@@ -78,6 +139,13 @@ export function releaseOrderOfferUsage(db: Database, orderId: number | string): 
     'UPDATE offer_coupons SET uses_count = MAX(0, uses_count - 1) WHERE code = ?',
   );
   for (const code of usage.coupons) releaseUse.run(code);
+  const releaseDaily = db.prepare(`
+    UPDATE offer_daily_usage SET units = MAX(0, units - ?), applications = MAX(0, applications - ?)
+    WHERE offer_id = ? AND business_date = ?
+  `);
+  for (const [offerId, entry] of Object.entries(usage.offers)) {
+    releaseDaily.run(entry.units, entry.applications, offerId, usage.business_date);
+  }
   writeOffersSnapshot(db, orderId, (current) => {
     if (current.usage) current.usage.released = true;
   });

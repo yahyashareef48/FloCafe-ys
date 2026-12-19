@@ -20,6 +20,7 @@ import {
 } from './order-offers';
 import { checkCouponCodes, type RejectedCoupon } from './offer-coupons';
 import { offerCustomerFor } from './offer-customers';
+import { dailyUsageRemaining } from './offer-usage';
 import { getBundledCountryPack } from '../tax-packs/bundled';
 import {
   getCountryByCode,
@@ -1686,6 +1687,7 @@ export function quoteCart(body: any, options: QuoteCartOptions = {}): QuoteCartR
         manualOfferIds: selections.manualOfferIds,
         couponOfferIds: [...coupons.accepted.values()],
         suppressedOfferIds: selections.suppressedOfferIds,
+        usageRemaining: dailyUsageRemaining(db, definitions, options.at ?? now()),
         decimals,
         resolution: offerSettings.offers_resolution,
       },
