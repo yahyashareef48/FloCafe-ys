@@ -1007,6 +1007,11 @@ async function main() {
     );
 
     const completionChargeBill = createPaymentBill(db, 'DIAG-CHARGE-COMPLETION');
+    // A charge toggle reprices the order, and an order with no sold line carries no charges.
+    db.prepare(
+      `INSERT INTO order_items (order_id, product_id, product_name, unit_price, quantity, subtotal, total, status, created_at, updated_at)
+       SELECT order_id, 'p2', 'Latte', 10, 1, 10, 10, 'pending', ?, ? FROM bills WHERE id = ?`,
+    ).run(now(), now(), completionChargeBill);
     const responsePrototype = (app as any).response;
     const originalJson = responsePrototype.json;
     let failChargeResponseOnce = true;
