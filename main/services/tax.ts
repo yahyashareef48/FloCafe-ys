@@ -3,6 +3,20 @@ import { getDatabase, getSettingValue } from '../db';
 import { normalizeOverridePrice } from './item-price-override';
 import { priceLine, resolveItemAddons, type PricedLine } from './order-pricing';
 import { resolveOrderItemVariant } from './product-variants';
+import { currentTime, now } from './clock';
+import {
+  DELIVERY_WAIVER_ID,
+  categoryPathResolver,
+  evaluateOfferPricing,
+  inclusiveFixedLevy,
+  loadActiveOfferDefinitions,
+  offerInstant,
+  offerLineKey,
+  parseOfferSelections,
+  parseProductTags,
+  readOffersSettings,
+  storeTimezone,
+} from './order-offers';
 import { getBundledCountryPack } from '../tax-packs/bundled';
 import {
   getCountryByCode,
@@ -1443,274 +1457,505 @@ export function rollupOrderTaxes(args: {
 }
 
 // Tax preview endpoint handler
-export async function calculateTaxPreview(req: any, res: any): Promise<void> {
-  try {
-    const {
-      items,
-      customer_id,
-      packaging_charge,
-      delivery_charge,
-      service_charge,
-      discount_type,
-      discount_value,
-      online_platform,
-      order_type,
-      waived_charge_ids,
-      opted_in_charge_ids,
-    } = req.body;
+function previewError(message: string): Error {
+  return Object.assign(new Error(message), { statusCode: 400 });
+}
 
-    const hasOrderChargeContext =
-      order_type !== undefined ||
-      waived_charge_ids !== undefined ||
-      opted_in_charge_ids !== undefined;
-    if (hasOrderChargeContext && !VALID_CHARGE_ORDER_TYPES.includes(order_type)) {
-      res
-        .status(400)
-        .json({ error: `order_type must be one of ${VALID_CHARGE_ORDER_TYPES.join(', ')}` });
-      return;
-    }
-    if (
-      [waived_charge_ids, opted_in_charge_ids].some(
-        (list) =>
-          list !== undefined &&
-          list !== null &&
-          (!Array.isArray(list) || list.some((entry) => typeof entry !== 'string')),
-      )
-    ) {
-      res
-        .status(400)
-        .json({ error: 'waived_charge_ids and opted_in_charge_ids must be arrays of charge ids' });
-      return;
-    }
+export interface QuoteCartOptions {
+  /** The pricing instant (`YYYY-MM-DD HH:MM:SS`, UTC); defaults to the clock. */
+  at?: string;
+}
 
-    if (!Array.isArray(items) || items.length === 0) {
-      res.status(400).json({ error: 'Items are required' });
-      return;
-    }
+export interface QuotedOfferLine {
+  /** Index of the line in the request's `items`. */
+  index: number;
+  productName: string;
+  gross: number;
+  offerDiscount: number;
+  net: number;
+  offers: { offerId: string; name: string; amount: number; freeQty: number }[];
+}
 
-    const db = getDatabase();
+export interface QuotedOffers {
+  lines: QuotedOfferLine[];
+  applied: { offerId: string; name: string; kind: string; amount: number }[];
+  suggestions: {
+    offerId: string;
+    name: string;
+    kind: string;
+    needQty: number;
+    needAmount: number;
+  }[];
+  offerDiscount: number;
+}
 
-    // Get settings
-    const settings: Record<string, string> = {};
-    db.prepare('SELECT key, value FROM settings')
-      .all()
-      .forEach((row: any) => {
-        settings[row.key] = row.value;
-      });
+export interface QuoteCartResult {
+  items: unknown[];
+  summary: Record<string, unknown>;
+  /** Before payable rounding. */
+  exactTotal: number;
+  minorFactor: number;
+  /** Null when offers are off. */
+  offers: QuotedOffers | null;
+}
 
-    const tenantInfo: TenantInfo = {
-      country: settings.country || '',
-      business_type: settings.business_type || 'restaurant',
-      state_code: settings.state_code || '',
-      taxes_enabled: settings.taxes_enabled === 'true',
+/** Prices a cart without persisting anything: the tax preview and the offers quote share it. */
+export function quoteCart(body: any, options: QuoteCartOptions = {}): QuoteCartResult {
+  const {
+    items,
+    customer_id,
+    packaging_charge,
+    delivery_charge,
+    service_charge,
+    discount_type,
+    discount_value,
+    online_platform,
+    order_type,
+    waived_charge_ids,
+    opted_in_charge_ids,
+  } = body || {};
+
+  const hasOrderChargeContext =
+    order_type !== undefined ||
+    waived_charge_ids !== undefined ||
+    opted_in_charge_ids !== undefined;
+  if (hasOrderChargeContext && !VALID_CHARGE_ORDER_TYPES.includes(order_type)) {
+    throw previewError(`order_type must be one of ${VALID_CHARGE_ORDER_TYPES.join(', ')}`);
+  }
+  if (
+    [waived_charge_ids, opted_in_charge_ids].some(
+      (list) =>
+        list !== undefined &&
+        list !== null &&
+        (!Array.isArray(list) || list.some((entry) => typeof entry !== 'string')),
+    )
+  ) {
+    throw previewError('waived_charge_ids and opted_in_charge_ids must be arrays of charge ids');
+  }
+
+  if (!Array.isArray(items) || items.length === 0) {
+    throw previewError('Items are required');
+  }
+
+  const db = getDatabase();
+  const offerSettings = readOffersSettings();
+  const selections = offerSettings.offers_enabled
+    ? parseOfferSelections(body?.offer_selections)
+    : null;
+
+  // Get settings
+  const settings: Record<string, string> = {};
+  db.prepare('SELECT key, value FROM settings')
+    .all()
+    .forEach((row: any) => {
+      settings[row.key] = row.value;
+    });
+
+  const tenantInfo: TenantInfo = {
+    country: settings.country || '',
+    business_type: settings.business_type || 'restaurant',
+    state_code: settings.state_code || '',
+    taxes_enabled: settings.taxes_enabled === 'true',
+  };
+  const currency = resolveTenantCurrency(settings.currency, tenantInfo.country);
+  tenantInfo.currency = currency;
+  const decimals = getCurrencyFractionDigits(currency);
+  const minorFactor = getCurrencyMinorUnitFactor(currency);
+
+  const customer = customer_id
+    ? (db.prepare('SELECT * FROM customers WHERE id = ?').get(customer_id) as Customer | undefined)
+    : null;
+  // Same pricing rule as order placement, including the online platform price.
+  const isOnlineOrder = typeof online_platform === 'string' && online_platform.trim().length > 0;
+
+  const itemResults: any[] = [];
+  let totalSubtotalDec = new Decimal(0);
+
+  const resolvedItems: Array<{
+    index: number;
+    product: Product & {
+      name: string;
+      category_id?: string | null;
+      tags?: unknown;
+      sale_unit?: string;
     };
-    const currency = resolveTenantCurrency(settings.currency, tenantInfo.country);
-    tenantInfo.currency = currency;
-    const decimals = getCurrencyFractionDigits(currency);
-    const minorFactor = getCurrencyMinorUnitFactor(currency);
+    variantId: string | null;
+    quantity: number;
+    priceInput: Parameters<typeof priceLine>[0];
+    line: PricedLine;
+  }> = [];
 
-    const customer = customer_id
-      ? (db.prepare('SELECT * FROM customers WHERE id = ?').get(customer_id) as
-          | Customer
-          | undefined)
-      : null;
-    // Same pricing rule as order placement, including the online platform price.
-    const isOnlineOrder = typeof online_platform === 'string' && online_platform.trim().length > 0;
+  for (let index = 0; index < items.length; index++) {
+    const itemData = items[index];
+    if (!itemData || typeof itemData !== 'object' || !itemData.product_id) {
+      continue;
+    }
+    const product = db
+      .prepare('SELECT * FROM products WHERE id = ?')
+      .get(itemData.product_id) as any;
+    if (!product) {
+      console.warn(`[TaxPreview] Product with ID ${itemData.product_id} not found in database.`);
+      continue;
+    }
 
-    const itemResults: any[] = [];
-    let totalSubtotalDec = new Decimal(0);
+    // The cashier is quoted from the same catalog lookup the order is priced
+    // from, so a variant basket cannot be quoted at the parent price.
+    const variant = resolveOrderItemVariant(db, product, itemData, isOnlineOrder);
+    // A cart line the owner has overridden is quoted at its normalized override price.
+    const overridePrice = Number(itemData.price_override?.price);
+    const rawQty = Number(itemData.quantity);
+    const quantity = Number.isFinite(rawQty) && rawQty > 0 ? rawQty : 1;
+    const rawDisc = Number(itemData.discount_amount);
+    let addons: ReturnType<typeof resolveItemAddons>;
+    try {
+      addons = resolveItemAddons(db, product.id, itemData.addons, quantity);
+    } catch (err: any) {
+      throw Object.assign(new Error(err?.message || 'Invalid add-ons'), { statusCode: 400 });
+    }
+    const priceInput: Parameters<typeof priceLine>[0] = {
+      product,
+      variant,
+      isOnlineOrder,
+      quantity,
+      overridePrice:
+        itemData.price_override && Number.isFinite(overridePrice) && overridePrice >= 0
+          ? normalizeOverridePrice(overridePrice, decimals)
+          : undefined,
+      addons,
+      manualDiscount: Number.isFinite(rawDisc) && rawDisc >= 0 ? rawDisc : 0,
+    };
+    resolvedItems.push({
+      index,
+      product,
+      variantId: variant ? variant.id : null,
+      quantity,
+      priceInput,
+      line: priceLine(priceInput),
+    });
+  }
 
-    const resolvedItems: Array<{ product: Product; quantity: number; line: PricedLine }> = [];
+  let packaging = normalizeChargeAmount(packaging_charge, 'packaging');
+  let delivery = normalizeChargeAmount(delivery_charge, 'delivery');
+  let service = normalizeChargeAmount(service_charge, 'service_charge');
 
-    for (const itemData of items) {
-      if (!itemData || typeof itemData !== 'object' || !itemData.product_id) {
-        continue;
-      }
-      const product = db
-        .prepare('SELECT * FROM products WHERE id = ?')
-        .get(itemData.product_id) as any;
-      if (!product) {
-        console.warn(`[TaxPreview] Product with ID ${itemData.product_id} not found in database.`);
-        continue;
-      }
-
-      // The cashier is quoted from the same catalog lookup the order is priced
-      // from, so a variant basket cannot be quoted at the parent price.
-      const variant = resolveOrderItemVariant(db, product, itemData, isOnlineOrder);
-      // A cart line the owner has overridden is quoted at its normalized override price.
-      const overridePrice = Number(itemData.price_override?.price);
-      const rawQty = Number(itemData.quantity);
-      const quantity = Number.isFinite(rawQty) && rawQty > 0 ? rawQty : 1;
-      const rawDisc = Number(itemData.discount_amount);
-      let addons: ReturnType<typeof resolveItemAddons>;
-      try {
-        addons = resolveItemAddons(db, product.id, itemData.addons, quantity);
-      } catch (err: any) {
-        throw Object.assign(new Error(err?.message || 'Invalid add-ons'), { statusCode: 400 });
-      }
-      const line = priceLine({
-        product,
-        variant,
-        isOnlineOrder,
-        quantity,
-        overridePrice:
-          itemData.price_override && Number.isFinite(overridePrice) && overridePrice >= 0
-            ? normalizeOverridePrice(overridePrice, decimals)
-            : undefined,
-        addons,
-        manualDiscount: Number.isFinite(rawDisc) && rawDisc >= 0 ? rawDisc : 0,
+  let offers: QuotedOffers | null = null;
+  let offerWaivers: { chargeId: string; offerId: string }[] = [];
+  if (selections) {
+    const definitions = loadActiveOfferDefinitions(db, decimals);
+    const timezone = storeTimezone();
+    const at = offerInstant(options.at ?? now(), timezone);
+    const categoryPath = categoryPathResolver(db);
+    const result = evaluateOfferPricing(
+      resolvedItems.map((item, position) => ({
+        key: offerLineKey(position),
+        productId: String(item.product.id),
+        variantId: item.variantId,
+        categoryPath: categoryPath(item.product.category_id ?? null),
+        tags: parseProductTags(item.product.tags),
+        quantity: item.quantity,
+        wholeUnits:
+          Number.isInteger(item.quantity) && (item.product.sale_unit ?? 'each') === 'each',
+        unitPrice: item.line.unitPrice,
+        addonsPerUnit: (item.priceInput.addons || []).reduce(
+          (sum, addon) => sum + (addon?.price || 0) * (addon?.quantity || 1),
+          0,
+        ),
+        priceOverridden: item.priceInput.overridePrice !== undefined,
+        manualDiscount: item.line.manual_discount_amount,
+        levyFloor: tenantInfo.taxes_enabled
+          ? inclusiveFixedLevy(
+              calculateItemTax(tenantInfo, item.product, item.line.subtotal, customer || null)
+                .tax_snapshot,
+            )
+          : 0,
+        at,
+      })),
+      {
+        definitions,
+        orderType: typeof order_type === 'string' ? order_type : '',
+        onlinePlatform: isOnlineOrder ? online_platform : null,
+        manualOfferIds: selections.manualOfferIds,
+        suppressedOfferIds: selections.suppressedOfferIds,
+        decimals,
+        resolution: offerSettings.offers_resolution,
+      },
+    );
+    const names = new Map(definitions.map((definition) => [definition.id, definition.name]));
+    const quotedLines: QuotedOfferLine[] = [];
+    resolvedItems.forEach((item, position) => {
+      const evaluated = result?.lines[position];
+      const offerDiscount = evaluated
+        ? Number((evaluated.offerDiscountMinor / minorFactor).toFixed(decimals))
+        : 0;
+      if (offerDiscount > 0) item.line = priceLine({ ...item.priceInput, offerDiscount });
+      quotedLines.push({
+        index: item.index,
+        productName: item.product.name,
+        gross: round(item.line.subtotal + item.line.discount_amount, decimals),
+        offerDiscount,
+        net: round(item.line.subtotal, decimals),
+        offers: (evaluated?.allocations ?? []).map((allocation) => ({
+          offerId: allocation.offerId,
+          name: names.get(allocation.offerId) ?? allocation.offerId,
+          amount: allocation.amountMinor / minorFactor,
+          freeQty: allocation.freeQty ?? 0,
+        })),
       });
-
-      resolvedItems.push({ product, quantity, line });
-      totalSubtotalDec = totalSubtotalDec.plus(line.subtotal);
+    });
+    offerWaivers = (result?.offerWaivedChargeIds ?? []).filter(
+      (waiver) => waiver.chargeId !== DELIVERY_WAIVER_ID,
+    );
+    if (result?.offerWaivedChargeIds.some((waiver) => waiver.chargeId === DELIVERY_WAIVER_ID)) {
+      delivery = 0;
     }
-    const totalSubtotal = totalSubtotalDec.toNumber();
+    offers = {
+      lines: quotedLines,
+      applied: (result?.applied ?? []).map((offer) => ({
+        offerId: offer.offerId,
+        name: offer.name,
+        kind: offer.kind,
+        amount: offer.totalMinor / minorFactor,
+      })),
+      suggestions: (result?.suggestions ?? []).map((suggestion) => ({
+        offerId: suggestion.offerId,
+        name: names.get(suggestion.offerId) ?? suggestion.offerId,
+        kind: suggestion.kind,
+        needQty: 'needQty' in suggestion ? suggestion.needQty : 0,
+        needAmount: 'needAmountMinor' in suggestion ? suggestion.needAmountMinor / minorFactor : 0,
+      })),
+      offerDiscount: round(
+        quotedLines.reduce((sum, line) => sum + line.offerDiscount, 0),
+        decimals,
+      ),
+    };
+  }
 
-    let packaging = normalizeChargeAmount(packaging_charge, 'packaging');
-    const delivery = normalizeChargeAmount(delivery_charge, 'delivery');
-    let service = normalizeChargeAmount(service_charge, 'service_charge');
+  for (const item of resolvedItems) totalSubtotalDec = totalSubtotalDec.plus(item.line.subtotal);
+  const totalSubtotal = totalSubtotalDec.toNumber();
 
-    let discountAmount = new Decimal(0);
-    if (discount_type !== undefined || discount_value !== undefined) {
-      if (!['percentage', 'amount'].includes(discount_type)) {
-        res.status(400).json({ error: 'discount_type must be percentage or amount' });
-        return;
-      }
-      const parsedDiscount = Number(discount_value);
-      if (!Number.isFinite(parsedDiscount) || parsedDiscount < 0) {
-        res.status(400).json({ error: 'discount_value must be a finite non-negative number' });
-        return;
-      }
-      const subtotalDecimal = totalSubtotalDec;
-      if (discount_type === 'percentage') {
-        if (parsedDiscount > 100) {
-          res.status(400).json({ error: 'discount_value must not exceed 100 percent' });
-          return;
-        }
-        discountAmount = subtotalDecimal.mul(parsedDiscount).div(100);
-      } else {
-        discountAmount = Decimal.min(new Decimal(parsedDiscount), subtotalDecimal);
-      }
-      discountAmount = discountAmount.toDecimalPlaces(decimals, Decimal.ROUND_HALF_UP);
+  let discountAmount = new Decimal(0);
+  if (discount_type !== undefined || discount_value !== undefined) {
+    if (!['percentage', 'amount'].includes(discount_type)) {
+      throw previewError('discount_type must be percentage or amount');
     }
-
-    let appliedCharges: AppliedCharge[] | undefined;
-    let otherCharges = new Decimal(0);
-    if (hasOrderChargeContext) {
-      const resolvedCharges = buildAppliedCharges({
-        currency,
-        orderType: order_type,
-        subtotal: totalSubtotal,
-        discountAmount: discountAmount.toNumber(),
-        waivedIds: waived_charge_ids ?? [],
-        optedInIds: opted_in_charge_ids ?? [],
-      });
-      if (resolvedCharges.ownsPackagingChargeColumn)
-        packaging = resolvedCharges.columns.packaging_charge;
-      if (resolvedCharges.ownsServiceChargeColumn) service = resolvedCharges.columns.service_charge;
-      appliedCharges = resolvedCharges.charges;
-      if (resolvedCharges.configured)
-        otherCharges = new Decimal(resolvedCharges.columns.other_charges);
+    const parsedDiscount = Number(discount_value);
+    if (!Number.isFinite(parsedDiscount) || parsedDiscount < 0) {
+      throw previewError('discount_value must be a finite non-negative number');
     }
+    const subtotalDecimal = totalSubtotalDec;
+    if (discount_type === 'percentage') {
+      if (parsedDiscount > 100) {
+        throw previewError('discount_value must not exceed 100 percent');
+      }
+      discountAmount = subtotalDecimal.mul(parsedDiscount).div(100);
+    } else {
+      discountAmount = Decimal.min(new Decimal(parsedDiscount), subtotalDecimal);
+    }
+    discountAmount = discountAmount.toDecimalPlaces(decimals, Decimal.ROUND_HALF_UP);
+  }
 
-    const chargeCategories = getConfiguredChargeTaxCategories(tenantInfo.country);
-    const chargeContext: ChargeTaxContext = {
+  let appliedCharges: AppliedCharge[] | undefined;
+  let otherCharges = new Decimal(0);
+  if (hasOrderChargeContext) {
+    const resolvedCharges = buildAppliedCharges({
+      currency,
+      orderType: order_type,
+      subtotal: totalSubtotal,
+      discountAmount: discountAmount.toNumber(),
+      waivedIds: waived_charge_ids ?? [],
+      optedInIds: opted_in_charge_ids ?? [],
+      offerWaivedChargeIds: offerWaivers,
+    });
+    if (resolvedCharges.ownsPackagingChargeColumn)
+      packaging = resolvedCharges.columns.packaging_charge;
+    if (resolvedCharges.ownsServiceChargeColumn) service = resolvedCharges.columns.service_charge;
+    appliedCharges = resolvedCharges.charges;
+    if (resolvedCharges.configured)
+      otherCharges = new Decimal(resolvedCharges.columns.other_charges);
+  }
+
+  const chargeCategories = getConfiguredChargeTaxCategories(tenantInfo.country);
+  const chargeContext: ChargeTaxContext = {
+    packaging_charge: packaging,
+    delivery_charge: delivery,
+    service_charge: service,
+    packaging_tax_category_id: chargeCategories.packaging?.categoryId || null,
+    delivery_tax_category_id: chargeCategories.delivery?.categoryId || null,
+    service_charge_tax_category_id: chargeCategories.service_charge?.categoryId || null,
+  };
+
+  const { itemResults: documentTaxResults, chargeTaxes } = calculateDocumentTaxes(tenantInfo, {
+    items: resolvedItems.map((item, idx) => ({
+      lineId: `line-${String(idx + 1).padStart(4, '0')}`,
+      product: item.product,
+      taxableAmount: item.line.subtotal,
+    })),
+    chargeContext,
+    customer: customer || null,
+  });
+
+  for (let i = 0; i < resolvedItems.length; i++) {
+    const item = resolvedItems[i];
+    const taxResult = documentTaxResults[i];
+
+    itemResults.push({
+      product_id: item.product.id,
+      product_name: item.product.name,
+      quantity: item.quantity,
+      unit_price: item.line.unitPrice,
+      subtotal: round(item.line.subtotal, decimals),
+      discount_amount: item.line.discount_amount,
+      ...(offers
+        ? {
+            offer_discount_amount: item.line.offer_discount_amount,
+            manual_discount_amount: item.line.manual_discount_amount,
+          }
+        : {}),
+      tax_amount: taxResult.tax_amount,
+      tax_breakdown: taxResult.tax_breakdown,
+      tax_type: taxResult.tax_type,
+      total: round(
+        item.line.subtotal + (taxResult.tax_type === 'inclusive' ? 0 : taxResult.tax_amount),
+        decimals,
+      ),
+    });
+  }
+
+  const subtotalDecimal = totalSubtotalDec;
+  const discountedSubtotal = Decimal.max(0, subtotalDecimal.minus(discountAmount));
+  const taxRatio =
+    discountAmount.gt(0) && subtotalDecimal.gt(0)
+      ? computeDiscountTaxRatio(discountedSubtotal, subtotalDecimal)
+      : new Decimal(1);
+
+  const { taxRollup } = rollupOrderTaxes({
+    items: documentTaxResults.map((taxResult, idx) => ({
+      taxAmount: taxResult.tax_amount,
+      taxType: taxResult.tax_type,
+      breakdown: taxResult.tax_breakdown || null,
+      snapshot: taxResult.tax_snapshot || null,
+      lineIdOverride: `line-${String(idx + 1).padStart(4, '0')}`,
+    })),
+    chargeTaxes,
+    currency,
+    decimals,
+    minorFactor,
+    itemTaxRatio: taxRatio,
+    taxesEnabled: tenantInfo.taxes_enabled,
+  });
+  const aggregatedBreakdown = aggregateTaxBreakdown(taxRollup.breakdowns, minorFactor);
+  const exactTotal = discountedSubtotal
+    .plus(taxRollup.exclusiveTaxAmount)
+    .plus(packaging)
+    .plus(delivery)
+    .plus(service)
+    .plus(otherCharges)
+    .toDecimalPlaces(decimals, Decimal.ROUND_HALF_UP)
+    .toNumber();
+  const pack = getActiveCountryPack(tenantInfo.country);
+  const { total, adjustment: roundOff } = applyPayableRounding(exactTotal, pack, currency);
+  if (!Number.isSafeInteger(Math.round(total * minorFactor))) {
+    throw new ChargeValidationError('Order total exceeds the supported currency precision');
+  }
+
+  return {
+    items: itemResults,
+    summary: {
+      subtotal: round(totalSubtotal, decimals),
+      discount_amount: discountAmount.toNumber(),
+      discounted_subtotal: discountedSubtotal.toNumber(),
+      ...(offers ? { offer_discount_amount: offers.offerDiscount } : {}),
+      tax_amount: round(taxRollup.taxAmount, decimals),
+      tax_breakdown: aggregatedBreakdown,
       packaging_charge: packaging,
       delivery_charge: delivery,
       service_charge: service,
-      packaging_tax_category_id: chargeCategories.packaging?.categoryId || null,
-      delivery_tax_category_id: chargeCategories.delivery?.categoryId || null,
-      service_charge_tax_category_id: chargeCategories.service_charge?.categoryId || null,
-    };
+      round_off: roundOff,
+      total,
+      ...(appliedCharges ? { charges_breakdown: appliedCharges } : {}),
+    },
+    exactTotal,
+    minorFactor,
+    offers,
+  };
+}
 
-    const { itemResults: documentTaxResults, chargeTaxes } = calculateDocumentTaxes(tenantInfo, {
-      items: resolvedItems.map((item, idx) => ({
-        lineId: `line-${String(idx + 1).padStart(4, '0')}`,
-        product: item.product,
-        taxableAmount: item.line.subtotal,
-      })),
-      chargeContext,
-      customer: customer || null,
-    });
-
-    for (let i = 0; i < resolvedItems.length; i++) {
-      const item = resolvedItems[i];
-      const taxResult = documentTaxResults[i];
-
-      itemResults.push({
-        product_id: item.product.id,
-        product_name: item.product.name,
-        quantity: item.quantity,
-        unit_price: item.line.unitPrice,
-        subtotal: round(item.line.subtotal, decimals),
-        discount_amount: item.line.discount_amount,
-        tax_amount: taxResult.tax_amount,
-        tax_breakdown: taxResult.tax_breakdown,
-        tax_type: taxResult.tax_type,
-        total: round(
-          item.line.subtotal + (taxResult.tax_type === 'inclusive' ? 0 : taxResult.tax_amount),
-          decimals,
-        ),
-      });
-    }
-
-    const subtotalDecimal = totalSubtotalDec;
-    const discountedSubtotal = Decimal.max(0, subtotalDecimal.minus(discountAmount));
-    const taxRatio =
-      discountAmount.gt(0) && subtotalDecimal.gt(0)
-        ? computeDiscountTaxRatio(discountedSubtotal, subtotalDecimal)
-        : new Decimal(1);
-
-    const { taxRollup } = rollupOrderTaxes({
-      items: documentTaxResults.map((taxResult, idx) => ({
-        taxAmount: taxResult.tax_amount,
-        taxType: taxResult.tax_type,
-        breakdown: taxResult.tax_breakdown || null,
-        snapshot: taxResult.tax_snapshot || null,
-        lineIdOverride: `line-${String(idx + 1).padStart(4, '0')}`,
-      })),
-      chargeTaxes,
-      currency,
-      decimals,
-      minorFactor,
-      itemTaxRatio: taxRatio,
-      taxesEnabled: tenantInfo.taxes_enabled,
-    });
-    const aggregatedBreakdown = aggregateTaxBreakdown(taxRollup.breakdowns, minorFactor);
-    const exactTotal = discountedSubtotal
-      .plus(taxRollup.exclusiveTaxAmount)
-      .plus(packaging)
-      .plus(delivery)
-      .plus(service)
-      .plus(otherCharges)
-      .toDecimalPlaces(decimals, Decimal.ROUND_HALF_UP)
-      .toNumber();
-    const pack = getActiveCountryPack(tenantInfo.country);
-    const { total, adjustment: roundOff } = applyPayableRounding(exactTotal, pack, currency);
-    if (!Number.isSafeInteger(Math.round(total * minorFactor))) {
-      throw new ChargeValidationError('Order total exceeds the supported currency precision');
-    }
-
-    res.json({
-      items: itemResults,
-      summary: {
-        subtotal: round(totalSubtotal, decimals),
-        discount_amount: discountAmount.toNumber(),
-        discounted_subtotal: discountedSubtotal.toNumber(),
-        tax_amount: round(taxRollup.taxAmount, decimals),
-        tax_breakdown: aggregatedBreakdown,
-        packaging_charge: packaging,
-        delivery_charge: delivery,
-        service_charge: service,
-        round_off: roundOff,
-        total,
-        ...(appliedCharges ? { charges_breakdown: appliedCharges } : {}),
-      },
-    });
+export async function calculateTaxPreview(req: any, res: any): Promise<void> {
+  try {
+    const { items, summary } = quoteCart(req.body);
+    res.json({ items, summary });
   } catch (error: any) {
     console.error('[Tax] Preview error:', error);
     res
       .status(error.statusCode || 500)
       .json({ error: error.statusCode ? error.message : 'Internal server error' });
   }
+}
+
+/**
+ * The offers quote (API.md) as `response`, and its priced lines for `offers_changed_lines`: the
+ * same pricing as order creation, without manual discounts. `order_total_before_manual_minor` is
+ * what `expected_total_minor` on order create is checked against.
+ */
+export function quoteOffersCart(body: unknown, options: QuoteCartOptions = {}) {
+  const request = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  const items = Array.isArray(request.items)
+    ? request.items.map((item: unknown) =>
+        item && typeof item === 'object'
+          ? Object.fromEntries(Object.entries(item).filter(([key]) => key !== 'discount_amount'))
+          : item,
+      )
+    : request.items;
+  const quote = quoteCart(
+    {
+      items,
+      customer_id: request.customer_id,
+      online_platform: request.online_platform,
+      order_type: request.type,
+      waived_charge_ids: request.waived_charge_ids ?? [],
+      opted_in_charge_ids: request.opted_in_charge_ids ?? [],
+      packaging_charge: request.packaging_charge,
+      delivery_charge: request.delivery_charge,
+      service_charge: request.service_charge,
+      offer_selections: request.offer_selections,
+    },
+    options,
+  );
+  const summary = quote.summary;
+  const offers = quote.offers;
+  const response = {
+    lines: (offers?.lines ?? []).map((line) => ({
+      index: line.index,
+      gross: line.gross,
+      offer_discount: line.offerDiscount,
+      net: line.net,
+      offers: line.offers.map((offer) => ({
+        offer_id: offer.offerId,
+        name: offer.name,
+        amount: offer.amount,
+      })),
+    })),
+    applied: (offers?.applied ?? []).map((offer) => ({
+      offer_id: offer.offerId,
+      name: offer.name,
+      kind: offer.kind,
+      amount: offer.amount,
+    })),
+    suggestions: (offers?.suggestions ?? []).map((suggestion) => ({
+      offer_id: suggestion.offerId,
+      name: suggestion.name,
+      kind: suggestion.kind,
+      need_qty: suggestion.needQty,
+      need_amount: suggestion.needAmount,
+    })),
+    rejected_coupons: [] as { code: string; reason: string }[],
+    subtotal: summary.subtotal,
+    offer_discount: offers?.offerDiscount ?? 0,
+    charges: summary.charges_breakdown ?? [],
+    tax: summary.tax_amount,
+    total: summary.total,
+    order_total_before_manual_minor: Math.round(quote.exactTotal * quote.minorFactor),
+    server_now: currentTime().toISOString(),
+  };
+  return { response, lines: offers?.lines ?? [] };
 }

@@ -1179,7 +1179,8 @@ test('manual presets carry requires_approval; other activations drop it', () => 
   assert.equal('requires_approval' in unset, false);
   assert.throws(
     () => offer({ ...preset, requires_approval: 'yes' }),
-    (error: unknown) => error instanceof OfferValidationError && error.field === 'requires_approval',
+    (error: unknown) =>
+      error instanceof OfferValidationError && error.field === 'requires_approval',
   );
 });
 

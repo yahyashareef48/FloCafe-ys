@@ -40,6 +40,7 @@ interface HeldOrderRow {
   order_notes: string | null;
   waived_charge_ids: unknown;
   opted_in_charge_ids: unknown;
+  offer_selections_json?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -125,6 +126,46 @@ function sanitizeChargeSelection(value: unknown, field: string): string[] {
   return ids;
 }
 
+interface HeldOfferSelections {
+  manualOfferIds: string[];
+  suppressedOfferIds: string[];
+  couponCodes: string[];
+}
+
+/** Offer choices are stored as ids only, so the order prices them when it is sent. */
+function sanitizeOfferSelections(value: unknown): HeldOfferSelections | null {
+  if (value === undefined || value === null) return null;
+  if (!isRecord(value)) throw new Error('offerSelections must be an object');
+  const list = (raw: unknown, field: string): string[] => {
+    if (raw === undefined || raw === null) return [];
+    if (
+      !Array.isArray(raw) ||
+      raw.length > 50 ||
+      raw.some(
+        (id) =>
+          typeof id !== 'string' || id.trim().length === 0 || id.length > MAX_IDENTIFIER_LENGTH,
+      )
+    ) {
+      throw new Error(`offerSelections.${field} must be an array of at most 50 ids`);
+    }
+    return [...new Set(raw as string[])];
+  };
+  const selections = {
+    manualOfferIds: list(value.manualOfferIds, 'manualOfferIds'),
+    suppressedOfferIds: list(value.suppressedOfferIds, 'suppressedOfferIds'),
+    couponCodes: list(value.couponCodes, 'couponCodes'),
+  };
+  return Object.values(selections).some((ids) => ids.length > 0) ? selections : null;
+}
+
+function parseStoredOfferSelections(raw: unknown): HeldOfferSelections | null {
+  try {
+    return sanitizeOfferSelections(typeof raw === 'string' ? JSON.parse(raw) : raw);
+  } catch {
+    return null;
+  }
+}
+
 /** A selection stored by an older or damaged build degrades to "no choices". */
 function parseStoredChargeSelection(raw: unknown): string[] {
   try {
@@ -148,6 +189,7 @@ function validateHeldOrderInput(
   orderNotes: string;
   waivedChargeIds: string[];
   optedInChargeIds: string[];
+  offerSelections: HeldOfferSelections | null;
 } {
   if (!isRecord(body)) {
     throw new Error('Request body must be an object');
@@ -182,12 +224,14 @@ function validateHeldOrderInput(
     orderNotes: orderNotes ?? '',
     waivedChargeIds: sanitizeChargeSelection(body.waivedChargeIds, 'waivedChargeIds'),
     optedInChargeIds: sanitizeChargeSelection(body.optedInChargeIds, 'optedInChargeIds'),
+    offerSelections: sanitizeOfferSelections(body.offerSelections),
   };
 }
 
 function parseStoredHeldOrder(row: HeldOrderRow): Record<string, unknown> | null {
   try {
     const items = JSON.parse(row.items);
+    const offerSelections = parseStoredOfferSelections(row.offer_selections_json);
     if (
       !Array.isArray(items) ||
       items.length === 0 ||
@@ -206,6 +250,7 @@ function parseStoredHeldOrder(row: HeldOrderRow): Record<string, unknown> | null
       orderNotes: row.order_notes || '',
       waivedChargeIds: parseStoredChargeSelection(row.waived_charge_ids),
       optedInChargeIds: parseStoredChargeSelection(row.opted_in_charge_ids),
+      ...(offerSelections ? { offerSelections } : {}),
       heldAt: row.created_at,
     };
   } catch {
@@ -262,7 +307,9 @@ router.post(
         orderNotes,
         waivedChargeIds,
         optedInChargeIds,
+        offerSelections,
       } = input;
+      const serializedOfferSelections = offerSelections ? JSON.stringify(offerSelections) : null;
       const serializedWaivedChargeIds = JSON.stringify(waivedChargeIds);
       const serializedOptedInChargeIds = JSON.stringify(optedInChargeIds);
       let heldOrderId = '';
@@ -277,7 +324,7 @@ router.post(
           db.prepare(`
           UPDATE held_orders
           SET id = ?, items = ?, customer_id = ?, guest_count = ?, order_notes = ?,
-              waived_charge_ids = ?, opted_in_charge_ids = ?, updated_at = ?
+              waived_charge_ids = ?, opted_in_charge_ids = ?, offer_selections_json = ?, updated_at = ?
           WHERE id = ?
         `).run(
             heldOrderId,
@@ -287,14 +334,15 @@ router.post(
             orderNotes || '',
             serializedWaivedChargeIds,
             serializedOptedInChargeIds,
+            serializedOfferSelections,
             now(),
             existing.id,
           );
         } else {
           db.prepare(`
           INSERT INTO held_orders (id, table_id, items, customer_id, guest_count, order_notes,
-                                   waived_charge_ids, opted_in_charge_ids, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                   waived_charge_ids, opted_in_charge_ids, offer_selections_json, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(
             heldOrderId,
             tableId,
@@ -304,6 +352,7 @@ router.post(
             orderNotes || '',
             serializedWaivedChargeIds,
             serializedOptedInChargeIds,
+            serializedOfferSelections,
             now(),
             now(),
           );

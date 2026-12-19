@@ -22,6 +22,7 @@ import {
   type OfferLocalInstant,
 } from '../../shared/offers';
 import { shiftLocalDate } from '../../shared/offer-schedule';
+import { quoteOffersCart } from '../services/tax';
 
 const router = Router();
 const offerReadRateLimit = expressRateLimit({
@@ -48,7 +49,12 @@ function sendError(res: Response, error: unknown): void {
     res.status(400).json({ error: error.message, code: 'invalid_offer', field: error.field });
     return;
   }
-  const failure = (error ?? {}) as { statusCode?: unknown; message?: string; code?: string; offer?: unknown };
+  const failure = (error ?? {}) as {
+    statusCode?: unknown;
+    message?: string;
+    code?: string;
+    offer?: unknown;
+  };
   const statusCode = typeof failure.statusCode === 'number' ? failure.statusCode : 500;
   if (statusCode >= 500) console.error('[Offers] Internal error:', error);
   const body: Record<string, unknown> = {
@@ -224,8 +230,23 @@ router.get(
         server_now: instant.toISOString(),
         timezone,
         resolution: settings.offers_resolution,
+        remove_requires_pin: settings.offers_remove_requires_pin,
+        allow_manual_discount: settings.offers_allow_manual_discount,
         definitions,
       });
+    } catch (error) {
+      sendError(res, error);
+    }
+  },
+);
+
+router.post(
+  '/quote',
+  offerReadRateLimit,
+  requireAnyPermission('pos.use', 'orders.create'),
+  (req: Request, res: Response) => {
+    try {
+      res.json(quoteOffersCart(req.body).response);
     } catch (error) {
       sendError(res, error);
     }

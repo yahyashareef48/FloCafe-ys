@@ -67,6 +67,8 @@ export interface ResolveOrderChargesInput {
   /** Explicit waiver/opt-in ids; derived from the breakdown when omitted. */
   waivedIds?: string[];
   optedInIds?: string[];
+  /** Charges the order's offers waive, re-derived on every recompute. */
+  offerWaivedChargeIds?: { chargeId: string; offerId: string }[];
 }
 
 export interface ResolvedOrderCharges {
@@ -111,6 +113,7 @@ export function resolveOrderCharges(input: ResolveOrderChargesInput): ResolvedOr
     discountAmount,
     waivedIds,
     optedInIds,
+    offerWaivedChargeIds: input.offerWaivedChargeIds,
     currencyDecimals: getCurrencyFractionDigits(currency),
   });
 
@@ -159,6 +162,7 @@ export function buildAppliedCharges(args: {
   /** Explicit cashier decisions; derived from the breakdown when omitted. */
   waivedIds?: string[];
   optedInIds?: string[];
+  offerWaivedChargeIds?: { chargeId: string; offerId: string }[];
 }): ResolvedOrderCharges {
   return resolveOrderCharges({ definitions: getChargeDefinitions(), ...args });
 }

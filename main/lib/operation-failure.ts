@@ -63,6 +63,14 @@ const DISCOUNT_DISPLAY_CODES = [
   'paid',
   'below_collected_funds',
 ] as const;
+const OFFER_DISPLAY_CODES = [
+  'offer_unavailable',
+  'offer_not_manual',
+  'approval_required',
+  'approval_invalid',
+  'not_permitted',
+  'order_locked',
+] as const;
 const PAYMENT_DISPLAY_CODES = [
   'transaction_reference_used',
   'transaction_reference_reused',
@@ -376,6 +384,33 @@ export const OPERATION_FAILURE_REGISTRY: readonly OperationFailureDefinition[] =
     capture_point: 'fc.backend.order.discount.completion',
     reason_code: 'operation.completion_failed',
     operation: 'order.discount',
+    stage: 'completion',
+    classification: 'unexpected_failure',
+    outcomes: ['applied'],
+    facts: NO_FACTS,
+  },
+  {
+    capture_point: 'fc.backend.order.offer.validation',
+    reason_code: 'offer.rejected',
+    operation: 'order.offer',
+    stage: 'validation',
+    classification: 'expected_rejection',
+    outcomes: ['not_applied'],
+    facts: { display_code: { type: 'enum', values: OFFER_DISPLAY_CODES } },
+  },
+  {
+    capture_point: 'fc.backend.order.offer.persistence',
+    reason_code: 'persistence.failed',
+    operation: 'order.offer',
+    stage: 'persistence',
+    classification: 'unexpected_failure',
+    outcomes: ['not_applied'],
+    facts: NO_FACTS,
+  },
+  {
+    capture_point: 'fc.backend.order.offer.completion',
+    reason_code: 'operation.completion_failed',
+    operation: 'order.offer',
     stage: 'completion',
     classification: 'unexpected_failure',
     outcomes: ['applied'],

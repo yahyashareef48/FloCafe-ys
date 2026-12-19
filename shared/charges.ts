@@ -46,6 +46,8 @@ export interface AppliedCharge {
   calculation_basis: ChargeCalculationBasis;
   /** Explicit waiver state. A waived charge keeps `amount: 0`. */
   waived: boolean;
+  /** The offer that zeroed this charge; re-derived on every recompute, never a cashier waiver. */
+  waived_by_offer?: string;
   tax_category_id?: string | null;
 }
 
@@ -221,6 +223,8 @@ export interface CalculateAppliedChargesInput {
    * charges stay out of the bill until they are added on purpose.
    */
   optedInIds?: Iterable<string>;
+  /** Charges an offer waives; unlike a cashier waiver these can zero a mandatory charge. */
+  offerWaivedChargeIds?: Iterable<{ chargeId: string; offerId: string }>;
   /** Tenant currency fraction digits (0 for JPY/KRW/VND, 3 for KWD/BHD). */
   currencyDecimals: number;
 }
@@ -277,6 +281,10 @@ export function calculateAppliedCharges(input: CalculateAppliedChargesInput): Ap
   const factor = Math.pow(10, decimals);
   const waived = new Set(waivedIds ?? []);
   const optedIn = new Set(optedInIds ?? []);
+  const offerWaivers = new Map<string, string>();
+  for (const { chargeId, offerId } of input.offerWaivedChargeIds ?? []) {
+    if (!offerWaivers.has(chargeId)) offerWaivers.set(chargeId, offerId);
+  }
   const grossMinor = Math.max(0, toMinorUnits(subtotal, factor));
   const discountMinor = Math.max(0, toMinorUnits(discountAmount, factor));
   const netMinor = Math.max(0, grossMinor - discountMinor);
@@ -291,13 +299,15 @@ export function calculateAppliedCharges(input: CalculateAppliedChargesInput): Ap
     // Only optional charges are waivable, so a stray waiver id for a mandatory
     // charge cannot zero it out.
     const isWaived = definition.is_optional && waived.has(definition.id);
+    const waivedByOffer = isWaived ? undefined : offerWaivers.get(definition.id);
     const basisMinor = definition.calculation_basis === 'net' ? netMinor : grossMinor;
-    const amountMinor = isWaived
-      ? 0
-      : definition.type === 'percentage'
-        ? // Integer minor units keep the percentage exact at the tenant's precision.
-          percentageMinorUnits(basisMinor, definition.value)
-        : Math.max(0, toMinorUnits(definition.value, factor));
+    const amountMinor =
+      isWaived || waivedByOffer
+        ? 0
+        : definition.type === 'percentage'
+          ? // Integer minor units keep the percentage exact at the tenant's precision.
+            percentageMinorUnits(basisMinor, definition.value)
+          : Math.max(0, toMinorUnits(definition.value, factor));
 
     const charge: AppliedCharge = {
       id: definition.id,
@@ -309,6 +319,7 @@ export function calculateAppliedCharges(input: CalculateAppliedChargesInput): Ap
       tax_category_id: definition.tax_category_id ?? null,
     };
     if (definition.type === 'percentage') charge.rate = definition.value;
+    if (waivedByOffer) charge.waived_by_offer = waivedByOffer;
     applied.push(charge);
   }
 

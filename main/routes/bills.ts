@@ -66,6 +66,11 @@ import {
   toOrderCharges,
 } from '../services/order-pricing';
 import {
+  MANUAL_DISCOUNT_BLOCKED,
+  manualDiscountBlockedByOffers,
+  syncBillOfferDiscounts,
+} from '../services/order-offers';
+import {
   chargeIdsAfterToggle,
   getChargeDefinitions,
   parseAppliedCharges,
@@ -1236,6 +1241,7 @@ router.post('/generate', requirePermission('bills.generate'), (req: Request, res
           now(),
         );
 
+      syncBillOfferDiscounts(db, order_id, [runResult.lastInsertRowid]);
       const newBill = parseRowJson(
         db.prepare('SELECT * FROM bills WHERE id = ?').get(runResult.lastInsertRowid),
       );
@@ -2853,6 +2859,7 @@ router.post(
           );
           for (const entry of check.items) insertItem.run(billId, entry.item.id, entry.quantity);
         });
+        syncBillOfferDiscounts(db, txnSource.order_id, billIds);
         return billIds.map((id) =>
           parseRowJson(db.prepare('SELECT * FROM bills WHERE id = ?').get(id)),
         );
@@ -4541,6 +4548,9 @@ router.post(
             ),
           );
       }
+      if (value > 0 && manualDiscountBlockedByOffers(db, order.id)) {
+        return res.status(409).json(MANUAL_DISCOUNT_BLOCKED);
+      }
 
       // Check if approval is required
       let approvedByUserId: string | undefined;
@@ -4786,13 +4796,14 @@ router.post(
         ).run(type, value, reason || null, currentBill.order_id);
         const repriced = repriceOrder(db, currentBill.order_id, {
           at: now(),
+          actorUserId: String((req as Request & { user: { userId: string } }).user.userId),
           customer: currentBill.customer_id
             ? ((db.prepare('SELECT * FROM customers WHERE id = ?').get(currentBill.customer_id) as
                 | Customer
                 | undefined) ?? null)
             : null,
           orderDiscount: (subtotal) => manualOrderDiscount(type, value, subtotal, decimals),
-          charges: (order, subtotal, discountAmount) =>
+          charges: (order, subtotal, discountAmount, offerWaivers) =>
             orderCharges(
               {
                 ...order,
@@ -4802,6 +4813,7 @@ router.post(
               },
               subtotal,
               discountAmount,
+              offerWaivers,
             ),
           taxScaling: 'always',
           syncBills: false,
@@ -5156,8 +5168,9 @@ router.patch(
         // inherits it so the two cannot disagree.
         repriceOrder(db, order.id, {
           at: now(),
+          actorUserId: String((req as Request & { user: { userId: string } }).user.userId),
           orderDiscount: (_subtotal, row) => Number(row.discount_amount || 0),
-          charges: (row, subtotal, discountAmount) =>
+          charges: (row, subtotal, discountAmount, offerWaivers) =>
             toOrderCharges(
               resolveOrderCharges({
                 definitions,
@@ -5168,6 +5181,7 @@ router.patch(
                 existingBreakdown,
                 waivedIds: toggleIds.waivedIds,
                 optedInIds: toggleIds.optedInIds,
+                offerWaivedChargeIds: offerWaivers,
               }),
               row,
             ),

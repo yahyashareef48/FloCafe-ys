@@ -4,6 +4,8 @@ import { getTenantCurrency, syncUnpaidBillsForOrder } from '../routes/bills';
 import type { AppliedCharge } from '../../shared/charges';
 import { buildAppliedCharges, serializeAppliedCharges, type ResolvedOrderCharges } from './charges';
 import { calculateOrderTotals, recomputeOrderTotals } from './orders';
+import { applyOrderOffers, syncBillOfferDiscounts } from './order-offers';
+import type { OfferWaivedCharge } from '../../shared/offers';
 import { variantUnitPrice, type ProductVariant } from './product-variants';
 import type { ChargeTaxContext, Customer, TaxRollup, TenantInfo } from './tax';
 
@@ -192,6 +194,8 @@ export interface PriceLineInput {
     | readonly ({ price?: number | null; quantity?: number | null } | null | undefined)[]
     | null;
   manualDiscount?: number;
+  /** This line's share of the order's offers, from the offers engine. */
+  offerDiscount?: number;
 }
 
 export interface PricedLine extends LineDiscount {
@@ -220,7 +224,7 @@ export function priceLine(input: PriceLineInput): PricedLine {
     if (!addon) continue;
     gross += (addon.price || 0) * (addon.quantity || 1) * input.quantity;
   }
-  const discount = lineDiscount(input.manualDiscount ?? 0);
+  const discount = lineDiscount(input.manualDiscount ?? 0, input.offerDiscount ?? 0);
   return {
     menuUnitPrice,
     unitPrice,
@@ -281,6 +285,7 @@ export function orderCharges(
   row: PricedOrderRow,
   subtotal: number,
   discountAmount: number,
+  offerWaivers: OfferWaivedCharge[] = [],
 ): OrderCharges {
   const resolved = buildAppliedCharges({
     currency: getTenantCurrency(),
@@ -288,6 +293,7 @@ export function orderCharges(
     subtotal,
     discountAmount,
     existingBreakdown: row.charges_breakdown,
+    offerWaivedChargeIds: offerWaivers,
   });
   if (
     !resolved.configured &&
@@ -367,12 +373,24 @@ export interface RepriceOrderContext {
   customer?: Customer | null;
   /** The manual order discount for this subtotal; defaults to rescaling the stored one. */
   orderDiscount?: (subtotal: number, order: PricedOrderRow) => number;
-  /** The charges to apply; defaults to re-resolving the order's own. */
-  charges?: (order: PricedOrderRow, subtotal: number, discountAmount: number) => OrderCharges;
+  /** The charges to apply; defaults to re-resolving the order's own. Offer waivers are passed on. */
+  charges?: (
+    order: PricedOrderRow,
+    subtotal: number,
+    discountAmount: number,
+    offerWaivers: OfferWaivedCharge[],
+  ) => OrderCharges;
   /** `always` rescales item tax even without a discount, as the bill discount does. */
   taxScaling?: 'when-discounted' | 'always';
   /** False when the caller settles the bill itself. */
   syncBills?: boolean;
+  /** Lines this write inserted; once money is taken only these are priced again. */
+  newLineIds?: readonly (number | bigint)[];
+  /** `snapshot`: a paid-order edit, priced with the offers the order already locked in. */
+  offerScope?: 'snapshot';
+  /** Who the offer audit rows name; defaults to the order's creator. */
+  actorUserId?: string;
+  offerAuditDetails?: Record<string, unknown>;
 }
 
 export interface RepricedOrder {
@@ -398,7 +416,13 @@ export function repriceOrder(
   ctx: RepriceOrderContext,
 ): RepricedOrder {
   const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId) as
-    | (PricedOrderRow & { customer_id?: string | null })
+    | (PricedOrderRow & {
+        id: number;
+        customer_id?: string | null;
+        online_platform?: string | null;
+        offers_snapshot_json?: string | null;
+        user_id?: string | null;
+      })
     | undefined;
   if (!order) throw Object.assign(new Error('Order not found'), { statusCode: 404 });
   const tenantInfo: TenantInfo = {
@@ -416,6 +440,16 @@ export function repriceOrder(
             | Customer
             | undefined) ?? null)
         : null;
+  const offers = applyOrderOffers(db, order, {
+    tenantInfo,
+    customer,
+    at: ctx.at,
+    newLineIds: ctx.newLineIds,
+    snapshotOnly: ctx.offerScope === 'snapshot',
+    actorUserId: ctx.actorUserId,
+    auditDetails: ctx.offerAuditDetails,
+  });
+  if (offers) order.delivery_charge = offers.deliveryCharge;
   const totals = calculateOrderTotals(db, orderId);
   const discountAmount = ctx.orderDiscount
     ? ctx.orderDiscount(totals.subtotal, order)
@@ -424,7 +458,12 @@ export function repriceOrder(
         totals.subtotal,
         getCurrencyFractionDigits(tenantInfo.currency || ''),
       );
-  const resolvedCharges = (ctx.charges ?? orderCharges)(order, totals.subtotal, discountAmount);
+  const resolvedCharges = (ctx.charges ?? orderCharges)(
+    order,
+    totals.subtotal,
+    discountAmount,
+    offers?.waivers ?? [],
+  );
   const charges =
     totals.activeItems.length === 0 ? withoutEngineCharges(resolvedCharges) : resolvedCharges;
   const { taxRollup, total, roundOff } = recomputeOrderTotals({
@@ -489,5 +528,6 @@ export function repriceOrder(
       tenantInfo.country,
     );
   }
+  if (offers) syncBillOfferDiscounts(db, orderId);
   return repriced;
 }

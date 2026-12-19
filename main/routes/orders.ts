@@ -29,9 +29,38 @@ import {
   invertTaxBreakdown,
   invertTaxSnapshot,
   normalizeChargeAmount,
+  quoteOffersCart,
   type Customer,
 } from '../services/tax';
 import { applyPayableRounding } from '../services/tax-engine';
+import {
+  attachItemOffers,
+  extraUnitsNeedOwnLine,
+  loadActiveOfferDefinitions,
+  mergeOfferSelections,
+  offerCurrencyDecimals,
+  offersChangedLines,
+  offersEnabled,
+  orderOfferFieldsFor,
+  orderOfferFieldsOrEmpty,
+  parseOfferSelections,
+  parseOffersSnapshot,
+  serializeOffersSnapshot,
+  readOffersSettings,
+  scaledLineOffers,
+  syncBillOfferDiscounts,
+  withOrderOffers,
+  writeLineOffers,
+  type OfferSelections,
+  type OrderOfferEntry,
+  MANUAL_DISCOUNT_BLOCKED,
+  manualDiscountBlockedByOffers,
+} from '../services/order-offers';
+import {
+  revalidateManagerApproval,
+  verifyManagerApproval,
+  type ManagerApproval,
+} from '../services/manager-approval';
 import {
   lineDiscount,
   manualOrderDiscount,
@@ -79,7 +108,7 @@ import {
   resolveExpectedPaymentMethod,
   resolveExpectedPaymentMethodIdentity,
 } from './orders-validation';
-import { hasPermission, requirePermission } from '../services/authorization';
+import { hasPermission, requireAnyPermission, requirePermission } from '../services/authorization';
 import { ROLE_ACCESS, hasRole } from '../../shared/role-permissions';
 import { isTerminalItemStatus } from '../../shared/order-item-status';
 import { getCurrencyFractionDigits, getCurrencyMinorUnitFactor } from '../countries';
@@ -623,11 +652,181 @@ type ProductRow = TaxProductRow & {
   price: string | number;
 };
 
+interface PreparedOfferChange {
+  selections: OfferSelections;
+  approvals: ManagerApproval[];
+}
+
+const RETRY_REBUILT_SELECTION_FIELDS = new Set([
+  'shown_offer_ids_by_line',
+  'approver_id',
+  'override_pin',
+]);
+
+/** POS retries rebuild these selection fields, so they stay out of the replay identity. */
+function offerSelectionsReplayIdentity(value: unknown): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value).filter(([key]) => !RETRY_REBUILT_SELECTION_FIELDS.has(key)),
+  );
+}
+
+function offerRouteError(
+  message: string,
+  statusCode: number,
+  extra: Record<string, unknown> = {},
+): Error {
+  return Object.assign(new Error(message), { statusCode, ...extra });
+}
+
+function offerErrorBody(error: unknown): { status: number; body: Record<string, unknown> } {
+  const record = (error ?? {}) as Record<string, unknown>;
+  const status = typeof record.statusCode === 'number' ? record.statusCode : 500;
+  if (status >= 500) return { status, body: { error: 'Internal server error' } };
+  const body: Record<string, unknown> = {
+    error: error instanceof Error ? error.message : 'Request failed',
+  };
+  for (const key of ['code', 'requiresApproval', 'offer_id', 'quote']) {
+    if (record[key] !== undefined) body[key] = record[key];
+  }
+  return { status, body };
+}
+
+/**
+ * Checks that the caller may apply these manual presets and remove these offers, verifying a
+ * manager PIN where a preset or the removal setting asks for one.
+ */
+async function authorizeOfferChange(
+  req: Request,
+  change: {
+    manualOfferIds: readonly string[];
+    suppressedOfferIds: readonly string[];
+    pin?: unknown;
+    approverId?: unknown;
+  },
+): Promise<ManagerApproval[]> {
+  const userId = String((req as Request & { user: { userId: string } }).user.userId);
+  const ip = req.ip || req.socket.remoteAddress || 'unknown';
+  const hasPin = change.pin !== undefined && change.pin !== null && change.pin !== '';
+  const approvals: ManagerApproval[] = [];
+  if (change.manualOfferIds.length > 0) {
+    if (!hasPermission(userId, 'orders.offer.apply')) {
+      throw offerRouteError('You do not have permission to apply offers', 403, {
+        code: 'not_permitted',
+      });
+    }
+    const active = new Map(
+      loadActiveOfferDefinitions(getDatabase(), offerCurrencyDecimals()).map((definition) => [
+        definition.id,
+        definition,
+      ]),
+    );
+    const missing = change.manualOfferIds.find((id) => active.get(id)?.activation !== 'manual');
+    if (missing) {
+      throw offerRouteError(
+        active.has(missing) ? 'Offer is applied automatically' : 'Offer is not available',
+        404,
+        { code: active.has(missing) ? 'offer_not_manual' : 'offer_unavailable', offer_id: missing },
+      );
+    }
+    if (change.manualOfferIds.some((id) => active.get(id)?.requires_approval)) {
+      if (!hasPin) {
+        throw offerRouteError('Manager PIN required for this offer', 403, {
+          code: 'approval_required',
+          requiresApproval: true,
+        });
+      }
+      approvals.push(
+        await verifyManagerApproval({
+          pin: change.pin,
+          approverId: change.approverId,
+          permission: 'offers.manage',
+          scope: 'apply',
+          ip,
+        }),
+      );
+    }
+  }
+  if (change.suppressedOfferIds.length > 0 && !hasPermission(userId, 'orders.offer.remove')) {
+    if (
+      !readOffersSettings().offers_remove_requires_pin ||
+      !hasPermission(userId, 'orders.create')
+    ) {
+      throw offerRouteError('You do not have permission to remove offers', 403, {
+        code: 'not_permitted',
+      });
+    }
+    if (!hasPin) {
+      throw offerRouteError('Manager PIN required to remove an offer', 403, {
+        code: 'approval_required',
+        requiresApproval: true,
+      });
+    }
+    approvals.push(
+      await verifyManagerApproval({
+        pin: change.pin,
+        approverId: change.approverId,
+        permission: 'orders.offer.remove',
+        scope: 'remove',
+        ip,
+      }),
+    );
+  }
+  return approvals;
+}
+
+/** Parses and authorizes `offer_selections` before an order write; a no-op while offers are off. */
+const prepareOfferSelections = asyncHandler(
+  async (req: Request, res: Response, next: () => void) => {
+    if (!offersEnabled()) return next();
+    try {
+      const selections = parseOfferSelections(req.body?.offer_selections);
+      const approvals = await authorizeOfferChange(req, {
+        manualOfferIds: selections.manualOfferIds,
+        suppressedOfferIds: selections.suppressedOfferIds,
+        pin: selections.overridePin,
+        approverId: selections.approverId,
+      });
+      const prepared: PreparedOfferChange = { selections, approvals };
+      res.locals.offerChange = prepared;
+      next();
+    } catch (error) {
+      const { status, body } = offerErrorBody(error);
+      res.status(status).json(body);
+    }
+  },
+);
+
+function offerApprovalDetails(
+  approvals: readonly ManagerApproval[],
+): Record<string, unknown> | undefined {
+  return approvals.length > 0
+    ? { approved_by: [...new Set(approvals.map((approval) => approval.id))].join(',') }
+    : undefined;
+}
+
+function preparedOfferChange(res: Response): PreparedOfferChange | null {
+  return (res.locals.offerChange as PreparedOfferChange | undefined) ?? null;
+}
+
+function requestActorId(req: Request): string {
+  return String((req as Request & { user: { userId: string } }).user.userId);
+}
+
+function hydrateOrderItems<T extends { id: number }>(
+  db: ReturnType<typeof getDatabase>,
+  items: T[],
+) {
+  return attachItemOffers(db, attachEffectiveAddons(db, items));
+}
+
 interface OrderItemInput {
   product_id: string;
   quantity: number;
   unit_price?: number;
   manual_discount_amount?: number;
+  /** The offer a quantity edit carries from the line it replaces. */
+  offer_discount_amount?: number;
   variant_id?: string | null;
   variant_selection?: unknown;
   modifier_selection?: unknown;
@@ -664,6 +863,8 @@ function insertOrderItems(
     canOverridePrice?: boolean;
     /** Quantity reductions keep the stored variant/add-on selections verbatim. */
     preserveSelections?: boolean;
+    /** One offer pricing instant for every line this call adds; edits pass the replaced line's. */
+    pricedAt?: string | null;
   },
 ): (number | bigint)[] {
   const { tenantInfo, customer, isOnlineOrder, actorUserId } = context;
@@ -739,6 +940,13 @@ function insertOrderItems(
         manualDiscount > 0
           ? manualDiscount
           : 0,
+      offerDiscount:
+        context.preserveUnitPrice &&
+        typeof item.offer_discount_amount === 'number' &&
+        Number.isFinite(item.offer_discount_amount) &&
+        item.offer_discount_amount > 0
+          ? item.offer_discount_amount
+          : 0,
     });
 
     const taxResult = calculateItemTax(tenantInfo, product, line.subtotal, customer);
@@ -786,7 +994,7 @@ function insertOrderItems(
       ingredientCost,
       ingredientCostKnown,
       initialStatus,
-      itemCreatedAt,
+      context.pricedAt || itemCreatedAt,
       itemCreatedAt,
       itemCreatedAt,
     );
@@ -847,6 +1055,7 @@ interface EditableOrderRow extends PricedOrderRow {
   status: string;
   customer_id: string | null;
   online_platform: string | null;
+  offers_snapshot_json?: string | null;
   subtotal: number;
   discount_amount: number | null;
   discount_type: string | null;
@@ -864,6 +1073,7 @@ interface OrderItemRow {
   discount_amount?: number | null;
   offer_discount_amount?: number | null;
   manual_discount_amount?: number | null;
+  offer_priced_at?: string | null;
   special_instructions: string | null;
   inventory_deducted_quantity: number;
   inventory_product_id: string | null;
@@ -930,7 +1140,7 @@ function batchHydrateOrders(db: ReturnType<typeof getDatabase>, orders: any[]) {
     .all(...ids)
     .map(parseItemJson);
   // Attach resolved addons and audit metadata, then regroup by order_id.
-  const itemsWithAddons = attachEffectiveAddons(db, itemsRows as any[]);
+  const itemsWithAddons = hydrateOrderItems(db, itemsRows as any[]);
   const itemsByOrder = new Map<number, any[]>();
   for (const it of itemsWithAddons) {
     const list = itemsByOrder.get(it.order_id) || [];
@@ -1014,6 +1224,7 @@ function batchHydrateOrders(db: ReturnType<typeof getDatabase>, orders: any[]) {
       ),
     );
   }
+  const offerFields = orderOfferFieldsFor(db, ids);
   const loyaltyEnabled = ['true', '1'].includes(getSettingValue('loyalty_enabled') || '');
   const loyaltyByCustomerId = new Map<string, { credits: number; debits: number }>();
   const billCustomerIds = Array.from(
@@ -1074,6 +1285,7 @@ function batchHydrateOrders(db: ReturnType<typeof getDatabase>, orders: any[]) {
       bill,
       bills,
       whatsapp_receipt_status: whatsappReceiptStatusByOrderId.get(order.id) ?? null,
+      ...orderOfferFieldsOrEmpty(offerFields, order.id),
     };
   });
 }
@@ -1106,10 +1318,12 @@ router.post(
   '/',
   orderWriteRateLimit,
   requirePermission('orders.create'),
+  prepareOfferSelections,
   (req: Request, res: Response) => {
     let operationCommitted = false;
     try {
       const body = req.body || {};
+      const { expected_total_minor: expectedTotalMinorInput, ...hashedBody } = body;
       const {
         table_id,
         customer_id,
@@ -1132,11 +1346,40 @@ router.post(
       // Carries optional service charge without automatic calculation policy.
       const idempotencyKey = orderIdempotencyKey(req);
       const idempotencyUserId = String((req as any).user.userId);
+      // The prepaid total guard is re-quoted on a retry, so it stays out of the replay identity.
       const requestHash = idempotencyKey
-        ? createHash('sha256').update(JSON.stringify(body)).digest('hex')
+        ? createHash('sha256')
+            .update(
+              JSON.stringify({
+                ...hashedBody,
+                offer_selections: offerSelectionsReplayIdentity(hashedBody.offer_selections),
+              }),
+            )
+            .digest('hex')
         : null;
       // Always use authenticated user ID to ensure correct server visibility and attribution.
       const authenticatedUserId = (req as any).user.userId;
+      const offerChange = preparedOfferChange(res);
+      if (
+        expectedTotalMinorInput !== undefined &&
+        expectedTotalMinorInput !== null &&
+        !Number.isSafeInteger(expectedTotalMinorInput)
+      ) {
+        return res
+          .status(400)
+          .json(
+            structuredOperationFailure(
+              req,
+              'fc.backend.order.create.other_validation',
+              'not_applied',
+              'expected_total_minor must be an integer',
+            ),
+          );
+      }
+      const expectedTotalMinor =
+        offerChange && Number.isSafeInteger(expectedTotalMinorInput)
+          ? (expectedTotalMinorInput as number)
+          : null;
 
       if (!Array.isArray(items) || items.length === 0) {
         return res
@@ -1328,9 +1571,12 @@ router.post(
           idempotencyUserId,
           idempotencyKey,
           requestHash,
-        ) as { order: any } | null;
+        ) as { order: unknown; offers_changed_lines?: unknown } | null;
         if (replayed) {
-          return res.status(200).json({ order: replayed.order });
+          return res.status(200).json({
+            order: replayed.order,
+            offers_changed_lines: replayed.offers_changed_lines ?? [],
+          });
         }
       }
 
@@ -1423,11 +1669,26 @@ router.post(
               return {
                 order: response.order,
                 orderItems: response.order?.items || [],
+                offersChangedLines: response.offers_changed_lines ?? [],
                 idempotentReplay: true,
               };
             } catch {
               throw Object.assign(new Error('Stored order response is invalid'), {
                 statusCode: 500,
+              });
+            }
+          }
+        }
+        const pricedAt = now();
+        if (offerChange) {
+          for (const approval of offerChange.approvals) revalidateManagerApproval(db, approval);
+          if (expectedTotalMinor !== null) {
+            const { response: quote } = quoteOffersCart(hashedBody, { at: pricedAt });
+            if (quote.order_total_before_manual_minor !== expectedTotalMinor) {
+              throw Object.assign(new Error('Offers changed since the cart was priced'), {
+                statusCode: 409,
+                code: 'offers_changed',
+                quote,
               });
             }
           }
@@ -1623,6 +1884,7 @@ router.post(
           },
         );
 
+        const createdLineIds: (number | bigint)[] = [];
         for (let idx = 0; idx < validatedItems.length; idx++) {
           const { item, product, quantity, variant, priceOverride, deduction, line } =
             validatedItems[idx];
@@ -1681,10 +1943,11 @@ router.post(
             recipeSnapshot ? JSON.stringify(recipeSnapshot) : null,
             ingredientCost,
             ingredientCostKnown,
-            itemCreatedAt,
+            pricedAt,
             itemCreatedAt,
             itemCreatedAt,
           );
+          createdLineIds.push(insertItemResult.lastInsertRowid);
           insertOrderItemAddons(db, insertItemResult.lastInsertRowid, item.addons, itemCreatedAt);
           if (priceOverride) {
             markItemPriceOverridden(db, insertItemResult.lastInsertRowid, {
@@ -1781,23 +2044,46 @@ router.post(
           );
         }
 
-        const order = parseRowJson(
-          db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId),
-        ) as any;
-        const orderItems = attachEffectiveAddons(
+        if (offerChange) {
+          mergeOfferSelections(db, Number(orderId), offerChange.selections);
+          repriceOrder(db, Number(orderId), {
+            at: pricedAt,
+            actorUserId: authenticatedUserId,
+            offerAuditDetails: offerApprovalDetails(offerChange.approvals),
+          });
+        }
+        const offersChanged = offersChangedLines(
+          db,
+          createdLineIds,
+          offerChange?.selections.shownOfferIdsByLine ?? null,
+        );
+
+        const order = withOrderOffers(
+          db,
+          parseRowJson(db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId)) as any,
+        );
+        const orderItems = hydrateOrderItems(
           db,
           db
             .prepare('SELECT * FROM order_items WHERE order_id = ?')
             .all(orderId)
             .map(parseItemJson) as any[],
         );
-        const response = { order: Object.assign({}, order, { items: orderItems }) };
+        const response = {
+          order: Object.assign({}, order, { items: orderItems }),
+          offers_changed_lines: offersChanged,
+        };
         if (idempotencyKey && requestHash) {
           db.prepare(
             'INSERT INTO order_idempotency (user_id, idempotency_key, request_hash, response_json, created_at) VALUES (?, ?, ?, ?, ?)',
           ).run(idempotencyUserId, idempotencyKey, requestHash, JSON.stringify(response), now());
         }
-        return { order, orderItems, idempotentReplay: false };
+        return {
+          order,
+          orderItems,
+          offersChangedLines: offersChanged as unknown,
+          idempotentReplay: false,
+        };
       });
       operationCommitted = true;
 
@@ -1814,10 +2100,14 @@ router.post(
         }
       }
 
-      res
-        .status(result.idempotentReplay ? 200 : 201)
-        .json({ order: Object.assign({}, result.order, { items: result.orderItems }) });
+      res.status(result.idempotentReplay ? 200 : 201).json({
+        order: Object.assign({}, result.order, { items: result.orderItems }),
+        offers_changed_lines: result.offersChangedLines,
+      });
     } catch (error: any) {
+      if (error?.code === 'offers_changed') {
+        return res.status(409).json(offerErrorBody(error).body);
+      }
       console.error('[Orders] Create error:', error);
       console.error('[API] Internal error:', error);
       const statusCode = error.statusCode || 500;
@@ -1848,17 +2138,26 @@ router.post(
   '/:id/items',
   orderWriteRateLimit,
   requirePermission('orders.create'),
+  prepareOfferSelections,
   (req: Request, res: Response) => {
     let operationCommitted = false;
     try {
       const db = getDatabase();
       const body = req.body || {};
-      const { items, special_instructions } = body;
+      const { items, special_instructions, offer_selections } = body;
       const idempotencyKey = orderIdempotencyKey(req);
       const idempotencyUserId = String((req as any).user.userId);
+      const offerChange = preparedOfferChange(res);
       const requestHash = idempotencyKey
         ? createHash('sha256')
-            .update(JSON.stringify({ order_id: req.params.id, items, special_instructions }))
+            .update(
+              JSON.stringify({
+                order_id: req.params.id,
+                items,
+                special_instructions,
+                offer_selections: offerSelectionsReplayIdentity(offer_selections),
+              }),
+            )
             .digest('hex')
         : null;
 
@@ -1987,13 +2286,18 @@ router.post(
               .get(currentOrder.customer_id) as any)
           : null;
         const isOnlineOrder = !!currentOrder.online_platform;
+        if (offerChange) {
+          for (const approval of offerChange.approvals) revalidateManagerApproval(db, approval);
+        }
 
+        const pricedAt = now();
         const insertedItemIds = insertOrderItems(db, req.params.id as string, items, {
           tenantInfo,
           customer,
           isOnlineOrder,
           actorUserId: idempotencyUserId,
           canOverridePrice: hasPermission(idempotencyUserId, ITEM_PRICE_OVERRIDE_PERMISSION),
+          pricedAt,
         });
 
         if (special_instructions !== undefined) {
@@ -2002,7 +2306,18 @@ router.post(
             req.params.id,
           );
         }
-        repriceOrder(db, req.params.id as string, { at: now() });
+        if (offerChange) mergeOfferSelections(db, req.params.id as string, offerChange.selections);
+        repriceOrder(db, req.params.id as string, {
+          at: pricedAt,
+          newLineIds: insertedItemIds,
+          actorUserId: idempotencyUserId,
+          offerAuditDetails: offerApprovalDetails(offerChange?.approvals ?? []),
+        });
+        const offersChanged = offersChangedLines(
+          db,
+          insertedItemIds,
+          offerChange?.selections.shownOfferIdsByLine ?? null,
+        );
 
         recordOrderAudit(db, {
           orderId: req.params.id as string,
@@ -2011,23 +2326,27 @@ router.post(
           details: { item_ids: insertedItemIds },
         });
 
-        const updatedOrder = parseRowJson(
-          db.prepare('SELECT * FROM orders WHERE id = ?').get(req.params.id),
-        ) as any;
-        const updatedItems = attachEffectiveAddons(
+        const updatedOrder = withOrderOffers(
+          db,
+          parseRowJson(db.prepare('SELECT * FROM orders WHERE id = ?').get(req.params.id)) as any,
+        );
+        const updatedItems = hydrateOrderItems(
           db,
           db
             .prepare('SELECT * FROM order_items WHERE order_id = ?')
             .all(req.params.id)
             .map(parseItemJson) as any[],
         );
-        const response = { order: Object.assign({}, updatedOrder, { items: updatedItems }) };
+        const response = {
+          order: Object.assign({}, updatedOrder, { items: updatedItems }),
+          offers_changed_lines: offersChanged,
+        };
         if (idempotencyKey && requestHash) {
           db.prepare(
             'INSERT INTO order_idempotency (user_id, idempotency_key, request_hash, response_json, created_at) VALUES (?, ?, ?, ?, ?)',
           ).run(idempotencyUserId, idempotencyKey, requestHash, JSON.stringify(response), now());
         }
-        return { updatedOrder, updatedItems, replayResponse: null };
+        return { response, replayResponse: null };
       });
       operationCommitted = true;
 
@@ -2035,7 +2354,7 @@ router.post(
       cloudSync.recordOrderChanged(req.params.id as string, 'order.updated');
       notifyKdsUpdate();
 
-      res.json({ order: Object.assign({}, result.updatedOrder, { items: result.updatedItems }) });
+      res.json(result.response);
     } catch (error: any) {
       console.error('[API] Internal error:', error);
       const statusCode = error.statusCode || 500;
@@ -2337,7 +2656,7 @@ router.patch(
 
         if (currentOrder.status === status) {
           // Idempotent same-state request for order
-          const items = attachEffectiveAddons(
+          const items = hydrateOrderItems(
             db,
             db
               .prepare('SELECT * FROM order_items WHERE order_id = ?')
@@ -2637,7 +2956,7 @@ router.patch(
         const updatedOrder = parseRowJson(
           db.prepare('SELECT * FROM orders WHERE id = ?').get(req.params.id),
         ) as any;
-        const orderItems = attachEffectiveAddons(
+        const orderItems = hydrateOrderItems(
           db,
           db
             .prepare('SELECT * FROM order_items WHERE order_id = ?')
@@ -2886,7 +3205,10 @@ router.patch(
         db.prepare(
           "UPDATE bills SET customer_id = ?, updated_at = ? WHERE order_id = ? AND payment_status IN ('unpaid', 'partial', 'partially_paid')",
         ).run(customer_id || null, nowStr, req.params.id);
-        repriceOrder(db, req.params.id as string, { at: nowStr });
+        repriceOrder(db, req.params.id as string, {
+          at: nowStr,
+          actorUserId: requestActorId(req),
+        });
 
         if (actorId) {
           recordOrderAudit(db, {
@@ -2983,12 +3305,14 @@ router.patch(
         // rather than keep the dine-in fee.
         const { total } = repriceOrder(db, req.params.id as string, {
           at: nowStr,
+          actorUserId: requestActorId(req),
           orderDiscount: (_subtotal, row) => Number(row.discount_amount || 0),
-          charges: (row, subtotal, discountAmount) => {
+          charges: (row, subtotal, discountAmount, offerWaivers) => {
             const charges = orderCharges(
               { ...row, charges_breakdown: null },
               subtotal,
               discountAmount,
+              offerWaivers,
             );
             return charges.applied === null ? NO_ORDER_CHARGES : charges;
           },
@@ -3031,7 +3355,7 @@ router.patch(
       const updatedOrder = parseRowJson(
         db.prepare('SELECT * FROM orders WHERE id = ?').get(req.params.id),
       ) as any;
-      const orderItems = attachEffectiveAddons(
+      const orderItems = hydrateOrderItems(
         db,
         db
           .prepare('SELECT * FROM order_items WHERE order_id = ?')
@@ -3246,6 +3570,9 @@ const handleOrderDiscount = asyncHandler(async (req: Request, res: Response) => 
       }
     }
 
+    if (discount_value > 0 && manualDiscountBlockedByOffers(db, String(req.params.id))) {
+      return res.status(409).json(MANUAL_DISCOUNT_BLOCKED);
+    }
     // Check discount mode
     if (discount_value > 0) {
       const discountMode = getSettingValue('discount_mode') || 'percentage';
@@ -3396,6 +3723,7 @@ const handleOrderDiscount = asyncHandler(async (req: Request, res: Response) => 
       );
       const repriced = repriceOrder(db, req.params.id as string, {
         at: now(),
+        actorUserId: requestActorId(req),
         orderDiscount: (subtotal) =>
           manualOrderDiscount(discount_type, discount_value, subtotal, decimals),
         syncBills: false,
@@ -3703,6 +4031,12 @@ const handleItemDiscount = asyncHandler(async (req: Request, res: Response) => {
       }
     }
 
+    if (
+      discount_value > 0 &&
+      manualDiscountBlockedByOffers(db, String(req.params.id), String(req.params.itemId))
+    ) {
+      return res.status(409).json(MANUAL_DISCOUNT_BLOCKED);
+    }
     // Check discount mode
     const discountMode = getSettingValue('discount_mode') || 'percentage';
     if (discountMode === 'none') {
@@ -3875,7 +4209,11 @@ const handleItemDiscount = asyncHandler(async (req: Request, res: Response) => {
         req.params.itemId,
       );
 
-      const repriced = repriceOrder(db, req.params.id as string, { at: now(), syncBills: false });
+      const repriced = repriceOrder(db, req.params.id as string, {
+        at: now(),
+        syncBills: false,
+        actorUserId: requestActorId(req),
+      });
 
       // BUG #15 FIX: Sync item-level discount to bill
       const existingBill = db
@@ -4136,7 +4474,10 @@ const handleItemPriceOverride = asyncHandler(async (req: Request, res: Response)
         at,
       });
 
-      repriceOrder(db, req.params.id as string, { at });
+      repriceOrder(db, req.params.id as string, {
+        at,
+        actorUserId: requestActorId(req),
+      });
 
       recordOrderAudit(db, {
         orderId: req.params.id as string,
@@ -4441,7 +4782,7 @@ router.patch(
               statusCode: 403,
             });
           }
-          const items = attachEffectiveAddons(
+          const items = hydrateOrderItems(
             db,
             db
               .prepare('SELECT * FROM order_items WHERE order_id = ?')
@@ -4575,7 +4916,10 @@ router.patch(
         }
 
         const at = now();
-        const { activeLineCount } = repriceOrder(db, orderId, { at });
+        const { activeLineCount } = repriceOrder(db, orderId, {
+          at,
+          actorUserId: requestActorId(req),
+        });
         // Cancelling the last active item marks the entire order cancelled and frees table.
         const orderCancelled = activeLineCount === 0 && currentOrder.status !== 'cancelled';
         if (orderCancelled) {
@@ -4599,7 +4943,7 @@ router.patch(
         });
 
         const updatedOrder = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId) as any;
-        const items = attachEffectiveAddons(
+        const items = hydrateOrderItems(
           db,
           db
             .prepare('SELECT * FROM order_items WHERE order_id = ?')
@@ -4786,10 +5130,21 @@ router.patch(
         const isPendingLine = oldItem.status === 'pending';
         const isStartedQuantityDecrease =
           hasQuantity && newQuantity < oldQuantity && !isPendingLine;
+        const editAt = now();
+        // Extra units that would price differently go on their own line; the line keeps its own.
         const isStartedQuantityIncrease =
-          hasQuantity && newQuantity > oldQuantity && !isPendingLine;
+          hasQuantity &&
+          newQuantity > oldQuantity &&
+          (!isPendingLine ||
+            extraUnitsNeedOwnLine(
+              db,
+              { ...currentOrder, id: orderId },
+              { ...oldItem, offer_priced_at: oldItem.offer_priced_at ?? null },
+              editAt,
+            ));
 
         let newItemId: number | bigint | null = null;
+        let newLineIsNew = false;
         let superseded = false;
         let wastedQuantity: number | undefined;
 
@@ -4819,6 +5174,7 @@ router.patch(
           );
           const unitPrice = Number(oldItem.unit_price);
           const itemBaseTotal = (unitPrice + addonPerUnitTotal) * newQuantity;
+          const keptOffers = scaledLineOffers(db, oldItem.id, newQuantity / oldQuantity);
           const itemDiscount = lineDiscount(
             resolveEditedManualDiscount(
               db,
@@ -4828,7 +5184,7 @@ router.patch(
               oldQuantity,
               decimals,
             ),
-            Number(oldItem.offer_discount_amount || 0),
+            keptOffers.offer,
           );
           const itemSubtotal = Math.max(
             0,
@@ -4869,6 +5225,7 @@ router.patch(
                 tax_snapshot = ?,
                 tax_type = ?,
                 discount_amount = ?,
+                offer_discount_amount = ?,
                 manual_discount_amount = ?,
                 total = ?,
                 updated_at = ?
@@ -4885,11 +5242,15 @@ router.patch(
             itemTaxSnapshotJson,
             taxResult.tax_type,
             itemDiscount.discount_amount,
+            itemDiscount.offer_discount_amount,
             itemDiscount.manual_discount_amount,
             itemTotal,
             now(),
             oldItem.id,
           );
+          if (keptOffers.rows.length > 0) {
+            writeLineOffers(db, oldItem.id, orderId, keptOffers.rows);
+          }
 
           for (const addon of oldAddons) {
             db.prepare(
@@ -4995,6 +5356,12 @@ router.patch(
           const carriedDiscountDetails = preserveUnitPrice
             ? getAppliedItemDiscountDetails(db, oldItem.id)
             : null;
+          // A quantity change keeps the line's own pricing instant and offer for its units.
+          const carriesLine = hasQuantity && !isStartedQuantityIncrease;
+          const carriedOffers = carriesLine
+            ? scaledLineOffers(db, oldItem.id, Number(newItem.quantity) / oldQuantity)
+            : null;
+          if (carriedOffers) newItem.offer_discount_amount = carriedOffers.offer;
           if (preserveUnitPrice) {
             const addonPerUnitTotal = (newItem.addons || []).reduce(
               (sum, addon) => sum + Number(addon?.price || 0) * Number(addon?.quantity || 1),
@@ -5021,8 +5388,13 @@ router.patch(
             initialStatus: 'pending',
             preserveUnitPrice,
             preserveSelections: preserveStoredSelections,
+            pricedAt: carriesLine ? (oldItem.offer_priced_at ?? null) : editAt,
           });
           newItemId = insertedId;
+          newLineIsNew = !carriesLine;
+          if (carriedOffers && carriedOffers.rows.length > 0) {
+            writeLineOffers(db, insertedId, orderId, carriedOffers.rows);
+          }
           if (preserveUnitPrice) carryPriceOverride(db, oldItem.id, insertedId);
           if (
             carriedDiscountDetails &&
@@ -5039,7 +5411,11 @@ router.patch(
           }
         }
 
-        const { total } = repriceOrder(db, orderId, { at: now() });
+        const { total } = repriceOrder(db, orderId, {
+          at: editAt,
+          actorUserId: actorId,
+          newLineIds: newItemId !== null && newLineIsNew ? [newItemId] : [],
+        });
         const { total: payableTotal } = applyPayableRounding(
           total,
           getActiveCountryPack(tenantInfo.country),
@@ -5076,7 +5452,7 @@ router.patch(
           string,
           unknown
         >;
-        const items = attachEffectiveAddons(
+        const items = hydrateOrderItems(
           db,
           db
             .prepare('SELECT * FROM order_items WHERE order_id = ?')
@@ -5187,7 +5563,7 @@ router.patch(
 
         // Only cancelled items can be restored; ignore if already active or voided
         if (currentItem.status !== 'cancelled') {
-          const items = attachEffectiveAddons(
+          const items = hydrateOrderItems(
             db,
             db
               .prepare('SELECT * FROM order_items WHERE order_id = ?')
@@ -5237,7 +5613,7 @@ router.patch(
           itemId,
         );
 
-        repriceOrder(db, orderId, { at: now() });
+        repriceOrder(db, orderId, { at: now(), actorUserId: requestActorId(req) });
 
         recordOrderAudit(db, {
           orderId,
@@ -5247,7 +5623,7 @@ router.patch(
         });
 
         const updatedOrder = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId) as any;
-        const items = attachEffectiveAddons(
+        const items = hydrateOrderItems(
           db,
           db
             .prepare('SELECT * FROM order_items WHERE order_id = ?')
@@ -5345,6 +5721,7 @@ function deleteOrderInTxn(
   deleteWhere('bills', 'id', billIds);
   db.prepare('DELETE FROM order_audit_log WHERE order_id = ?').run(orderId);
   deleteWhere('order_item_addons', 'order_item_id', itemIds);
+  db.prepare('DELETE FROM order_item_offers WHERE order_id = ?').run(orderId);
   db.prepare('DELETE FROM order_items WHERE order_id = ?').run(orderId);
   db.prepare('DELETE FROM orders WHERE id = ?').run(orderId);
   // Events not yet sent would describe an order that no longer exists.
@@ -5461,6 +5838,8 @@ export interface OrderEditResult {
   payments_must_match_total: boolean;
   payments: EditPaymentLine[];
   kitchen_items: unknown[];
+  offer_discount_amount: number;
+  offers: OrderOfferEntry[];
 }
 
 class OrderEditPreview extends Error {
@@ -5828,9 +6207,10 @@ function changeLineQuantityInPlace(
     0,
   );
   const baseTotal = (Number(item.unit_price) + addonPerUnit) * newQuantity;
+  const keptOffers = scaledLineOffers(db, item.id, ratio);
   const discount = lineDiscount(
     resolveEditedManualDiscount(db, item, baseTotal, newQuantity, oldQuantity, decimals),
-    Number(item.offer_discount_amount || 0),
+    keptOffers.offer,
   );
   const subtotal = Math.max(0, Number((baseTotal - discount.discount_amount).toFixed(decimals)));
   const tax = calculateItemTax(tenantInfo, product, subtotal, customer);
@@ -5839,7 +6219,8 @@ function changeLineQuantityInPlace(
     UPDATE order_items
     SET quantity = ?, inventory_deducted_quantity = ?, recipe_snapshot = ?, ingredient_cost = ?,
         ingredient_cost_known = ?, subtotal = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?,
-        tax_type = ?, discount_amount = ?, manual_discount_amount = ?, total = ?, updated_at = ?
+        tax_type = ?, discount_amount = ?, offer_discount_amount = ?, manual_discount_amount = ?,
+        total = ?, updated_at = ?
     WHERE id = ?
   `).run(
     newQuantity,
@@ -5853,11 +6234,13 @@ function changeLineQuantityInPlace(
     tax.tax_snapshot ? JSON.stringify(tax.tax_snapshot) : null,
     tax.tax_type,
     discount.discount_amount,
+    discount.offer_discount_amount,
     discount.manual_discount_amount,
     total,
     at,
     item.id,
   );
+  if (keptOffers.rows.length > 0) writeLineOffers(db, item.id, item.order_id, keptOffers.rows);
 }
 
 /** A copy of an existing line for its extra units, so the kitchen makes only those. */
@@ -6037,6 +6420,8 @@ function applyOrderEditInTxn(
       payments_must_match_total: false,
       payments: [],
       kitchen_items: [],
+      offer_discount_amount: 0,
+      offers: [],
     };
     if (preview) return result;
     deleteOrderInTxn(db, orderId, actorUserId);
@@ -6069,8 +6454,18 @@ function applyOrderEditInTxn(
     const oldQuantity = Number(item.quantity);
     if (quantity === oldQuantity) continue;
     changed.push({ id: item.id, name: item.product_name, from: oldQuantity, to: quantity });
-    if (quantity > oldQuantity && sendToKitchen && item.status !== 'pending') {
-      // The kitchen already moved this line on, so the extra units go to it as their own line.
+    if (
+      quantity > oldQuantity &&
+      ((sendToKitchen && item.status !== 'pending') ||
+        extraUnitsNeedOwnLine(
+          db,
+          order,
+          { ...item, offer_priced_at: item.offer_priced_at ?? null },
+          at,
+        ))
+    ) {
+      // The kitchen already moved this line on, or the extra units would price differently, so
+      // they go on their own line.
       extraLines.push(
         extraUnitsLine(db, item, Number((quantity - oldQuantity).toFixed(6)), decimals),
       );
@@ -6105,6 +6500,7 @@ function applyOrderEditInTxn(
     actorUserId,
     initialStatus,
     canOverridePrice: hasPermission(actorUserId, ITEM_PRICE_OVERRIDE_PERMISSION),
+    pricedAt: at,
   });
   const extraIds = insertOrderItems(db, orderId, extraLines, {
     tenantInfo,
@@ -6114,6 +6510,7 @@ function applyOrderEditInTxn(
     initialStatus,
     preserveUnitPrice: true,
     preserveSelections: true,
+    pricedAt: at,
   });
   extraIds.forEach((id, index) => {
     const sourceId = extraSources[index];
@@ -6140,8 +6537,28 @@ function applyOrderEditInTxn(
     total,
     serviceCharge,
     packagingCharge,
+    deliveryCharge,
     chargesJson,
-  } = repriceOrder(db, orderId, { at, syncBills: false });
+  } = repriceOrder(db, orderId, {
+    at,
+    syncBills: false,
+    actorUserId,
+    newLineIds: [...addedIds, ...extraIds],
+    // Once money is taken, an edit prices with the offers the order already locked in.
+    ...(wasPaid || oldPaidMinor > 0 ? { offerScope: 'snapshot' as const } : {}),
+  });
+  const expectedTotalMinor = body.expected_total_minor;
+  if (
+    !preview &&
+    Number.isSafeInteger(expectedTotalMinor) &&
+    (offersEnabled() || order.offers_snapshot_json) &&
+    Math.round(total * minorFactor) !== expectedTotalMinor
+  ) {
+    throw Object.assign(editError('Offers changed since this edit was previewed', 409), {
+      code: 'offers_changed',
+      order_total: total,
+    });
+  }
 
   let billTotal: number | null = null;
   let paidMinor = 0;
@@ -6251,7 +6668,7 @@ function applyOrderEditInTxn(
       JSON.stringify(taxRollup.breakdowns),
       taxRollup.snapshotJson,
       discountAmount,
-      order.delivery_charge || 0,
+      deliveryCharge,
       packagingCharge,
       serviceCharge,
       chargesJson,
@@ -6261,6 +6678,7 @@ function applyOrderEditInTxn(
       at,
       bill.id,
     );
+    syncBillOfferDiscounts(db, orderId, [bill.id]);
     const keptTransactionIds = new Set(
       finalLines.map((line) => line.transaction_id).filter((id): id is string => !!id),
     );
@@ -6288,9 +6706,12 @@ function applyOrderEditInTxn(
       | { id: number; quantity: number }
       | undefined;
     if (!row) return [];
-    const [hydrated] = attachEffectiveAddons(db, [parseItemJson(row) as { id: number }]);
+    const [hydrated] = hydrateOrderItems(db, [parseItemJson(row) as { id: number }]);
     return [quantity > 0 ? { ...hydrated, quantity } : hydrated];
   });
+  const offerTotal = db
+    .prepare('SELECT offer_discount_amount FROM orders WHERE id = ?')
+    .get(orderId) as { offer_discount_amount: number | null };
   const result: OrderEditResult = {
     deleted: false,
     order_id: order.id,
@@ -6307,6 +6728,8 @@ function applyOrderEditInTxn(
     payments_must_match_total: wasPaid,
     payments: finalLines,
     kitchen_items: kitchenItems,
+    offer_discount_amount: Number(offerTotal.offer_discount_amount || 0),
+    offers: orderOfferFieldsOrEmpty(orderOfferFieldsFor(db, [orderId]), orderId).offers,
   };
   if (preview) return result;
 
@@ -6390,6 +6813,193 @@ function refreshBillCashback(
 // POST /api/orders/:id/edit — corrects an order entered wrongly: remove lines, change quantities,
 // add items and re-split what was paid between cash, UPI and the other methods. With
 // `preview: true` it returns the new totals without saving; saving needs the owner's staff PIN.
+/** Refuses offer changes on an order that is closed or has taken money. */
+function assertOffersEditable(db: ReturnType<typeof getDatabase>, orderId: string): void {
+  const order = db.prepare('SELECT status FROM orders WHERE id = ?').get(orderId) as
+    | { status: string }
+    | undefined;
+  if (!order) throw offerRouteError('Order not found', 404);
+  if (['completed', 'cancelled'].includes(order.status)) {
+    throw offerRouteError('Offers cannot change on a completed or cancelled order', 409, {
+      code: 'order_locked',
+    });
+  }
+  if (
+    db
+      .prepare(
+        'SELECT 1 FROM bills WHERE order_id = ? AND (paid_amount > 0 OR split_group_id IS NOT NULL) LIMIT 1',
+      )
+      .get(orderId)
+  ) {
+    throw offerRouteError(
+      'Offers cannot change once the order has taken payment or been split',
+      409,
+      { code: 'order_locked' },
+    );
+  }
+}
+
+function updateOffersSnapshot(
+  db: ReturnType<typeof getDatabase>,
+  orderId: string,
+  change: (snapshot: { manual_offer_ids: string[]; suppressed_offer_ids: string[] }) => void,
+): void {
+  const row = db.prepare('SELECT offers_snapshot_json FROM orders WHERE id = ?').get(orderId) as {
+    offers_snapshot_json: string | null;
+  };
+  const snapshot = parseOffersSnapshot(row.offers_snapshot_json, offerCurrencyDecimals());
+  change(snapshot);
+  db.prepare('UPDATE orders SET offers_snapshot_json = ? WHERE id = ?').run(
+    serializeOffersSnapshot(snapshot),
+    orderId,
+  );
+}
+
+function sendOfferRouteFailure(
+  req: Request,
+  res: Response,
+  error: unknown,
+  committed: boolean,
+): void {
+  const { status, body } = offerErrorBody(error);
+  if (status >= 500) console.error('[API] Internal error:', error);
+  if (status === 429) {
+    res.status(status).json(body);
+    return;
+  }
+  const capturePoint = committed
+    ? 'fc.backend.order.offer.completion'
+    : status >= 500
+      ? 'fc.backend.order.offer.persistence'
+      : 'fc.backend.order.offer.validation';
+  res.status(status).json({
+    ...structuredOperationFailure(
+      req,
+      capturePoint,
+      committed ? 'applied' : 'not_applied',
+      String(body.error),
+      typeof body.code === 'string' ? body.code : undefined,
+    ),
+    ...body,
+  });
+}
+
+function hydratedOrder(db: ReturnType<typeof getDatabase>, orderId: string) {
+  const [order] = batchHydrateOrders(db, [
+    db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId),
+  ]);
+  return order;
+}
+
+// POST /api/orders/:id/offers — applies a staff offer preset to an open order.
+router.post(
+  '/:id/offers',
+  orderWriteRateLimit,
+  requirePermission('orders.offer.apply'),
+  asyncHandler(async (req: Request, res: Response) => {
+    let committed = false;
+    try {
+      if (!offersEnabled()) {
+        throw offerRouteError('Offers are switched off', 404, { code: 'offer_unavailable' });
+      }
+      const db = getDatabase();
+      const orderId = String(req.params.id);
+      const actorUserId = String((req as Request & { user: { userId: string } }).user.userId);
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const offerId = typeof body.offer_id === 'string' ? body.offer_id.trim() : '';
+      if (!offerId) throw offerRouteError('offer_id is required', 400);
+      assertOffersEditable(db, orderId);
+      const approvals = await authorizeOfferChange(req, {
+        manualOfferIds: [offerId],
+        suppressedOfferIds: [],
+        pin: body.override_pin,
+        approverId: body.approver_id,
+      });
+      withTxn(() => {
+        for (const approval of approvals) revalidateManagerApproval(db, approval);
+        assertOffersEditable(db, orderId);
+        mergeOfferSelections(db, orderId, { manualOfferIds: [offerId], suppressedOfferIds: [] });
+        repriceOrder(db, orderId, {
+          at: now(),
+          actorUserId,
+          offerAuditDetails: offerApprovalDetails(approvals),
+        });
+      });
+      committed = true;
+      cloudSync.recordOrderChanged(orderId, 'order.updated');
+      notifyOrderUpdated();
+      res.json({ order: hydratedOrder(db, orderId) });
+    } catch (error) {
+      sendOfferRouteFailure(req, res, error, committed);
+    }
+  }),
+);
+
+// DELETE /api/orders/:id/offers/:offerId — takes an offer off an open order. A staff preset is
+// unselected; an automatic offer is suppressed for the order.
+router.delete(
+  '/:id/offers/:offerId',
+  orderWriteRateLimit,
+  requireAnyPermission('orders.offer.remove', 'orders.offer.apply', 'orders.create'),
+  asyncHandler(async (req: Request, res: Response) => {
+    let committed = false;
+    try {
+      const db = getDatabase();
+      const orderId = String(req.params.id);
+      const offerId = String(req.params.offerId);
+      const actorUserId = String((req as Request & { user: { userId: string } }).user.userId);
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      assertOffersEditable(db, orderId);
+      const snapshotRow = db
+        .prepare('SELECT offers_snapshot_json FROM orders WHERE id = ?')
+        .get(orderId) as { offers_snapshot_json: string | null };
+      const isPreset = parseOffersSnapshot(
+        snapshotRow.offers_snapshot_json,
+        offerCurrencyDecimals(),
+      ).manual_offer_ids.includes(offerId);
+      let approvals: ManagerApproval[] = [];
+      if (isPreset) {
+        if (
+          !hasPermission(actorUserId, 'orders.offer.apply') &&
+          !hasPermission(actorUserId, 'orders.offer.remove')
+        ) {
+          throw offerRouteError('You do not have permission to remove offers', 403, {
+            code: 'not_permitted',
+          });
+        }
+      } else {
+        approvals = await authorizeOfferChange(req, {
+          manualOfferIds: [],
+          suppressedOfferIds: [offerId],
+          pin: body.override_pin,
+          approverId: body.approver_id,
+        });
+      }
+      withTxn(() => {
+        for (const approval of approvals) revalidateManagerApproval(db, approval);
+        assertOffersEditable(db, orderId);
+        updateOffersSnapshot(db, orderId, (snapshot) => {
+          snapshot.manual_offer_ids = snapshot.manual_offer_ids.filter((id) => id !== offerId);
+          if (!isPreset && !snapshot.suppressed_offer_ids.includes(offerId)) {
+            snapshot.suppressed_offer_ids.push(offerId);
+          }
+        });
+        repriceOrder(db, orderId, {
+          at: now(),
+          actorUserId,
+          offerAuditDetails: offerApprovalDetails(approvals),
+        });
+      });
+      committed = true;
+      cloudSync.recordOrderChanged(orderId, 'order.updated');
+      notifyOrderUpdated();
+      res.json({ order: hydratedOrder(db, orderId) });
+    } catch (error) {
+      sendOfferRouteFailure(req, res, error, committed);
+    }
+  }),
+);
+
 router.post(
   '/:id/edit',
   orderWriteRateLimit,
@@ -6479,13 +7089,19 @@ router.post(
       notifyKdsUpdate();
       res.json(result);
     } catch (error: unknown) {
-      const err = error as { statusCode?: number; message?: string };
+      const err = error as {
+        statusCode?: number;
+        message?: string;
+        code?: string;
+        order_total?: number;
+      };
       const inventoryError = error instanceof InventoryServiceError;
       if (!err.statusCode && !inventoryError) console.error('[API] Internal error:', error);
       const statusCode = err.statusCode || 500;
-      res
-        .status(statusCode)
-        .json({ error: statusCode < 500 ? err.message : 'Internal server error' });
+      res.status(statusCode).json({
+        error: statusCode < 500 ? err.message : 'Internal server error',
+        ...(err.code === 'offers_changed' ? { code: err.code, order_total: err.order_total } : {}),
+      });
     }
   }),
 );
