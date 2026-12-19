@@ -23,6 +23,7 @@ import {
   Monitor,
   Boxes,
   Receipt,
+  Tag,
   type LucideIcon,
 } from 'lucide-react';
 import { useTranslations, type AppConfig } from 'use-intl';
@@ -110,6 +111,13 @@ const ALL_NAV_ITEMS: NavItem[] = [
     labelKey: 'expenses',
     icon: Receipt,
     permission: 'expenses.view',
+    businessTypes: null,
+  },
+  {
+    href: '/offers',
+    labelKey: 'offers',
+    icon: Tag,
+    permission: 'offers.view',
     businessTypes: null,
   },
   {
