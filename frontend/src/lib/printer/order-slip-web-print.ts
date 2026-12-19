@@ -26,6 +26,9 @@ export interface OrderSlipLabels {
   packagingCharge: string;
   tax: string;
   total: string;
+  /** Fallback name for a line's offer saving when the order does not name it. */
+  offers?: string;
+  youSaved?: string;
 }
 
 /** Renders order.subtotal/tax_amount/total as already computed by the backend — no tax math happens here. */
@@ -45,13 +48,28 @@ export function generateOrderSlipHtml(
   const textAlign = direction === 'rtl' ? 'right' : 'left';
 
   const items = (order.items ?? []).filter((item) => !isTerminalItemStatus(item.status));
+  const offerSaving = (value: unknown) => Math.max(0, Number(value) || 0);
+  // A line with an offer prints its pre-offer amount and the saving under it, so lines still sum to the subtotal.
+  const offerRow = (item: (typeof items)[number]) => {
+    const saving = offerSaving(item.offer_discount_amount);
+    if (saving <= 0) return '';
+    const names = (item.offers ?? []).map((offer) => offer.name).filter(Boolean);
+    const name = names.length > 0 ? names.join(', ') : labels.offers || labels.discount;
+    return `
+      <div style="padding-inline-start:1em;display:flex;justify-content:space-between;gap:8px;">
+        <span>${escapeHtml(name)}</span>
+        <span>-${escapeHtml(money(saving))}</span>
+      </div>
+    `;
+  };
   const itemRows = items
     .map(
       (item) => `
     <div style="margin:${padding} 0;display:flex;justify-content:space-between;gap:8px;">
       <span>${escapeHtml(item.quantity)}x ${escapeHtml(formatItemHeading(item.product_name, item.variant_selection))}</span>
-      <span>${escapeHtml(money(item.subtotal ?? item.unit_price * item.quantity))}</span>
+      <span>${escapeHtml(money(Number(item.subtotal ?? item.unit_price * item.quantity) + offerSaving(item.offer_discount_amount)))}</span>
     </div>
+    ${offerRow(item)}
     ${(item.addons ?? [])
       .filter((addon) => addon?.name)
       .map(
@@ -83,6 +101,7 @@ export function generateOrderSlipHtml(
       ${order.packaging_charge ? `<div style="display:flex;justify-content:space-between;"><span>${escapeHtml(labels.packagingCharge)}</span><span>${escapeHtml(money(order.packaging_charge))}</span></div>` : ''}
       ${order.tax_amount ? `<div style="display:flex;justify-content:space-between;"><span>${escapeHtml(labels.tax)}</span><span>${escapeHtml(money(order.tax_amount))}</span></div>` : ''}
       <div style="display:flex;justify-content:space-between;font-weight:bold;margin-top:${padding};"><span>${escapeHtml(labels.total)}</span><span>${escapeHtml(money(order.total))}</span></div>
+      ${offerSaving(order.offer_discount_amount) > 0 && labels.youSaved ? `<div style="display:flex;justify-content:space-between;margin-top:${padding};"><span>${escapeHtml(labels.youSaved)}</span><span>${escapeHtml(money(offerSaving(order.offer_discount_amount) + offerSaving(order.discount_amount)))}</span></div>` : ''}
     </div>
   `;
 }

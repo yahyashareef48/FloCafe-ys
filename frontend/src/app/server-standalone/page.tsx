@@ -51,6 +51,19 @@ import type {
   ProductVariant,
 } from '@/lib/types';
 import { cartItemToOrderItem } from '@/lib/cart-order-item';
+import { useCartOffers } from '@/hooks/useCartOffers';
+import { productOfferBadges, shownOfferIdsByLine, type OfferQuote } from '@/lib/cart-offers';
+import {
+  EMPTY_OFFER_SELECTIONS,
+  offerSelectionsPayload,
+  offersChangedLineNames,
+} from '@/lib/offer-selections';
+import {
+  ACTIVE_REFRESH_MS,
+  storeLocalNow,
+  toActiveOffersCache,
+  type ActiveOffersCache,
+} from '@/store/offers';
 
 type User = { id: string; name: string; email: string; role: string; permission_ids?: string[] };
 type Table = {
@@ -166,6 +179,8 @@ type SendSnapshot = {
   customerName: string;
   customerPhone: string;
   orderNotes: string;
+  /** Offer ids the draft showed per line, frozen so a retry sends the same body. */
+  shownOfferIds: string[][] | null;
 };
 
 function sendAttemptSignature(
@@ -190,6 +205,7 @@ export default function ServerStandalonePage() {
   const tNav = useTranslations('nav');
   const tPos = useTranslations('pos');
   const tSettings = useTranslations('settings');
+  const tOffers = useTranslations('offers');
 
   // Fall back to caller-supplied localized message for server-app errors without dotted error codes.
   const apiErrorT = (key: string): string => key;
@@ -204,6 +220,7 @@ export default function ServerStandalonePage() {
   const [regional, setRegional] = useState<ServerAppInfo | null>(null);
 
   const [categories, setCategories] = useState<Category[]>([]);
+  const [offersActive, setOffersActive] = useState<ActiveOffersCache | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [tables, setTables] = useState<Table[]>([]);
   const [tablesLoaded, setTablesLoaded] = useState(false);
@@ -482,12 +499,33 @@ export default function ServerStandalonePage() {
 
   useEffect(() => {
     if (!userId || !api) return;
+    let cancelled = false;
+    const loadActiveOffers = () => {
+      const sentAt = Date.now();
+      api
+        .get('/api/offers/active')
+        .then(({ data }) => {
+          if (!cancelled) setOffersActive(toActiveOffersCache(data, sentAt, Date.now()));
+        })
+        // The server still prices every order; the draft just shows no offer estimate.
+        .catch(() => {});
+    };
     const onFocus = () => {
       loadUser().catch(() => {});
+      loadActiveOffers();
     };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') loadActiveOffers();
+    };
+    loadActiveOffers();
+    const offersInterval = setInterval(loadActiveOffers, ACTIVE_REFRESH_MS);
     window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
+      cancelled = true;
+      clearInterval(offersInterval);
       window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, [api, loadUser, userId]);
 
@@ -823,6 +861,8 @@ export default function ServerStandalonePage() {
           packagingCharge: t('orderSlipPackagingCharge'),
           tax: t('orderSlipTax'),
           total: t('orderSlipTotal'),
+          offers: t('orderSlipOffers'),
+          youSaved: t('orderSlipYouSaved'),
         },
         {
           paperWidth: 80,
@@ -862,6 +902,10 @@ export default function ServerStandalonePage() {
       customerName: customerName.trim(),
       customerPhone: customerPhone.trim(),
       orderNotes,
+      shownOfferIds:
+        cartOffers?.view && cartOffers.view.lines.length === draft.length
+          ? shownOfferIdsByLine(cartOffers.view)
+          : null,
     };
     // Nonce first via the LAN-safe helper: anything thrown after the
     // sending flag is set sticks the UI on Sending... forever.
@@ -891,17 +935,26 @@ export default function ServerStandalonePage() {
       const customerId = await ensureCustomer(snapshot.customerName, snapshot.customerPhone);
       const items = snapshot.draftLines.map((line) => cartItemToOrderItem(line));
       const specialInstructions = snapshot.orderNotes.trim() || undefined;
+      const offerFields = snapshot.shownOfferIds
+        ? {
+            offer_selections: offerSelectionsPayload(EMPTY_OFFER_SELECTIONS, {
+              shownOfferIdsByLine: snapshot.shownOfferIds,
+            }),
+          }
+        : {};
+      let offersChangedNames: string[] = [];
       let orderId: number;
       let rawOrder: Record<string, unknown>;
       let newItems: OrderItem[];
       if (snapshot.orderId) {
         const { data } = await api.post(
           `/api/orders/${snapshot.orderId}/items`,
-          { items, special_instructions: specialInstructions },
+          { items, special_instructions: specialInstructions, ...offerFields },
           {
             headers: { 'Idempotency-Key': idempotencyKey },
           },
         );
+        offersChangedNames = offersChangedLineNames(data);
         orderId = data.order.id;
         rawOrder = data.order;
         // Print only what this call added — omitting items reprints every pending item on the order.
@@ -917,9 +970,11 @@ export default function ServerStandalonePage() {
             type: 'dine_in',
             special_instructions: specialInstructions,
             items,
+            ...offerFields,
           },
           { headers: { 'Idempotency-Key': idempotencyKey } },
         );
+        offersChangedNames = offersChangedLineNames(data);
         orderId = data.order.id;
         rawOrder = data.order;
         newItems = data.order.items || [];
@@ -948,6 +1003,12 @@ export default function ServerStandalonePage() {
         loadOrder(snapshot.tableId, { allowWhileSending: true }),
       ]).catch(() => {});
       toast.success(t('orderSent'));
+      if (offersChangedNames.length > 0) {
+        toast(tOffers('offersChangedNotice', { items: offersChangedNames.join(', ') }), {
+          icon: 'ℹ️',
+          duration: 8000,
+        });
+      }
       // rawOrder only has table_id/customer_id; the KOT/slip renderers need the nested table/customer for display.
       const enrichedOrder = {
         ...rawOrder,
@@ -972,7 +1033,7 @@ export default function ServerStandalonePage() {
 
   const activeTable = tables.find((table) => table.id === selectedTableId) || null;
   const canMoveTable = tenantCan(user as unknown as Tenant, 'tables.orders.move');
-  const draftTotal = draft.reduce((sum, line) => {
+  const draftGross = draft.reduce((sum, line) => {
     const addonTotal = line.addons.reduce(
       (addonSum, addon) => addonSum + Number(addon.price || 0) * (addon.quantity || 1),
       0,
@@ -981,6 +1042,41 @@ export default function ServerStandalonePage() {
       sum + ((Number(line.variant?.price ?? line.product.price) || 0) + addonTotal) * line.quantity
     );
   }, 0);
+  const cartOffers = useCartOffers({
+    input: {
+      items: draft,
+      orderType: 'dine_in',
+      onlinePlatform: '',
+      customerId: customerMatch?.id ?? currentOrder?.customer?.id ?? null,
+      waivedChargeIds: [],
+      optedInChargeIds: [],
+      selections: EMPTY_OFFER_SELECTIONS,
+    },
+    active: offersActive,
+    categories,
+    currency: regional?.currency || '',
+    fetchQuote: async (body) => {
+      if (!api) throw new Error('server_app_unavailable');
+      return (await api.post<OfferQuote>('/api/offers/quote', body)).data;
+    },
+  });
+  const draftOfferDiscount = cartOffers?.view?.offerDiscount ?? 0;
+  // Post-offer item subtotal, so it matches the slip's subtotal; tax and charges come later.
+  const draftTotal = Math.max(0, draftGross - draftOfferDiscount);
+  const offerBadges = useMemo(
+    () =>
+      offersActive?.enabled
+        ? productOfferBadges(products, {
+            active: offersActive,
+            categories,
+            currency: regional?.currency || '',
+            at: storeLocalNow(offersActive),
+            orderType: 'dine_in',
+            onlinePlatform: '',
+          })
+        : undefined,
+    [offersActive, products, categories, regional?.currency],
+  );
   const draftQuantities = useMemo(() => {
     const quantities = new Map<string, number>();
     for (const line of draft) {
@@ -1227,6 +1323,15 @@ export default function ServerStandalonePage() {
         </div>
       )}
 
+      {draftOfferDiscount > 0 && (
+        <div
+          data-testid="server-draft-offers"
+          className="mt-4 flex items-center justify-between text-sm font-medium text-emerald-600 dark:text-emerald-400"
+        >
+          <span>{tOffers('cartOffers')}</span>
+          <Ltr>− {money(draftOfferDiscount, regional)}</Ltr>
+        </div>
+      )}
       <div className="mt-4 flex items-center justify-between border-t border-border pt-3">
         <span className="text-sm text-muted-foreground">{t('draftTotal')}</span>
         <span className="text-lg font-bold">
@@ -1330,6 +1435,7 @@ export default function ServerStandalonePage() {
               currency={regional?.currency || ''}
               categorySort={regional?.category_sort}
               itemSort={regional?.item_sort}
+              offerBadges={offerBadges}
               disabled={sending}
               onProductClick={(product, quantity) => {
                 if (sendInFlightRef.current) return;
