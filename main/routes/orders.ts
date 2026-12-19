@@ -667,12 +667,73 @@ const RETRY_REBUILT_SELECTION_FIELDS = new Set([
   'override_pin',
 ]);
 
-/** POS retries rebuild these selection fields, so they stay out of the replay identity. */
+const OFFER_SELECTION_LISTS = new Set(['manual_offer_ids', 'suppressed_offer_ids', 'coupon_codes']);
+
+/**
+ * POS retries rebuild the shown offers and approval, and empty lists name the same sale as no
+ * selections, so toggling offers between an attempt and its retry keeps the replay identity.
+ */
 function offerSelectionsReplayIdentity(value: unknown): unknown {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
-  return Object.fromEntries(
-    Object.entries(value).filter(([key]) => !RETRY_REBUILT_SELECTION_FIELDS.has(key)),
+  const kept = Object.entries(value).filter(([key]) => !RETRY_REBUILT_SELECTION_FIELDS.has(key));
+  const empty = kept.every(
+    ([key, list]) =>
+      OFFER_SELECTION_LISTS.has(key) &&
+      (list === null || list === undefined || (Array.isArray(list) && list.length === 0)),
   );
+  return empty ? undefined : Object.fromEntries(kept);
+}
+
+function createOrderRequestHash(body: Record<string, unknown>): string {
+  // The prepaid total guard is re-quoted on a retry, so it stays out of the replay identity.
+  const hashed: Record<string, unknown> = { ...body, expected_total_minor: undefined };
+  return createHash('sha256')
+    .update(
+      JSON.stringify({
+        ...hashed,
+        offer_selections: offerSelectionsReplayIdentity(hashed.offer_selections),
+      }),
+    )
+    .digest('hex');
+}
+
+function appendItemsRequestHash(orderId: string, body: Record<string, unknown>): string {
+  return createHash('sha256')
+    .update(
+      JSON.stringify({
+        order_id: orderId,
+        items: body.items,
+        special_instructions: body.special_instructions,
+        offer_selections: offerSelectionsReplayIdentity(body.offer_selections),
+      }),
+    )
+    .digest('hex');
+}
+
+/**
+ * Answers a retry from its stored response before offer selections are re-checked, so a paused
+ * preset, a switched setting or a missing PIN cannot refuse an order that already exists. Any
+ * other outcome, an error included, is left to the route.
+ */
+function replayStoredOrderWrite(requestHash: (req: Request) => string) {
+  return (req: Request, res: Response, next: () => void) => {
+    let stored: Record<string, unknown> | null = null;
+    try {
+      const idempotencyKey = orderIdempotencyKey(req);
+      if (idempotencyKey) {
+        stored = getStoredOrderReplay(
+          getDatabase(),
+          requestActorId(req),
+          idempotencyKey,
+          requestHash(req),
+        ) as Record<string, unknown> | null;
+      }
+    } catch {
+      stored = null;
+    }
+    if (!stored) return next();
+    res.status(200).json({ ...stored, offers_changed_lines: stored.offers_changed_lines ?? [] });
+  };
 }
 
 function offerRouteError(
@@ -1329,6 +1390,7 @@ router.post(
   '/',
   orderWriteRateLimit,
   requirePermission('orders.create'),
+  replayStoredOrderWrite((req) => createOrderRequestHash(req.body || {})),
   prepareOfferSelections,
   (req: Request, res: Response) => {
     let operationCommitted = false;
@@ -1357,17 +1419,7 @@ router.post(
       // Carries optional service charge without automatic calculation policy.
       const idempotencyKey = orderIdempotencyKey(req);
       const idempotencyUserId = String((req as any).user.userId);
-      // The prepaid total guard is re-quoted on a retry, so it stays out of the replay identity.
-      const requestHash = idempotencyKey
-        ? createHash('sha256')
-            .update(
-              JSON.stringify({
-                ...hashedBody,
-                offer_selections: offerSelectionsReplayIdentity(hashedBody.offer_selections),
-              }),
-            )
-            .digest('hex')
-        : null;
+      const requestHash = idempotencyKey ? createOrderRequestHash(body) : null;
       // Always use authenticated user ID to ensure correct server visibility and attribution.
       const authenticatedUserId = (req as any).user.userId;
       const offerChange = preparedOfferChange(res);
@@ -1575,22 +1627,6 @@ router.post(
       const isOnlineOrder = Boolean(onlinePlatform);
 
       const db = getDatabase();
-
-      if (idempotencyKey && requestHash) {
-        const replayed = getStoredOrderReplay(
-          db,
-          idempotencyUserId,
-          idempotencyKey,
-          requestHash,
-        ) as { order: unknown; offers_changed_lines?: unknown; rejected_coupons?: unknown } | null;
-        if (replayed) {
-          return res.status(200).json({
-            order: replayed.order,
-            offers_changed_lines: replayed.offers_changed_lines ?? [],
-            ...(replayed.rejected_coupons ? { rejected_coupons: replayed.rejected_coupons } : {}),
-          });
-        }
-      }
 
       // Free text that ends up printed on a courier slip, so it is capped and
       // validated the same way order notes are, at this boundary.
@@ -2165,43 +2201,24 @@ router.post(
   '/:id/items',
   orderWriteRateLimit,
   requirePermission('orders.create'),
+  replayStoredOrderWrite((req) => appendItemsRequestHash(String(req.params.id), req.body || {})),
   prepareOfferSelections,
   (req: Request, res: Response) => {
     let operationCommitted = false;
     try {
       const db = getDatabase();
       const body = req.body || {};
-      const { items, special_instructions, offer_selections } = body;
+      const { items, special_instructions } = body;
       const idempotencyKey = orderIdempotencyKey(req);
       const idempotencyUserId = String((req as any).user.userId);
       const offerChange = preparedOfferChange(res);
       const requestHash = idempotencyKey
-        ? createHash('sha256')
-            .update(
-              JSON.stringify({
-                order_id: req.params.id,
-                items,
-                special_instructions,
-                offer_selections: offerSelectionsReplayIdentity(offer_selections),
-              }),
-            )
-            .digest('hex')
+        ? appendItemsRequestHash(String(req.params.id), body)
         : null;
 
       const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(req.params.id) as any;
       if (!order) {
         return res.status(404).json({ error: 'Order not found' });
-      }
-
-      // Return stored idempotent replay if already processed.
-      if (idempotencyKey && requestHash) {
-        const replayResponse = getStoredOrderReplay(
-          db,
-          idempotencyUserId,
-          idempotencyKey,
-          requestHash,
-        );
-        if (replayResponse) return res.json(replayResponse);
       }
 
       if (!Array.isArray(items) || items.length === 0) {

@@ -29,6 +29,7 @@ const {
   seedCategory,
   seedProduct,
   seedTable,
+  seedCustomer,
 } = require('./helpers/test-setup');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
@@ -78,7 +79,9 @@ interface Ctx {
   managerId: string;
   ownerHeader: Record<string, string>;
   cashierHeader: Record<string, string>;
+  secondCashierHeader: Record<string, string>;
   offerId: string;
+  baseUrl: string;
 }
 
 function happyHourCoffee(overrides: Record<string, unknown> = {}) {
@@ -1224,6 +1227,101 @@ async function taxes(ctx: Ctx) {
   await pauseOffer(ctx, free);
 }
 
+async function setOffers(ctx: Ctx, changes: Record<string, unknown>) {
+  const current = (await ctx.call('GET', '/api/settings/offers')).data;
+  const saved = await ctx.call('PUT', '/api/settings/offers', { ...current, ...changes });
+  assert.equal(saved.status, 200, JSON.stringify(saved.data));
+}
+
+async function retriesReplayFirst(ctx: Ctx) {
+  console.log('\n14. A retry replays before its offer choices are checked again');
+  const { db } = ctx;
+  clockAt('16:20');
+  const keyed = (key: string, headers = ctx.ownerHeader) => ({
+    ...headers,
+    'Idempotency-Key': key,
+  });
+  const empty = { manual_offer_ids: [], suppressed_offer_ids: [], coupon_codes: [] };
+
+  const order = await createdOrder(ctx, [tea(1)]);
+  const add = await ctx.call(
+    'POST',
+    `/api/orders/${order.id}/items`,
+    {
+      items: [coffee(1)],
+      offer_selections: { ...empty, shown_offer_ids_by_line: [[ctx.offerId]] },
+    },
+    keyed('replay-append'),
+  );
+  assert.equal(add.status, 200, JSON.stringify(add.data));
+  const recovered = await ctx.call(
+    'POST',
+    `/api/orders/${order.id}/items`,
+    { items: [coffee(1)] },
+    keyed('replay-append'),
+  );
+  assert.equal(recovered.status, 200, 'a reload recovery without selections replays the add');
+  assert.equal(activeLines(db, order.id).length, 2, 'the items were added once');
+
+  await setOffers(ctx, { offers_remove_requires_pin: true });
+  const withPin = {
+    ...empty,
+    suppressed_offer_ids: [ctx.offerId],
+    approver_id: ctx.managerId,
+    override_pin: '1234',
+  };
+  const first = await createOrder(
+    ctx,
+    [coffee(1)],
+    { offer_selections: withPin },
+    keyed('replay-pin', ctx.cashierHeader),
+  );
+  assert.equal(first.status, 201, JSON.stringify(first.data));
+  const { approver_id: _a, override_pin: _p, ...withoutPin } = withPin;
+  const retried = await createOrder(
+    ctx,
+    [coffee(1)],
+    { offer_selections: withoutPin },
+    keyed('replay-pin', ctx.cashierHeader),
+  );
+  assert.equal(retried.status, 200, 'a retry without the PIN replays the order');
+  assert.equal(retried.data.order?.id, first.data.order.id);
+
+  const toggled = await createOrder(
+    ctx,
+    [coffee(1)],
+    { offer_selections: empty },
+    keyed('replay-toggle'),
+  );
+  assert.equal(toggled.status, 201);
+  await setOffers(ctx, { offers_enabled: false });
+  const toggledRetry = await createOrder(ctx, [coffee(1)], {}, keyed('replay-toggle'));
+  await setOffers(ctx, { offers_enabled: true });
+  assert.equal(toggledRetry.status, 200, 'offers switched off between attempt and retry');
+  assert.equal(toggledRetry.data.order?.id, toggled.data.order.id);
+
+  const preset = await createOffer(ctx, {
+    kind: 'order_discount',
+    name: 'Staff ten',
+    activation: 'manual',
+    params: { mode: 'percent', tiers: [{ minSubtotalMinor: 1, value: 10 }] },
+  });
+  const presetBody = { offer_selections: { ...empty, manual_offer_ids: [preset] } };
+  const withPreset = await createOrder(ctx, [tea(2)], presetBody, keyed('replay-preset'));
+  assert.equal(withPreset.status, 201, JSON.stringify(withPreset.data));
+  await pauseOffer(ctx, preset);
+  const presetRetry = await createOrder(ctx, [tea(2)], presetBody, keyed('replay-preset'));
+  assert.equal(presetRetry.status, 200, 'a preset paused before the retry still replays');
+  assert.equal(presetRetry.data.order?.id, withPreset.data.order.id);
+}
+
+function allowFullItemDiscounts(db: any) {
+  db.prepare(
+    `INSERT INTO settings (key, value, updated_at) VALUES ('discount_max_percentage', '100', ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+  ).run(now());
+}
+
 async function salesWipe(ctx: Ctx) {
   console.log('\n12. The sales wipe keeps offers and drops their order rows (scenario 13)');
   const { db } = ctx;
@@ -1267,6 +1365,15 @@ async function main() {
     getJWTSecret(),
     { expiresIn: '1h' },
   );
+  db.prepare(
+    `INSERT INTO users (id, name, email, password, role, is_active, created_at, updated_at)
+     VALUES ('cashier-two', 'Cashier two', 'cashier2@test.local', 'x', 'cashier', 1, ?, ?)`,
+  ).run(now(), now());
+  const secondCashierToken = jwt.sign(
+    { userId: 'cashier-two', email: 'cashier2@test.local', role: 'cashier' },
+    getJWTSecret(),
+    { expiresIn: '1h' },
+  );
   seedCategory(db, 'cat-drinks', 'Drinks');
   seedCategory(db, 'cat-food', 'Food');
   seedCategory(db, 'cat-tax', 'Taxed');
@@ -1300,7 +1407,9 @@ async function main() {
       managerId: manager.userId,
       ownerHeader: owner.authHeader,
       cashierHeader: { Authorization: `Bearer ${cashierToken}` },
+      secondCashierHeader: { Authorization: `Bearer ${secondCashierToken}` },
       offerId,
+      baseUrl,
     };
     await happyHourInstants(ctx);
     await prepaidBoundary(ctx);
@@ -1313,6 +1422,9 @@ async function main() {
     await overnightWindow(ctx);
     await heldSelections(ctx);
     await taxes(ctx);
+    assert.equal((await ctx.call('POST', `/api/offers/${offerId}/resume`)).status, 200);
+    await retriesReplayFirst(ctx);
+    await pauseOffer(ctx, offerId);
     await salesWipe(ctx);
     console.log('\nAll offers API checks passed');
   } finally {
