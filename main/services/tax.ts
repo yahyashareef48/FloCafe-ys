@@ -1505,11 +1505,26 @@ export interface QuoteCartResult {
   offers: QuotedOffers | null;
 }
 
+/** The customer an order is placed for: the request's own, else the guest a reserved dine-in table holds. */
+export function resolveOrderCustomerId(
+  db: ReturnType<typeof getDatabase>,
+  request: { type?: unknown; table_id?: unknown; customer_id?: unknown },
+): string | number | null {
+  const own = request.customer_id;
+  if (own && (typeof own === 'string' || typeof own === 'number')) return own;
+  if (request.type !== 'dine_in' || !request.table_id) return null;
+  const table = db
+    .prepare("SELECT reservation_customer_id FROM tables WHERE id = ? AND status = 'reserved'")
+    .get(request.table_id) as { reservation_customer_id: string | null } | undefined;
+  return table?.reservation_customer_id || null;
+}
+
 /** Prices a cart without persisting anything: the tax preview and the offers quote share it. */
 export function quoteCart(body: any, options: QuoteCartOptions = {}): QuoteCartResult {
   const {
     items,
     customer_id,
+    table_id,
     packaging_charge,
     delivery_charge,
     service_charge,
@@ -1568,8 +1583,11 @@ export function quoteCart(body: any, options: QuoteCartOptions = {}): QuoteCartR
   const decimals = getCurrencyFractionDigits(currency);
   const minorFactor = getCurrencyMinorUnitFactor(currency);
 
-  const customer = customer_id
-    ? (db.prepare('SELECT * FROM customers WHERE id = ?').get(customer_id) as Customer | undefined)
+  const orderCustomerId = resolveOrderCustomerId(db, { type: order_type, table_id, customer_id });
+  const customer = orderCustomerId
+    ? (db.prepare('SELECT * FROM customers WHERE id = ?').get(orderCustomerId) as
+        | Customer
+        | undefined)
     : null;
   // Same pricing rule as order placement, including the online platform price.
   const isOnlineOrder = typeof online_platform === 'string' && online_platform.trim().length > 0;
@@ -1985,6 +2003,7 @@ export function quoteOffersCart(body: unknown, options: QuoteCartOptions = {}) {
     {
       items,
       customer_id: request.customer_id,
+      table_id: request.table_id,
       online_platform: request.online_platform,
       order_type: request.type,
       waived_charge_ids: request.waived_charge_ids ?? [],

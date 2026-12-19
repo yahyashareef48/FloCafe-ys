@@ -1370,6 +1370,36 @@ function allowFullItemDiscounts(db: any) {
   ).run(now());
 }
 
+async function reservedTableCustomer(ctx: Ctx) {
+  console.log('\n18. The quote prices a reserved table for its guest, as the order does');
+  const { db } = ctx;
+  clockAt('12:00');
+  seedCustomer(db, 'cust-reserved', 'Reserved guest');
+  seedTable(db, 'table-reserved', 41);
+  db.prepare(
+    "UPDATE tables SET status = 'reserved', reservation_customer_id = 'cust-reserved' WHERE id = 'table-reserved'",
+  ).run();
+  const regular = await createOffer(ctx, {
+    kind: 'item_discount',
+    name: 'Regulars tea',
+    targets: { productIds: ['prod-tea'] },
+    customer: { customerIds: ['cust-reserved'] },
+    params: { mode: 'percent', value: 50 },
+  });
+  const cart = { type: 'dine_in', table_id: 'table-reserved', items: [tea(2)] };
+  const quote = await ctx.call('POST', '/api/offers/quote', cart);
+  assert.equal(quote.status, 200, JSON.stringify(quote.data));
+  const created = await ctx.call('POST', '/api/orders', {
+    ...cart,
+    expected_total_minor: quote.data.order_total_before_manual_minor,
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+  assert.equal(created.data.order.customer_id, 'cust-reserved');
+  assert.equal(quote.data.total, created.data.order.total, 'the quote names the order total');
+  assert.equal(quote.data.total, 50);
+  await pauseOffer(ctx, regular);
+}
+
 async function salesWipe(ctx: Ctx) {
   console.log('\n12. The sales wipe keeps offers and drops their order rows (scenario 13)');
   const { db } = ctx;
@@ -1474,6 +1504,7 @@ async function main() {
     await previewMatchesCollected(ctx);
     await retriesReplayFirst(ctx);
     await pauseOffer(ctx, offerId);
+    await reservedTableCustomer(ctx);
     await salesWipe(ctx);
     console.log('\nAll offers API checks passed');
   } finally {

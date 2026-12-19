@@ -30,10 +30,13 @@ import {
   invertTaxSnapshot,
   normalizeChargeAmount,
   quoteOffersCart,
+  resolveOrderCustomerId,
   type Customer,
 } from '../services/tax';
 import { applyPayableRounding } from '../services/tax-engine';
+import { countOrderOfferUsage } from '../services/offer-usage';
 import {
+  inclusiveFixedLevy,
   addOrderCoupons,
   attachItemOffers,
   confirmOrderCoupons,
@@ -1770,17 +1773,7 @@ router.post(
           service_charge_tax_category_id: chargeCategories.service_charge?.categoryId || null,
         };
 
-        const reservedCustomerId =
-          type === 'dine_in' && table_id
-            ? (
-                db
-                  .prepare(
-                    "SELECT reservation_customer_id FROM tables WHERE id = ? AND status = 'reserved'",
-                  )
-                  .get(table_id) as { reservation_customer_id: string | null } | undefined
-              )?.reservation_customer_id || null
-            : null;
-        const orderCustomerId = customer_id || reservedCustomerId || null;
+        const orderCustomerId = resolveOrderCustomerId(db, { type, table_id, customer_id });
 
         const orderResult = db
           .prepare(`
