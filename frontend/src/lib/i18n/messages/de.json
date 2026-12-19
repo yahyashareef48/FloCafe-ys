@@ -799,7 +799,17 @@
     "itemDiscountFailed": "Artikelrabatt konnte nicht gespeichert werden",
     "itemDiscountMax": "Bis zu {max}",
     "couponRejectedNotice": "Code {code} wurde nicht angewendet: {reason}",
-    "manualDiscountBlocked": "Manuelle Rabatte sind bei Angeboten deaktiviert"
+    "manualDiscountBlocked": "Manuelle Rabatte sind bei Angeboten deaktiviert",
+    "tabList": "Angebote",
+    "tabPerformance": "Auswertung",
+    "perfApplications": "Angewendet",
+    "perfUnits": "Einheiten",
+    "perfDiscount": "Gewährter Rabatt",
+    "perfNetSales": "Nettoumsatz",
+    "perfByHour": "Rabatt nach Tageszeit",
+    "perfEmpty": "Keine Angebotsverkäufe in diesem Zeitraum.",
+    "perfLoadFailed": "Angebotsauswertung konnte nicht geladen werden",
+    "perfRetention": "Diese Zahlen umfassen nur die Verkäufe, die dieses Geschäft noch speichert. Ein Geschäft, das seine Verkäufe beim Tages- oder Schichtabschluss löscht, sieht nur heute."
   },
   "orders": {
     "active": "Aktiv",

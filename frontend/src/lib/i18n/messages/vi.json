@@ -799,7 +799,17 @@
     "itemDiscountFailed": "Không lưu được giảm giá món",
     "itemDiscountMax": "Tối đa {max}",
     "couponRejectedNotice": "Mã {code} không được áp dụng: {reason}",
-    "manualDiscountBlocked": "Giảm giá thủ công bị tắt khi đã áp dụng ưu đãi"
+    "manualDiscountBlocked": "Giảm giá thủ công bị tắt khi đã áp dụng ưu đãi",
+    "tabList": "Ưu đãi",
+    "tabPerformance": "Hiệu quả",
+    "perfApplications": "Số lần áp dụng",
+    "perfUnits": "Số lượng",
+    "perfDiscount": "Giảm giá đã áp dụng",
+    "perfNetSales": "Doanh thu thuần",
+    "perfByHour": "Giảm giá theo giờ trong ngày",
+    "perfEmpty": "Không có doanh thu ưu đãi trong khoảng thời gian này.",
+    "perfLoadFailed": "Không thể tải hiệu quả ưu đãi",
+    "perfRetention": "Số liệu này chỉ gồm doanh thu mà cửa hàng vẫn còn lưu. Cửa hàng xóa doanh thu khi đóng ngày hoặc đóng ca chỉ thấy hôm nay."
   },
   "orders": {
     "active": "Đang hoạt động",

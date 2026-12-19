@@ -799,7 +799,17 @@
     "itemDiscountFailed": "품목 할인을 저장하지 못했습니다",
     "itemDiscountMax": "최대 {max}",
     "couponRejectedNotice": "코드 {code}이(가) 적용되지 않았습니다: {reason}",
-    "manualDiscountBlocked": "오퍼가 적용된 곳에서는 수동 할인이 꺼져 있습니다"
+    "manualDiscountBlocked": "오퍼가 적용된 곳에서는 수동 할인이 꺼져 있습니다",
+    "tabList": "오퍼",
+    "tabPerformance": "성과",
+    "perfApplications": "적용 횟수",
+    "perfUnits": "수량",
+    "perfDiscount": "할인 금액",
+    "perfNetSales": "순매출",
+    "perfByHour": "시간대별 할인",
+    "perfEmpty": "이 기간에 오퍼 매출이 없습니다.",
+    "perfLoadFailed": "오퍼 성과를 불러올 수 없습니다",
+    "perfRetention": "이 수치는 이 매장에 아직 보관된 매출만 포함합니다. 일 마감이나 교대 마감 시 매출을 지우는 매장은 오늘 데이터만 볼 수 있습니다."
   },
   "orders": {
     "active": "진행 중",

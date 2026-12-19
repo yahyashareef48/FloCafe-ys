@@ -799,7 +799,17 @@
     "itemDiscountFailed": "Zbritja për artikullin nuk u ruajt",
     "itemDiscountMax": "Deri në {max}",
     "couponRejectedNotice": "Kodi {code} nuk u aplikua: {reason}",
-    "manualDiscountBlocked": "Zbritjet manuale janë të çaktivizuara kur aplikohet një ofertë"
+    "manualDiscountBlocked": "Zbritjet manuale janë të çaktivizuara kur aplikohet një ofertë",
+    "tabList": "Ofertat",
+    "tabPerformance": "Performanca",
+    "perfApplications": "Herë të aplikuara",
+    "perfUnits": "Njësi",
+    "perfDiscount": "Zbritje e dhënë",
+    "perfNetSales": "Shitje neto",
+    "perfByHour": "Zbritja sipas orës së ditës",
+    "perfEmpty": "Nuk ka shitje me oferta në këtë periudhë.",
+    "perfLoadFailed": "Performanca e ofertave nuk u ngarkua dot",
+    "perfRetention": "Këto shifra përfshijnë vetëm shitjet që ky dyqan i ruan ende. Një dyqan që i fshin shitjet në mbyllje të ditës ose të turnit sheh vetëm sot."
   },
   "orders": {
     "active": "Aktive",

@@ -799,7 +799,17 @@
     "itemDiscountFailed": "Não foi possível salvar o desconto no item",
     "itemDiscountMax": "Até {max}",
     "couponRejectedNotice": "O código {code} não foi aplicado: {reason}",
-    "manualDiscountBlocked": "Os descontos manuais estão desativados onde uma oferta se aplica"
+    "manualDiscountBlocked": "Os descontos manuais estão desativados onde uma oferta se aplica",
+    "tabList": "Ofertas",
+    "tabPerformance": "Desempenho",
+    "perfApplications": "Vezes aplicada",
+    "perfUnits": "Unidades",
+    "perfDiscount": "Desconto concedido",
+    "perfNetSales": "Vendas líquidas",
+    "perfByHour": "Desconto por hora do dia",
+    "perfEmpty": "Nenhuma venda com ofertas neste período.",
+    "perfLoadFailed": "Não foi possível carregar o desempenho das ofertas",
+    "perfRetention": "Estes números incluem apenas as vendas que esta loja ainda guarda. Uma loja que apaga as vendas ao fechar o dia ou o turno vê apenas o dia de hoje."
   },
   "orders": {
     "active": "Ativos",

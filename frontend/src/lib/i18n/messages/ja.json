@@ -799,7 +799,17 @@
     "itemDiscountFailed": "商品割引を保存できませんでした",
     "itemDiscountMax": "最大{max}",
     "couponRejectedNotice": "コード {code} は適用されませんでした: {reason}",
-    "manualDiscountBlocked": "オファーが適用されている場合、手動割引はオフです"
+    "manualDiscountBlocked": "オファーが適用されている場合、手動割引はオフです",
+    "tabList": "オファー",
+    "tabPerformance": "実績",
+    "perfApplications": "適用回数",
+    "perfUnits": "数量",
+    "perfDiscount": "割引額",
+    "perfNetSales": "純売上",
+    "perfByHour": "時間帯別の割引",
+    "perfEmpty": "この期間にオファーの売上はありません。",
+    "perfLoadFailed": "オファーの実績を読み込めませんでした",
+    "perfRetention": "この数値には、この店舗が保持している売上のみが含まれます。日次または勤務の締めで売上を消去する店舗では、今日の分のみ表示されます。"
   },
   "orders": {
     "active": "有効",

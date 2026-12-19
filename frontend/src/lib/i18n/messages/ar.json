@@ -799,7 +799,17 @@
     "itemDiscountFailed": "تعذّر حفظ خصم الصنف",
     "itemDiscountMax": "حتى {max}",
     "couponRejectedNotice": "لم يُطبَّق الرمز {code}: {reason}",
-    "manualDiscountBlocked": "الخصومات اليدوية متوقفة حيث يُطبَّق عرض"
+    "manualDiscountBlocked": "الخصومات اليدوية متوقفة حيث يُطبَّق عرض",
+    "tabList": "العروض",
+    "tabPerformance": "الأداء",
+    "perfApplications": "مرات التطبيق",
+    "perfUnits": "الوحدات",
+    "perfDiscount": "الخصم الممنوح",
+    "perfNetSales": "صافي المبيعات",
+    "perfByHour": "الخصم حسب ساعة اليوم",
+    "perfEmpty": "لا توجد مبيعات بعروض في هذه الفترة.",
+    "perfLoadFailed": "تعذّر تحميل أداء العروض",
+    "perfRetention": "تشمل هذه الأرقام المبيعات التي لا يزال هذا المتجر يحتفظ بها فقط. المتجر الذي يمسح مبيعاته عند إغلاق اليوم أو الوردية يرى اليوم فقط."
   },
   "orders": {
     "active": "نشط",

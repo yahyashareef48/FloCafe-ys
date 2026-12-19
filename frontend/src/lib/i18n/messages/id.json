@@ -799,7 +799,17 @@
     "itemDiscountFailed": "Diskon item tidak dapat disimpan",
     "itemDiscountMax": "Maksimal {max}",
     "couponRejectedNotice": "Kode {code} tidak diterapkan: {reason}",
-    "manualDiscountBlocked": "Diskon manual dinonaktifkan jika ada promo yang berlaku"
+    "manualDiscountBlocked": "Diskon manual dinonaktifkan jika ada promo yang berlaku",
+    "tabList": "Promo",
+    "tabPerformance": "Performa",
+    "perfApplications": "Kali dipakai",
+    "perfUnits": "Unit",
+    "perfDiscount": "Diskon diberikan",
+    "perfNetSales": "Penjualan bersih",
+    "perfByHour": "Diskon per jam",
+    "perfEmpty": "Tidak ada penjualan promo pada periode ini.",
+    "perfLoadFailed": "Tidak dapat memuat performa promo",
+    "perfRetention": "Angka ini hanya mencakup penjualan yang masih disimpan toko ini. Toko yang menghapus penjualan saat tutup hari atau shift hanya melihat hari ini."
   },
   "orders": {
     "active": "Aktif",

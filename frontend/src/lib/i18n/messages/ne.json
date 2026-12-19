@@ -799,7 +799,17 @@
     "itemDiscountFailed": "वस्तु छुट सुरक्षित गर्न सकिएन",
     "itemDiscountMax": "बढीमा {max}",
     "couponRejectedNotice": "कोड {code} लागू भएन: {reason}",
-    "manualDiscountBlocked": "अफर लागू भएको ठाउँमा म्यानुअल छुट बन्द छ"
+    "manualDiscountBlocked": "अफर लागू भएको ठाउँमा म्यानुअल छुट बन्द छ",
+    "tabList": "अफरहरू",
+    "tabPerformance": "प्रदर्शन",
+    "perfApplications": "लागू भएको पटक",
+    "perfUnits": "एकाइ",
+    "perfDiscount": "दिइएको छुट",
+    "perfNetSales": "खुद बिक्री",
+    "perfByHour": "दिनको घण्टाअनुसार छुट",
+    "perfEmpty": "यस अवधिमा अफरसहितको बिक्री छैन।",
+    "perfLoadFailed": "अफरको प्रदर्शन लोड गर्न सकिएन",
+    "perfRetention": "यी अङ्कहरूमा यो स्टोरले अझै राखेको बिक्री मात्र समावेश छ। दिन वा सिफ्ट बन्द गर्दा बिक्री मेटाउने स्टोरले आज मात्र देख्छ।"
   },
   "orders": {
     "active": "सक्रिय",

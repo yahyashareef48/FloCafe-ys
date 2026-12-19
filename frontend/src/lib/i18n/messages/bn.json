@@ -799,7 +799,17 @@
     "itemDiscountFailed": "আইটেমের ছাড় সংরক্ষণ করা যায়নি",
     "itemDiscountMax": "সর্বোচ্চ {max}",
     "couponRejectedNotice": "কোড {code} প্রয়োগ হয়নি: {reason}",
-    "manualDiscountBlocked": "অফার প্রযোজ্য হলে ম্যানুয়াল ছাড় বন্ধ থাকে"
+    "manualDiscountBlocked": "অফার প্রযোজ্য হলে ম্যানুয়াল ছাড় বন্ধ থাকে",
+    "tabList": "অফার",
+    "tabPerformance": "পারফরম্যান্স",
+    "perfApplications": "প্রয়োগের সংখ্যা",
+    "perfUnits": "ইউনিট",
+    "perfDiscount": "দেওয়া ছাড়",
+    "perfNetSales": "নিট বিক্রয়",
+    "perfByHour": "দিনের ঘণ্টা অনুযায়ী ছাড়",
+    "perfEmpty": "এই সময়ে অফারে কোনো বিক্রয় নেই।",
+    "perfLoadFailed": "অফারের পারফরম্যান্স লোড করা যায়নি",
+    "perfRetention": "এই হিসাবে শুধু সেই বিক্রয় আছে যা এই স্টোর এখনও রাখে। যে স্টোর দিন বা শিফট বন্ধের সময় বিক্রয় মুছে ফেলে, সে শুধু আজকের হিসাব দেখে।"
   },
   "orders": {
     "active": "সক্রিয়",

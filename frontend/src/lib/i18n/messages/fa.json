@@ -799,7 +799,17 @@
     "itemDiscountFailed": "تخفیف قلم ذخیره نشد",
     "itemDiscountMax": "حداکثر {max}",
     "couponRejectedNotice": "کد {code} اعمال نشد: {reason}",
-    "manualDiscountBlocked": "تخفیف دستی در جایی که پیشنهادی اعمال شده خاموش است"
+    "manualDiscountBlocked": "تخفیف دستی در جایی که پیشنهادی اعمال شده خاموش است",
+    "tabList": "پیشنهادها",
+    "tabPerformance": "عملکرد",
+    "perfApplications": "دفعات اعمال",
+    "perfUnits": "واحدها",
+    "perfDiscount": "تخفیف داده‌شده",
+    "perfNetSales": "فروش خالص",
+    "perfByHour": "تخفیف بر اساس ساعت روز",
+    "perfEmpty": "در این بازه فروشی با پیشنهاد نیست.",
+    "perfLoadFailed": "بارگیری عملکرد پیشنهادها ممکن نشد",
+    "perfRetention": "این ارقام فقط فروش‌هایی را شامل می‌شود که این فروشگاه هنوز نگه می‌دارد. فروشگاهی که فروش‌هایش را هنگام بستن روز یا شیفت پاک می‌کند، فقط امروز را می‌بیند."
   },
   "orders": {
     "active": "فعال",

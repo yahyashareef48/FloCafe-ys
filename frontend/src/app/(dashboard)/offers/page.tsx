@@ -21,6 +21,7 @@ import {
   OfferEditor,
 } from '@/components/offers/OfferEditor';
 import { OfferCatalogContext, type OfferCatalog } from '@/components/offers/TargetsPicker';
+import { OfferPerformance } from '@/components/offers/OfferPerformance';
 import { useScheduleSummary } from '@/components/offers/ScheduleBuilder';
 
 type StateFilter = 'all' | OfferState;
@@ -49,6 +50,7 @@ export default function OffersPage() {
   const tCommon = useTranslations('common');
   const currentTenant = useAuthStore((s) => s.currentTenant);
   const canManage = tenantCan(currentTenant, 'offers.manage');
+  const canViewStats = tenantCan(currentTenant, 'reports.view');
   const { confirm, ConfirmDialog } = useConfirm();
   const summary = useScheduleSummary();
 
@@ -60,6 +62,8 @@ export default function OffersPage() {
   const charges = useChargesStore((s) => s.charges);
   const loadCharges = useChargesStore((s) => s.load);
 
+  const [view, setView] = useState<'list' | 'performance'>('list');
+  const showPerformance = view === 'performance' && canViewStats;
   const [filter, setFilter] = useState<StateFilter>('all');
   const [query, setQuery] = useState('');
   const [editor, setEditor] = useState<{ offer: OfferRow | null } | null>(null);
@@ -152,7 +156,41 @@ export default function OffersPage() {
         )}
       </div>
 
-      <div className="mb-3 flex shrink-0 flex-wrap items-center gap-2">
+      {canViewStats && (
+        <div role="tablist" className="mb-3 flex shrink-0 gap-1 border-b border-border">
+          {(['list', 'performance'] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={view === value}
+              onClick={() => setView(value)}
+              className={cn(
+                'touch-target -mb-px border-b-2 px-4 text-sm font-medium transition-colors',
+                view === value
+                  ? 'border-brand text-foreground'
+                  : 'border-transparent text-muted-foreground hover:text-foreground',
+              )}
+              data-testid={`offers-tab-${value}`}
+            >
+              {t(value === 'list' ? 'tabList' : 'tabPerformance')}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {showPerformance && (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <OfferPerformance />
+        </div>
+      )}
+
+      <div
+        className={cn(
+          'mb-3 flex shrink-0 flex-wrap items-center gap-2',
+          showPerformance && 'hidden',
+        )}
+      >
         {FILTERS.map((value) => (
           <button
             key={value}
@@ -184,7 +222,7 @@ export default function OffersPage() {
         </div>
       </div>
 
-      {error && (
+      {error && !showPerformance && (
         <div
           role="alert"
           className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"
@@ -201,7 +239,7 @@ export default function OffersPage() {
         </div>
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className={cn('min-h-0 flex-1 overflow-y-auto', showPerformance && 'hidden')}>
         {!loading && !error && visible.length === 0 && (
           <div className="flex flex-col items-center justify-center gap-2 py-16 text-muted-foreground">
             <Tag size={32} />

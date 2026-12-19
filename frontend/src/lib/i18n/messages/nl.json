@@ -799,7 +799,17 @@
     "itemDiscountFailed": "Artikelkorting kon niet worden opgeslagen",
     "itemDiscountMax": "Maximaal {max}",
     "couponRejectedNotice": "Code {code} is niet toegepast: {reason}",
-    "manualDiscountBlocked": "Handmatige kortingen staan uit waar een aanbieding geldt"
+    "manualDiscountBlocked": "Handmatige kortingen staan uit waar een aanbieding geldt",
+    "tabList": "Aanbiedingen",
+    "tabPerformance": "Prestaties",
+    "perfApplications": "Keer toegepast",
+    "perfUnits": "Eenheden",
+    "perfDiscount": "Gegeven korting",
+    "perfNetSales": "Netto-omzet",
+    "perfByHour": "Korting per uur van de dag",
+    "perfEmpty": "Geen verkopen met aanbiedingen in deze periode.",
+    "perfLoadFailed": "Kan prestaties van aanbiedingen niet laden",
+    "perfRetention": "Deze cijfers bevatten alleen de verkopen die deze winkel nog bewaart. Een winkel die zijn verkopen wist bij het afsluiten van de dag of dienst, ziet alleen vandaag."
   },
   "orders": {
     "active": "Actief",

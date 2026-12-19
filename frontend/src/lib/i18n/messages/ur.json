@@ -799,7 +799,17 @@
     "itemDiscountFailed": "آئٹم رعایت محفوظ نہیں ہو سکی",
     "itemDiscountMax": "زیادہ سے زیادہ {max}",
     "couponRejectedNotice": "کوڈ {code} لاگو نہیں ہوا: {reason}",
-    "manualDiscountBlocked": "جہاں پیشکش لاگو ہو وہاں دستی رعایت بند ہے"
+    "manualDiscountBlocked": "جہاں پیشکش لاگو ہو وہاں دستی رعایت بند ہے",
+    "tabList": "پیشکشیں",
+    "tabPerformance": "کارکردگی",
+    "perfApplications": "کتنی بار لاگو ہوئی",
+    "perfUnits": "یونٹس",
+    "perfDiscount": "دی گئی رعایت",
+    "perfNetSales": "خالص فروخت",
+    "perfByHour": "دن کے گھنٹے کے لحاظ سے رعایت",
+    "perfEmpty": "اس مدت میں پیشکش والی کوئی فروخت نہیں۔",
+    "perfLoadFailed": "پیشکشوں کی کارکردگی لوڈ نہیں ہو سکی",
+    "perfRetention": "ان اعداد میں صرف وہ فروخت شامل ہے جو یہ اسٹور اب بھی رکھتا ہے۔ جو اسٹور دن یا شفٹ بند کرنے پر اپنی فروخت مٹا دیتا ہے وہ صرف آج کا دیکھتا ہے۔"
   },
   "orders": {
     "active": "فعال",

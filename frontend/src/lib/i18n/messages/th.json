@@ -799,7 +799,17 @@
     "itemDiscountFailed": "บันทึกส่วนลดรายการไม่ได้",
     "itemDiscountMax": "สูงสุด {max}",
     "couponRejectedNotice": "ไม่ได้ใช้รหัส {code}: {reason}",
-    "manualDiscountBlocked": "ปิดส่วนลดแบบกำหนดเองเมื่อมีข้อเสนอใช้อยู่"
+    "manualDiscountBlocked": "ปิดส่วนลดแบบกำหนดเองเมื่อมีข้อเสนอใช้อยู่",
+    "tabList": "ข้อเสนอ",
+    "tabPerformance": "ผลลัพธ์",
+    "perfApplications": "จำนวนครั้งที่ใช้",
+    "perfUnits": "หน่วย",
+    "perfDiscount": "ส่วนลดที่ให้",
+    "perfNetSales": "ยอดขายสุทธิ",
+    "perfByHour": "ส่วนลดตามชั่วโมงของวัน",
+    "perfEmpty": "ไม่มียอดขายจากข้อเสนอในช่วงนี้",
+    "perfLoadFailed": "โหลดผลลัพธ์ของข้อเสนอไม่ได้",
+    "perfRetention": "ตัวเลขนี้รวมเฉพาะยอดขายที่ร้านนี้ยังเก็บไว้ ร้านที่ล้างยอดขายเมื่อปิดวันหรือปิดกะจะเห็นเฉพาะวันนี้"
   },
   "orders": {
     "active": "ดำเนินการอยู่",

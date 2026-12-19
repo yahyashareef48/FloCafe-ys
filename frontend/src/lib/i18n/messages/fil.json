@@ -799,7 +799,17 @@
     "itemDiscountFailed": "Hindi na-save ang diskwento sa item",
     "itemDiscountMax": "Hanggang {max}",
     "couponRejectedNotice": "Hindi nailapat ang code na {code}: {reason}",
-    "manualDiscountBlocked": "Naka-off ang manual na diskwento kapag may alok na nakalapat"
+    "manualDiscountBlocked": "Naka-off ang manual na diskwento kapag may alok na nakalapat",
+    "tabList": "Mga alok",
+    "tabPerformance": "Pagganap",
+    "perfApplications": "Ilang beses nagamit",
+    "perfUnits": "Mga unit",
+    "perfDiscount": "Ibinigay na diskwento",
+    "perfNetSales": "Netong benta",
+    "perfByHour": "Diskwento ayon sa oras ng araw",
+    "perfEmpty": "Walang benta na may alok sa panahong ito.",
+    "perfLoadFailed": "Hindi ma-load ang pagganap ng mga alok",
+    "perfRetention": "Saklaw lang ng mga bilang na ito ang mga benta na itinatago pa ng tindahang ito. Ang tindahang nagbubura ng benta sa pagsasara ng araw o shift ay makakakita lang ng araw na ito."
   },
   "orders": {
     "active": "Aktibo",

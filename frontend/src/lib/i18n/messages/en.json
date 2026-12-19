@@ -799,7 +799,17 @@
     "itemDiscountFailed": "Item discount couldn't be saved",
     "itemDiscountMax": "Up to {max}",
     "couponRejectedNotice": "Code {code} wasn't applied: {reason}",
-    "manualDiscountBlocked": "Manual discounts are off where an offer applies"
+    "manualDiscountBlocked": "Manual discounts are off where an offer applies",
+    "tabList": "Offers",
+    "tabPerformance": "Performance",
+    "perfApplications": "Times applied",
+    "perfUnits": "Units",
+    "perfDiscount": "Discount given",
+    "perfNetSales": "Net sales",
+    "perfByHour": "Discount by hour of day",
+    "perfEmpty": "No offer sales in this period.",
+    "perfLoadFailed": "Could not load offer performance",
+    "perfRetention": "These figures cover only the sales this store still keeps. A store that wipes its sales at day or shift close sees today only."
   },
   "orders": {
     "active": "Active",

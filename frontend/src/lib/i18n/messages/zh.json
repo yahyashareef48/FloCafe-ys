@@ -799,7 +799,17 @@
     "itemDiscountFailed": "无法保存单品折扣",
     "itemDiscountMax": "最多 {max}",
     "couponRejectedNotice": "代码 {code} 未应用：{reason}",
-    "manualDiscountBlocked": "应用优惠时已关闭手动折扣"
+    "manualDiscountBlocked": "应用优惠时已关闭手动折扣",
+    "tabList": "优惠",
+    "tabPerformance": "效果",
+    "perfApplications": "应用次数",
+    "perfUnits": "数量",
+    "perfDiscount": "折扣金额",
+    "perfNetSales": "净销售额",
+    "perfByHour": "各时段折扣",
+    "perfEmpty": "此期间没有优惠销售。",
+    "perfLoadFailed": "无法加载优惠效果",
+    "perfRetention": "这些数字只包含本店仍保留的销售。在日结或交班时清除销售的门店只能看到今天。"
   },
   "orders": {
     "active": "进行中",

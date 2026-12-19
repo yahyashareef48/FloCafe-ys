@@ -799,7 +799,17 @@
     "itemDiscountFailed": "आइटम छूट सहेजी नहीं जा सकी",
     "itemDiscountMax": "अधिकतम {max}",
     "couponRejectedNotice": "कोड {code} लागू नहीं हुआ: {reason}",
-    "manualDiscountBlocked": "जहाँ ऑफ़र लागू है वहाँ मैन्युअल छूट बंद है"
+    "manualDiscountBlocked": "जहाँ ऑफ़र लागू है वहाँ मैन्युअल छूट बंद है",
+    "tabList": "ऑफ़र",
+    "tabPerformance": "प्रदर्शन",
+    "perfApplications": "कितनी बार लागू",
+    "perfUnits": "यूनिट",
+    "perfDiscount": "दी गई छूट",
+    "perfNetSales": "शुद्ध बिक्री",
+    "perfByHour": "दिन के घंटे के अनुसार छूट",
+    "perfEmpty": "इस अवधि में ऑफ़र वाली कोई बिक्री नहीं।",
+    "perfLoadFailed": "ऑफ़र का प्रदर्शन लोड नहीं हो सका",
+    "perfRetention": "इन आँकड़ों में केवल वे बिक्री शामिल हैं जो यह स्टोर अभी भी रखता है। जो स्टोर दिन या शिफ़्ट बंद होने पर अपनी बिक्री मिटा देता है, वह केवल आज का देखता है।"
   },
   "orders": {
     "active": "सक्रिय",

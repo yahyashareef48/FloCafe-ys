@@ -799,7 +799,17 @@
     "itemDiscountFailed": "Ürün indirimi kaydedilemedi",
     "itemDiscountMax": "En fazla {max}",
     "couponRejectedNotice": "{code} kodu uygulanmadı: {reason}",
-    "manualDiscountBlocked": "Kampanya uygulanan yerlerde manuel indirimler kapalı"
+    "manualDiscountBlocked": "Kampanya uygulanan yerlerde manuel indirimler kapalı",
+    "tabList": "Kampanyalar",
+    "tabPerformance": "Performans",
+    "perfApplications": "Uygulanma sayısı",
+    "perfUnits": "Adet",
+    "perfDiscount": "Verilen indirim",
+    "perfNetSales": "Net satış",
+    "perfByHour": "Günün saatine göre indirim",
+    "perfEmpty": "Bu dönemde kampanyalı satış yok.",
+    "perfLoadFailed": "Kampanya performansı yüklenemedi",
+    "perfRetention": "Bu rakamlar yalnızca bu mağazanın hâlâ sakladığı satışları kapsar. Gün veya vardiya kapanışında satışlarını silen bir mağaza yalnızca bugünü görür."
   },
   "orders": {
     "active": "Aktif",
