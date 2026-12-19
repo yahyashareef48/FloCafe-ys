@@ -17,6 +17,7 @@ import {
   readOffersSettings,
   storeTimezone,
 } from './order-offers';
+import { checkCouponCodes, type RejectedCoupon } from './offer-coupons';
 import { getBundledCountryPack } from '../tax-packs/bundled';
 import {
   getCountryByCode,
@@ -1486,6 +1487,7 @@ export interface QuotedOffers {
     needQty: number;
     needAmount: number;
   }[];
+  rejectedCoupons: RejectedCoupon[];
   offerDiscount: number;
 }
 
@@ -1644,6 +1646,7 @@ export function quoteCart(body: any, options: QuoteCartOptions = {}): QuoteCartR
     const definitions = loadActiveOfferDefinitions(db, decimals);
     const timezone = storeTimezone();
     const at = offerInstant(options.at ?? now(), timezone);
+    const coupons = checkCouponCodes(db, selections.couponCodes, at?.localDate ?? '');
     const categoryPath = categoryPathResolver(db);
     const result = evaluateOfferPricing(
       resolvedItems.map((item, position) => ({
@@ -1675,11 +1678,13 @@ export function quoteCart(body: any, options: QuoteCartOptions = {}): QuoteCartR
         orderType: typeof order_type === 'string' ? order_type : '',
         onlinePlatform: isOnlineOrder ? online_platform : null,
         manualOfferIds: selections.manualOfferIds,
+        couponOfferIds: [...coupons.accepted.values()],
         suppressedOfferIds: selections.suppressedOfferIds,
         decimals,
         resolution: offerSettings.offers_resolution,
       },
     );
+    const appliedIds = new Set((result?.applied ?? []).map((offer) => offer.offerId));
     const names = new Map(definitions.map((definition) => [definition.id, definition.name]));
     const quotedLines: QuotedOfferLine[] = [];
     resolvedItems.forEach((item, position) => {
@@ -1723,6 +1728,12 @@ export function quoteCart(body: any, options: QuoteCartOptions = {}): QuoteCartR
         needQty: 'needQty' in suggestion ? suggestion.needQty : 0,
         needAmount: 'needAmountMinor' in suggestion ? suggestion.needAmountMinor / minorFactor : 0,
       })),
+      rejectedCoupons: [
+        ...coupons.rejected,
+        ...[...coupons.accepted]
+          .filter(([, offerId]) => !appliedIds.has(offerId))
+          .map(([code]): RejectedCoupon => ({ code, reason: 'conditions_not_met' })),
+      ],
       offerDiscount: round(
         quotedLines.reduce((sum, line) => sum + line.offerDiscount, 0),
         decimals,
@@ -1948,7 +1959,7 @@ export function quoteOffersCart(body: unknown, options: QuoteCartOptions = {}) {
       need_qty: suggestion.needQty,
       need_amount: suggestion.needAmount,
     })),
-    rejected_coupons: [] as { code: string; reason: string }[],
+    rejected_coupons: offers?.rejectedCoupons ?? [],
     subtotal: summary.subtotal,
     offer_discount: offers?.offerDiscount ?? 0,
     charges: summary.charges_breakdown ?? [],

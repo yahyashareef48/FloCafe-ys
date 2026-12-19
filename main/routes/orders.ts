@@ -34,7 +34,9 @@ import {
 } from '../services/tax';
 import { applyPayableRounding } from '../services/tax-engine';
 import {
+  addOrderCoupons,
   attachItemOffers,
+  confirmOrderCoupons,
   extraUnitsNeedOwnLine,
   loadActiveOfferDefinitions,
   mergeOfferSelections,
@@ -47,6 +49,7 @@ import {
   parseOffersSnapshot,
   serializeOffersSnapshot,
   readOffersSettings,
+  removeOrderCoupon,
   scaledLineOffers,
   syncBillOfferDiscounts,
   withOrderOffers,
@@ -56,6 +59,7 @@ import {
   MANUAL_DISCOUNT_BLOCKED,
   manualDiscountBlockedByOffers,
 } from '../services/order-offers';
+import { normalizeCouponCode, type RejectedCoupon } from '../services/offer-coupons';
 import {
   revalidateManagerApproval,
   verifyManagerApproval,
@@ -686,7 +690,7 @@ function offerErrorBody(error: unknown): { status: number; body: Record<string, 
   const body: Record<string, unknown> = {
     error: error instanceof Error ? error.message : 'Request failed',
   };
-  for (const key of ['code', 'requiresApproval', 'offer_id', 'quote']) {
+  for (const key of ['code', 'requiresApproval', 'offer_id', 'quote', 'reason']) {
     if (record[key] !== undefined) body[key] = record[key];
   }
   return { status, body };
@@ -701,6 +705,7 @@ async function authorizeOfferChange(
   change: {
     manualOfferIds: readonly string[];
     suppressedOfferIds: readonly string[];
+    couponCodes?: readonly string[];
     pin?: unknown;
     approverId?: unknown;
   },
@@ -709,6 +714,11 @@ async function authorizeOfferChange(
   const ip = req.ip || req.socket.remoteAddress || 'unknown';
   const hasPin = change.pin !== undefined && change.pin !== null && change.pin !== '';
   const approvals: ManagerApproval[] = [];
+  if ((change.couponCodes?.length ?? 0) > 0 && !hasPermission(userId, 'orders.coupon.apply')) {
+    throw offerRouteError('You do not have permission to apply coupon codes', 403, {
+      code: 'not_permitted',
+    });
+  }
   if (change.manualOfferIds.length > 0) {
     if (!hasPermission(userId, 'orders.offer.apply')) {
       throw offerRouteError('You do not have permission to apply offers', 403, {
@@ -784,6 +794,7 @@ const prepareOfferSelections = asyncHandler(
       const approvals = await authorizeOfferChange(req, {
         manualOfferIds: selections.manualOfferIds,
         suppressedOfferIds: selections.suppressedOfferIds,
+        couponCodes: selections.couponCodes,
         pin: selections.overridePin,
         approverId: selections.approverId,
       });
@@ -1571,11 +1582,12 @@ router.post(
           idempotencyUserId,
           idempotencyKey,
           requestHash,
-        ) as { order: unknown; offers_changed_lines?: unknown } | null;
+        ) as { order: unknown; offers_changed_lines?: unknown; rejected_coupons?: unknown } | null;
         if (replayed) {
           return res.status(200).json({
             order: replayed.order,
             offers_changed_lines: replayed.offers_changed_lines ?? [],
+            ...(replayed.rejected_coupons ? { rejected_coupons: replayed.rejected_coupons } : {}),
           });
         }
       }
@@ -1670,6 +1682,7 @@ router.post(
                 order: response.order,
                 orderItems: response.order?.items || [],
                 offersChangedLines: response.offers_changed_lines ?? [],
+                rejectedCoupons: response.rejected_coupons as RejectedCoupon[] | undefined,
                 idempotentReplay: true,
               };
             } catch {
@@ -2044,13 +2057,24 @@ router.post(
           );
         }
 
+        let rejectedCoupons: RejectedCoupon[] | undefined;
         if (offerChange) {
           mergeOfferSelections(db, Number(orderId), offerChange.selections);
+          const coupons = addOrderCoupons(
+            db,
+            Number(orderId),
+            offerChange.selections.couponCodes,
+            pricedAt,
+          );
           repriceOrder(db, Number(orderId), {
             at: pricedAt,
             actorUserId: authenticatedUserId,
             offerAuditDetails: offerApprovalDetails(offerChange.approvals),
           });
+          rejectedCoupons = [
+            ...coupons.rejected,
+            ...confirmOrderCoupons(db, Number(orderId), coupons.added, authenticatedUserId),
+          ];
         }
         const offersChanged = offersChangedLines(
           db,
@@ -2072,6 +2096,7 @@ router.post(
         const response = {
           order: Object.assign({}, order, { items: orderItems }),
           offers_changed_lines: offersChanged,
+          ...(rejectedCoupons ? { rejected_coupons: rejectedCoupons } : {}),
         };
         if (idempotencyKey && requestHash) {
           db.prepare(
@@ -2082,6 +2107,7 @@ router.post(
           order,
           orderItems,
           offersChangedLines: offersChanged as unknown,
+          rejectedCoupons,
           idempotentReplay: false,
         };
       });
@@ -2103,6 +2129,7 @@ router.post(
       res.status(result.idempotentReplay ? 200 : 201).json({
         order: Object.assign({}, result.order, { items: result.orderItems }),
         offers_changed_lines: result.offersChangedLines,
+        ...(result.rejectedCoupons ? { rejected_coupons: result.rejectedCoupons } : {}),
       });
     } catch (error: any) {
       if (error?.code === 'offers_changed') {
@@ -2307,12 +2334,26 @@ router.post(
           );
         }
         if (offerChange) mergeOfferSelections(db, req.params.id as string, offerChange.selections);
+        const coupons = offerChange
+          ? addOrderCoupons(
+              db,
+              req.params.id as string,
+              offerChange.selections.couponCodes,
+              pricedAt,
+            )
+          : null;
         repriceOrder(db, req.params.id as string, {
           at: pricedAt,
           newLineIds: insertedItemIds,
           actorUserId: idempotencyUserId,
           offerAuditDetails: offerApprovalDetails(offerChange?.approvals ?? []),
         });
+        const rejectedCoupons = coupons
+          ? [
+              ...coupons.rejected,
+              ...confirmOrderCoupons(db, req.params.id as string, coupons.added, idempotencyUserId),
+            ]
+          : undefined;
         const offersChanged = offersChangedLines(
           db,
           insertedItemIds,
@@ -2340,6 +2381,7 @@ router.post(
         const response = {
           order: Object.assign({}, updatedOrder, { items: updatedItems }),
           offers_changed_lines: offersChanged,
+          ...(rejectedCoupons ? { rejected_coupons: rejectedCoupons } : {}),
         };
         if (idempotencyKey && requestHash) {
           db.prepare(
@@ -6988,6 +7030,83 @@ router.delete(
           at: now(),
           actorUserId,
           offerAuditDetails: offerApprovalDetails(approvals),
+        });
+      });
+      committed = true;
+      cloudSync.recordOrderChanged(orderId, 'order.updated');
+      notifyOrderUpdated();
+      res.json({ order: hydratedOrder(db, orderId) });
+    } catch (error) {
+      sendOfferRouteFailure(req, res, error, committed);
+    }
+  }),
+);
+
+function couponRejected(rejection: RejectedCoupon): Error {
+  return offerRouteError(`Code ${rejection.code} was not accepted`, 400, {
+    code: 'coupon_rejected',
+    reason: rejection.reason,
+  });
+}
+
+// POST /api/orders/:id/coupons — adds a coupon code to an open order.
+router.post(
+  '/:id/coupons',
+  orderWriteRateLimit,
+  requirePermission('orders.coupon.apply'),
+  asyncHandler(async (req: Request, res: Response) => {
+    let committed = false;
+    try {
+      const raw = typeof req.body?.code === 'string' ? req.body.code : '';
+      const code = normalizeCouponCode(raw);
+      if (!offersEnabled()) throw couponRejected({ code: code ?? raw, reason: 'inactive' });
+      if (!code) throw couponRejected({ code: raw, reason: 'unknown' });
+      const db = getDatabase();
+      const orderId = String(req.params.id);
+      const actorUserId = requestActorId(req);
+      assertOffersEditable(db, orderId);
+      withTxn(() => {
+        assertOffersEditable(db, orderId);
+        const at = now();
+        const { added, rejected } = addOrderCoupons(db, orderId, [code], at);
+        if (rejected.length > 0) throw couponRejected(rejected[0]);
+        if (added.length === 0) return;
+        repriceOrder(db, orderId, { at, actorUserId });
+        const notApplied = confirmOrderCoupons(db, orderId, added, actorUserId);
+        if (notApplied.length > 0) throw couponRejected(notApplied[0]);
+      });
+      committed = true;
+      cloudSync.recordOrderChanged(orderId, 'order.updated');
+      notifyOrderUpdated();
+      res.json({ order: hydratedOrder(db, orderId) });
+    } catch (error) {
+      sendOfferRouteFailure(req, res, error, committed);
+    }
+  }),
+);
+
+// DELETE /api/orders/:id/coupons/:code — takes a coupon code off an open order.
+router.delete(
+  '/:id/coupons/:code',
+  orderWriteRateLimit,
+  requirePermission('orders.coupon.apply'),
+  asyncHandler(async (req: Request, res: Response) => {
+    let committed = false;
+    try {
+      const db = getDatabase();
+      const orderId = String(req.params.id);
+      const actorUserId = requestActorId(req);
+      const code = normalizeCouponCode(String(req.params.code)) ?? String(req.params.code);
+      assertOffersEditable(db, orderId);
+      withTxn(() => {
+        assertOffersEditable(db, orderId);
+        if (!removeOrderCoupon(db, orderId, code)) return;
+        repriceOrder(db, orderId, { at: now(), actorUserId });
+        recordOrderAudit(db, {
+          orderId,
+          actorUserId,
+          action: 'coupon_removed',
+          details: { code },
         });
       });
       committed = true;

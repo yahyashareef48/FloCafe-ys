@@ -70,6 +70,7 @@ import {
   manualDiscountBlockedByOffers,
   syncBillOfferDiscounts,
 } from '../services/order-offers';
+import { countOrderOfferUsage } from '../services/offer-usage';
 import {
   chargeIdsAfterToggle,
   getChargeDefinitions,
@@ -2457,6 +2458,7 @@ export function syncUnpaidBillsForOrder(
         db.prepare(
           `UPDATE bills SET payment_status = 'paid', paid_at = ?, updated_at = ? WHERE id = ?`,
         ).run(now(), now(), bill.id);
+        countOrderOfferUsage(db, bill.order_id, now());
       }
     } else if (zeroClosed) {
       db.prepare(
@@ -3499,6 +3501,7 @@ export function completeExactBalanceSettlement(
   db.prepare(
     `UPDATE bills SET payment_status = 'paid', paid_at = COALESCE(paid_at, ?), balance = 0, updated_at = ? WHERE id = ?`,
   ).run(changedAt, changedAt, billId);
+  countOrderOfferUsage(db, bill.order_id, changedAt);
 
   const updatedBill = db.prepare('SELECT * FROM bills WHERE id = ?').get(billId) as any;
   if (!updatedBill) return null;
@@ -3695,6 +3698,7 @@ function applyPaymentBatch(
       db.prepare(
         `UPDATE bills SET payment_status = 'paid', paid_at = COALESCE(paid_at, ?), balance = 0, updated_at = ? WHERE id = ?`,
       ).run(changedAt, changedAt, billId);
+      countOrderOfferUsage(db, bill.order_id, changedAt);
     }
     const unpaidSibling = db
       .prepare(
@@ -3853,6 +3857,7 @@ function applyPaymentBatch(
   );
   let loyaltyPointsEarned = 0;
   if (paymentStatus === 'paid') {
+    countOrderOfferUsage(db, bill.order_id, changedAt);
     const unpaidSibling = db
       .prepare(
         `SELECT 1 FROM bills WHERE order_id = ? AND id != ? AND payment_status NOT IN ('paid', 'refunded', 'partially_refunded') LIMIT 1`,

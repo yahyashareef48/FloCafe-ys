@@ -13,6 +13,7 @@ import {
   type AppliedOffer,
   type EvaluateResult,
   type OfferAllocation,
+  type OfferCustomer,
   type OfferDefinition,
   type OfferLineInput,
   type OfferLocalInstant,
@@ -21,6 +22,7 @@ import {
 } from '../../shared/offers';
 import { priceLine } from './order-pricing';
 import { calculateItemTax, type Customer, type TenantInfo } from './tax';
+import { checkCouponCodes, couponOfferIds, type RejectedCoupon } from './offer-coupons';
 
 type Database = ReturnType<typeof getDatabase>;
 
@@ -191,8 +193,44 @@ export interface OffersSnapshot {
   offers: Record<string, OfferDefinition>;
   manual_offer_ids: string[];
   suppressed_offer_ids: string[];
+  /** Codes the order holds, validated when they were added. */
+  coupon_codes: string[];
+  /** What the order counted when its first bill was paid; present means counted. */
+  usage?: OfferUsageRecord;
   /** The manual delivery charge a "free delivery" waiver zeroed, restored if the waiver lapses. */
   waived_delivery_charge?: number;
+}
+
+export interface OfferUsageRecord {
+  business_date: string;
+  coupons: string[];
+  /** Per offer id: engine applications and the item quantity it touched. */
+  offers: Record<string, { applications: number; units: number }>;
+  /** Set once a full refund has given the counts back. */
+  released?: true;
+}
+
+function parseUsage(raw: unknown): OfferUsageRecord | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const record = raw as Record<string, unknown>;
+  if (typeof record.business_date !== 'string') return undefined;
+  const offers: OfferUsageRecord['offers'] = {};
+  if (record.offers && typeof record.offers === 'object') {
+    for (const [id, value] of Object.entries(record.offers as Record<string, unknown>)) {
+      const entry = (value ?? {}) as Record<string, unknown>;
+      offers[id] = {
+        applications: Math.max(0, Number(entry.applications) || 0),
+        units: Math.max(0, Number(entry.units) || 0),
+      };
+    }
+  }
+  const usage: OfferUsageRecord = {
+    business_date: record.business_date,
+    coupons: stringList(record.coupons),
+    offers,
+  };
+  if (record.released === true) usage.released = true;
+  return usage;
 }
 
 function stringList(raw: unknown): string[] {
@@ -202,7 +240,12 @@ function stringList(raw: unknown): string[] {
 }
 
 export function parseOffersSnapshot(raw: unknown, decimals: number): OffersSnapshot {
-  const snapshot: OffersSnapshot = { offers: {}, manual_offer_ids: [], suppressed_offer_ids: [] };
+  const snapshot: OffersSnapshot = {
+    offers: {},
+    manual_offer_ids: [],
+    suppressed_offer_ids: [],
+    coupon_codes: [],
+  };
   if (typeof raw !== 'string' || raw === '') return snapshot;
   let parsed: Record<string, unknown>;
   try {
@@ -218,6 +261,9 @@ export function parseOffersSnapshot(raw: unknown, decimals: number): OffersSnaps
   }
   snapshot.manual_offer_ids = stringList(parsed.manual_offer_ids);
   snapshot.suppressed_offer_ids = stringList(parsed.suppressed_offer_ids);
+  snapshot.coupon_codes = stringList(parsed.coupon_codes);
+  const usage = parseUsage(parsed.usage);
+  if (usage) snapshot.usage = usage;
   const waived = Number(parsed.waived_delivery_charge);
   if (Number.isFinite(waived) && waived > 0) snapshot.waived_delivery_charge = waived;
   return snapshot;
@@ -228,6 +274,8 @@ function isEmptySnapshot(snapshot: OffersSnapshot): boolean {
     Object.keys(snapshot.offers).length === 0 &&
     snapshot.manual_offer_ids.length === 0 &&
     snapshot.suppressed_offer_ids.length === 0 &&
+    snapshot.coupon_codes.length === 0 &&
+    snapshot.usage === undefined &&
     snapshot.waived_delivery_charge === undefined
   );
 }
@@ -258,6 +306,102 @@ export function mergeOfferSelections(
     serializeOffersSnapshot(snapshot),
     orderId,
   );
+}
+
+export function writeOffersSnapshot(
+  db: Database,
+  orderId: number | string,
+  change: (snapshot: OffersSnapshot) => void,
+): OffersSnapshot | null {
+  const row = db.prepare('SELECT offers_snapshot_json FROM orders WHERE id = ?').get(orderId) as
+    | { offers_snapshot_json: string | null }
+    | undefined;
+  if (!row) return null;
+  const snapshot = parseOffersSnapshot(row.offers_snapshot_json, offerCurrencyDecimals());
+  change(snapshot);
+  db.prepare('UPDATE orders SET offers_snapshot_json = ? WHERE id = ?').run(
+    serializeOffersSnapshot(snapshot),
+    orderId,
+  );
+  return snapshot;
+}
+
+/** Store-local calendar date of a stored UTC timestamp, for coupon validity. */
+function localDateOf(at: string): string {
+  return (offerInstant(at, storeTimezone()) ?? { localDate: at.slice(0, 10) }).localDate;
+}
+
+/** Validates codes for an order and stores the ones that pass, before the order is repriced. */
+export function addOrderCoupons(
+  db: Database,
+  orderId: number | string,
+  codes: readonly string[],
+  at: string,
+): { added: string[]; rejected: RejectedCoupon[] } {
+  const row = db.prepare('SELECT offers_snapshot_json FROM orders WHERE id = ?').get(orderId) as
+    | { offers_snapshot_json: string | null }
+    | undefined;
+  const held = new Set(
+    parseOffersSnapshot(row?.offers_snapshot_json, offerCurrencyDecimals()).coupon_codes,
+  );
+  const { accepted, rejected } = checkCouponCodes(
+    db,
+    codes.filter((code) => !held.has(code.trim().toUpperCase())),
+    localDateOf(at),
+    orderId,
+  );
+  const added = [...accepted.keys()];
+  if (added.length > 0) {
+    writeOffersSnapshot(db, orderId, (snapshot) => {
+      snapshot.coupon_codes = [...snapshot.coupon_codes, ...added];
+    });
+  }
+  return { added, rejected };
+}
+
+/**
+ * After repricing: takes off the just-added codes whose offer did not apply and audits the rest.
+ * Returns the codes taken off.
+ */
+export function confirmOrderCoupons(
+  db: Database,
+  orderId: number | string,
+  added: readonly string[],
+  actorUserId: string,
+): RejectedCoupon[] {
+  if (added.length === 0) return [];
+  const offerIds = couponOfferIds(db, added);
+  const rejected: RejectedCoupon[] = [];
+  writeOffersSnapshot(db, orderId, (snapshot) => {
+    for (const code of added) {
+      const offerId = offerIds.get(code);
+      if (offerId && snapshot.offers[offerId]) {
+        recordOrderAudit(db, {
+          orderId,
+          actorUserId,
+          action: 'coupon_applied',
+          details: { code, offer_id: offerId, name: snapshot.offers[offerId].name },
+        });
+      } else {
+        rejected.push({ code, reason: 'conditions_not_met' });
+      }
+    }
+    snapshot.coupon_codes = snapshot.coupon_codes.filter(
+      (code) => !rejected.some((entry) => entry.code === code),
+    );
+  });
+  return rejected;
+}
+
+/** Takes a code off an order before it is repriced; false when the order did not hold it. */
+export function removeOrderCoupon(db: Database, orderId: number | string, code: string): boolean {
+  let removed = false;
+  writeOffersSnapshot(db, orderId, (snapshot) => {
+    const kept = snapshot.coupon_codes.filter((entry) => entry !== code);
+    removed = kept.length !== snapshot.coupon_codes.length;
+    snapshot.coupon_codes = kept;
+  });
+  return removed;
 }
 
 // ── Lines ───────────────────────────────────────────────────────────────────
@@ -336,7 +480,9 @@ export interface OfferPricingContext {
   definitions: OfferDefinition[];
   orderType: string;
   onlinePlatform: string | null;
+  customer?: OfferCustomer | null;
   manualOfferIds: string[];
+  couponOfferIds?: string[];
   suppressedOfferIds: string[];
   decimals: number;
   resolution: OfferResolution;
@@ -391,9 +537,9 @@ export function evaluateOfferPricing(
       context: {
         orderType: context.orderType,
         onlinePlatform: context.onlinePlatform,
-        customer: null,
+        customer: context.customer ?? null,
         manualOfferIds: context.manualOfferIds,
-        couponOfferIds: [],
+        couponOfferIds: context.couponOfferIds ?? [],
         suppressedOfferIds: context.suppressedOfferIds,
       },
       currencyDecimals: context.decimals,
@@ -790,6 +936,7 @@ export function applyOrderOffers(
     orderType: String(order.type || ''),
     onlinePlatform: order.online_platform ?? null,
     manualOfferIds: before.manual_offer_ids,
+    couponOfferIds: [...couponOfferIds(db, before.coupon_codes).values()],
     suppressedOfferIds: before.suppressed_offer_ids,
     decimals,
     resolution: settings.offers_resolution,
@@ -842,7 +989,9 @@ export function applyOrderOffers(
     offers: {},
     manual_offer_ids: before.manual_offer_ids,
     suppressed_offer_ids: before.suppressed_offer_ids,
+    coupon_codes: before.coupon_codes,
   };
+  if (before.usage) after.usage = before.usage;
   for (const offer of result.applied) {
     const definition = definitions.get(offer.offerId);
     if (definition) after.offers[offer.offerId] = definition;
@@ -953,6 +1102,7 @@ export function orderOfferFieldsFor(
         offers?: Record<string, { name?: string; kind?: string }>;
         manual_offer_ids?: unknown;
         suppressed_offer_ids?: unknown;
+        coupon_codes?: unknown;
       } = {};
       try {
         snapshot = order.offers_snapshot_json ? (JSON.parse(order.offers_snapshot_json) ?? {}) : {};
@@ -982,7 +1132,7 @@ export function orderOfferFieldsFor(
         offer_selections: {
           manual_offer_ids: stringList(snapshot.manual_offer_ids),
           suppressed_offer_ids: stringList(snapshot.suppressed_offer_ids),
-          coupon_codes: [],
+          coupon_codes: stringList(snapshot.coupon_codes),
         },
       });
     }

@@ -70,6 +70,7 @@ const OFFER_DISPLAY_CODES = [
   'approval_invalid',
   'not_permitted',
   'order_locked',
+  'coupon_rejected',
 ] as const;
 const PAYMENT_DISPLAY_CODES = [
   'transaction_reference_used',

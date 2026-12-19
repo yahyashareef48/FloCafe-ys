@@ -23,6 +23,15 @@ import {
 } from '../../shared/offers';
 import { shiftLocalDate } from '../../shared/offer-schedule';
 import { quoteOffersCart } from '../services/tax';
+import {
+  createCoupons,
+  listCoupons,
+  normalizeCouponCode,
+  readCoupon,
+  toCouponPayload,
+  type CouponRow,
+} from '../services/offer-coupons';
+import { toCsvRow } from '../lib/csv';
 
 const router = Router();
 const offerReadRateLimit = expressRateLimit({
@@ -347,6 +356,117 @@ router.put(
         return requireOffer(db, current.id);
       });
       res.json({ offer: toOfferRow(row, decimals, storeNow()) });
+    } catch (error) {
+      sendError(res, error);
+    }
+  },
+);
+
+function requireCouponOffer(db: ReturnType<typeof getDatabase>, id: string): StoredOfferRow {
+  const row = requireOffer(db, id);
+  requireEditable(row);
+  if (row.activation !== 'coupon') {
+    throw httpError(409, 'Only coupon offers take codes', { code: 'offer_not_coupon' });
+  }
+  return row;
+}
+
+router.get(
+  '/:id/coupons.csv',
+  offerReadRateLimit,
+  requirePermission('offers.manage'),
+  (req: Request, res: Response) => {
+    try {
+      const db = getDatabase();
+      const row = requireOffer(db, String(req.params.id));
+      const lines = [
+        toCsvRow([
+          'code',
+          'max_uses',
+          'uses_count',
+          'valid_from',
+          'valid_to',
+          'is_active',
+          'batch_id',
+          'created_at',
+        ]),
+        ...listCoupons(db, row.id).map((coupon) =>
+          toCsvRow([
+            coupon.code,
+            coupon.max_uses,
+            coupon.uses_count,
+            coupon.valid_from,
+            coupon.valid_to,
+            coupon.is_active,
+            coupon.batch_id,
+            coupon.created_at,
+          ]),
+        ),
+      ];
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="offer-codes-${row.id}.csv"`);
+      res.send(`${lines.join('\r\n')}\r\n`);
+    } catch (error) {
+      sendError(res, error);
+    }
+  },
+);
+
+router.get(
+  '/:id/coupons',
+  offerReadRateLimit,
+  requirePermission('offers.manage'),
+  (req: Request, res: Response) => {
+    try {
+      const db = getDatabase();
+      const row = requireOffer(db, String(req.params.id));
+      res.json({ coupons: listCoupons(db, row.id).map(toCouponPayload) });
+    } catch (error) {
+      sendError(res, error);
+    }
+  },
+);
+
+router.post(
+  '/:id/coupons',
+  offerWriteRateLimit,
+  requirePermission('offers.manage'),
+  (req: Request, res: Response) => {
+    try {
+      const db = getDatabase();
+      const coupons = withTxn(() => {
+        const row = requireCouponOffer(db, String(req.params.id));
+        return createCoupons(db, row.id, req.body, now());
+      });
+      res.status(201).json({ coupons: coupons.map(toCouponPayload) });
+    } catch (error) {
+      sendError(res, error);
+    }
+  },
+);
+
+router.patch(
+  '/coupons/:code',
+  offerWriteRateLimit,
+  requirePermission('offers.manage'),
+  (req: Request, res: Response) => {
+    try {
+      const db = getDatabase();
+      const isActive = req.body?.is_active;
+      if (typeof isActive !== 'boolean') {
+        throw httpError(400, 'is_active must be true or false', { code: 'invalid_coupon' });
+      }
+      const coupon = withTxn(() => {
+        const code = normalizeCouponCode(String(req.params.code));
+        const current = code ? readCoupon(db, code) : undefined;
+        if (!current) throw httpError(404, 'Code not found', { code: 'coupon_not_found' });
+        db.prepare('UPDATE offer_coupons SET is_active = ? WHERE code = ?').run(
+          isActive ? 1 : 0,
+          current.code,
+        );
+        return readCoupon(db, current.code) as CouponRow;
+      });
+      res.json({ coupon: toCouponPayload(coupon) });
     } catch (error) {
       sendError(res, error);
     }
