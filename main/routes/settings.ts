@@ -32,6 +32,8 @@ import {
 } from '../services/customer-display-tokens';
 import { requireMasterPin } from '../middleware/master-pin';
 import { resolveTaxIdFormat, validateTaxRegistrationNumber } from '../services/tax';
+import { readOffersSettings } from '../services/order-offers';
+import { OFFER_RESOLUTIONS } from '../../shared/offers';
 import { sendEvent, telemetry } from '../services/telemetry';
 import { readProductAnalyticsChoice, syncPostHogIdentity } from '../services/posthog';
 import {
@@ -689,6 +691,46 @@ router.put('/discount', requirePermission('settings.manage'), (req: Request, res
         s.discount_requires_approval === 'true' || s.discount_requires_approval === '1',
     });
   } catch (error: any) {
+    console.error('[API] Internal error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+router.get('/offers', requirePermission('settings.view'), (_req: Request, res: Response) => {
+  try {
+    res.json(readOffersSettings());
+  } catch (error) {
+    console.error('[API] Internal error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+router.put('/offers', requirePermission('settings.manage'), (req: Request, res: Response) => {
+  try {
+    const body = req.body || {};
+    const booleans = [
+      'offers_enabled',
+      'offers_allow_manual_discount',
+      'offers_remove_requires_pin',
+    ] as const;
+    for (const key of booleans) {
+      if (typeof body[key] !== 'boolean') {
+        return res.status(400).json({ error: `${key} must be true or false` });
+      }
+    }
+    if (!OFFER_RESOLUTIONS.includes(body.offers_resolution)) {
+      return res
+        .status(400)
+        .json({ error: `offers_resolution must be one of ${OFFER_RESOLUTIONS.join(', ')}` });
+    }
+    upsertSettings(getDatabase(), {
+      offers_enabled: String(body.offers_enabled),
+      offers_resolution: body.offers_resolution,
+      offers_allow_manual_discount: String(body.offers_allow_manual_discount),
+      offers_remove_requires_pin: String(body.offers_remove_requires_pin),
+    });
+    res.json(readOffersSettings());
+  } catch (error) {
     console.error('[API] Internal error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }

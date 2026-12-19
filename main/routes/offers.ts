@@ -1,0 +1,400 @@
+import { Router, Request, Response } from 'express';
+import expressRateLimit from 'express-rate-limit';
+import { randomUUID } from 'crypto';
+import { getDatabase, now, withTxn } from '../db';
+import { requireAnyPermission, requirePermission } from '../services/authorization';
+import { currentTime } from '../services/clock';
+import {
+  loadActiveOfferDefinitions,
+  offerCurrencyDecimals,
+  readOffersSettings,
+  storeTimezone,
+  type StoredOfferRow,
+} from '../services/order-offers';
+import {
+  MAX_OFFER_NAME_LENGTH,
+  OfferValidationError,
+  isScheduleActiveAt,
+  localInstantInTimezone,
+  normalizeOfferDefinition,
+  parseStoredOfferDefinition,
+  type OfferDefinition,
+  type OfferLocalInstant,
+} from '../../shared/offers';
+import { shiftLocalDate } from '../../shared/offer-schedule';
+
+const router = Router();
+const offerReadRateLimit = expressRateLimit({
+  windowMs: 60 * 1000,
+  limit: 240,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+const offerWriteRateLimit = expressRateLimit({
+  windowMs: 60 * 1000,
+  limit: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+type OfferState = 'live' | 'scheduled' | 'paused' | 'ended' | 'archived';
+
+function httpError(statusCode: number, message: string, extra: Record<string, unknown> = {}) {
+  return Object.assign(new Error(message), { statusCode, ...extra });
+}
+
+function sendError(res: Response, error: unknown): void {
+  if (error instanceof OfferValidationError) {
+    res.status(400).json({ error: error.message, code: 'invalid_offer', field: error.field });
+    return;
+  }
+  const failure = (error ?? {}) as { statusCode?: unknown; message?: string; code?: string; offer?: unknown };
+  const statusCode = typeof failure.statusCode === 'number' ? failure.statusCode : 500;
+  if (statusCode >= 500) console.error('[Offers] Internal error:', error);
+  const body: Record<string, unknown> = {
+    error: statusCode >= 500 ? 'Internal server error' : failure.message,
+  };
+  if (failure.code) body.code = failure.code;
+  if (failure.offer) body.offer = failure.offer;
+  res.status(statusCode).json(body);
+}
+
+function storedDefinition(row: StoredOfferRow, decimals: number): OfferDefinition {
+  const parsed = parseStoredOfferDefinition(row.definition_json, decimals);
+  if (parsed) return parsed;
+  // A row the current validator rejects is still shown, so the owner can archive or fix it.
+  return JSON.parse(row.definition_json) as OfferDefinition;
+}
+
+function offerState(
+  row: StoredOfferRow,
+  definition: OfferDefinition,
+  today: string,
+  liveNow: boolean,
+): OfferState {
+  if (row.status === 'archived') return 'archived';
+  if (row.status === 'paused') return 'paused';
+  if (liveNow) return 'live';
+  const { dateFrom, dateTo } = definition.schedule ?? {};
+  if (dateTo && today > dateTo) return 'ended';
+  if (dateFrom && today < dateFrom) return 'scheduled';
+  return 'live';
+}
+
+function toOfferRow(row: StoredOfferRow, decimals: number, at: OfferLocalInstant) {
+  const definition = storedDefinition(row, decimals);
+  let liveNow = false;
+  if (row.status === 'active') {
+    try {
+      liveNow = isScheduleActiveAt(definition.schedule, at);
+    } catch {
+      liveNow = false;
+    }
+  }
+  return {
+    id: row.id,
+    name: row.name,
+    kind: row.kind,
+    status: row.status,
+    activation: row.activation,
+    priority: row.priority,
+    combinable: row.combinable === 1,
+    starts_on: row.starts_on,
+    ends_on: row.ends_on,
+    revision: row.revision,
+    definition,
+    created_by: row.created_by,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    live_now: liveNow,
+    state: offerState(row, definition, at.localDate, liveNow),
+  };
+}
+
+function storeNow(): OfferLocalInstant {
+  return localInstantInTimezone(currentTime(), storeTimezone());
+}
+
+function readOffer(db: ReturnType<typeof getDatabase>, id: string): StoredOfferRow | undefined {
+  return db.prepare('SELECT * FROM offers WHERE id = ?').get(id) as StoredOfferRow | undefined;
+}
+
+function requireOffer(db: ReturnType<typeof getDatabase>, id: string): StoredOfferRow {
+  const row = readOffer(db, id);
+  if (!row) throw httpError(404, 'Offer not found', { code: 'offer_not_found' });
+  return row;
+}
+
+function requireEditable(row: StoredOfferRow): void {
+  if (row.status === 'archived') {
+    throw httpError(409, 'Archived offers are read-only', { code: 'offer_archived' });
+  }
+}
+
+/** The server owns `id` and `revision`; everything else comes from the client and is validated. */
+function normalizeForStorage(
+  raw: unknown,
+  id: string,
+  revision: number,
+  decimals: number,
+): OfferDefinition {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    throw new OfferValidationError('definition', 'must be an object');
+  }
+  return normalizeOfferDefinition({ ...(raw as Record<string, unknown>), id, revision }, decimals);
+}
+
+function insertOffer(
+  db: ReturnType<typeof getDatabase>,
+  definition: OfferDefinition,
+  status: StoredOfferRow['status'],
+  actorUserId: string,
+): void {
+  const at = now();
+  const json = JSON.stringify(definition);
+  db.prepare(`
+    INSERT INTO offers (id, name, kind, status, activation, priority, combinable, starts_on, ends_on,
+      revision, definition_json, created_by, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    definition.id,
+    definition.name,
+    definition.kind,
+    status,
+    definition.activation,
+    definition.priority,
+    definition.combinable ? 1 : 0,
+    definition.schedule.dateFrom ?? null,
+    definition.schedule.dateTo ?? null,
+    definition.revision,
+    json,
+    actorUserId,
+    at,
+    at,
+  );
+  db.prepare(
+    'INSERT INTO offer_revisions (offer_id, revision, definition_json, changed_by, changed_at) VALUES (?, ?, ?, ?, ?)',
+  ).run(definition.id, definition.revision, json, actorUserId, at);
+}
+
+function actorOf(req: Request): string {
+  return String((req as Request & { user?: { userId?: string } }).user?.userId || '');
+}
+
+router.get(
+  '/',
+  offerReadRateLimit,
+  requirePermission('offers.view'),
+  (_req: Request, res: Response) => {
+    try {
+      const db = getDatabase();
+      const decimals = offerCurrencyDecimals();
+      const at = storeNow();
+      const rows = db
+        .prepare('SELECT * FROM offers ORDER BY created_at DESC, id')
+        .all() as StoredOfferRow[];
+      res.json({ offers: rows.map((row) => toOfferRow(row, decimals, at)) });
+    } catch (error) {
+      sendError(res, error);
+    }
+  },
+);
+
+router.get(
+  '/active',
+  offerReadRateLimit,
+  requireAnyPermission('offers.view', 'pos.use', 'orders.create'),
+  (_req: Request, res: Response) => {
+    try {
+      const settings = readOffersSettings();
+      const timezone = storeTimezone();
+      const instant = currentTime();
+      const today = localInstantInTimezone(instant, timezone).localDate;
+      // A window that started yesterday can still be running after midnight.
+      const yesterday = shiftLocalDate(today, -1);
+      const definitions = settings.offers_enabled
+        ? loadActiveOfferDefinitions(getDatabase(), offerCurrencyDecimals()).filter(
+            (definition) =>
+              (!definition.schedule.dateFrom || definition.schedule.dateFrom <= today) &&
+              (!definition.schedule.dateTo || definition.schedule.dateTo >= yesterday),
+          )
+        : [];
+      res.json({
+        enabled: settings.offers_enabled,
+        server_now: instant.toISOString(),
+        timezone,
+        resolution: settings.offers_resolution,
+        definitions,
+      });
+    } catch (error) {
+      sendError(res, error);
+    }
+  },
+);
+
+router.get(
+  '/:id',
+  offerReadRateLimit,
+  requirePermission('offers.view'),
+  (req: Request, res: Response) => {
+    try {
+      const db = getDatabase();
+      const row = requireOffer(db, String(req.params.id));
+      const revisions = db
+        .prepare(
+          'SELECT revision, changed_by, changed_at FROM offer_revisions WHERE offer_id = ? ORDER BY revision DESC',
+        )
+        .all(row.id);
+      res.json({ offer: toOfferRow(row, offerCurrencyDecimals(), storeNow()), revisions });
+    } catch (error) {
+      sendError(res, error);
+    }
+  },
+);
+
+router.post(
+  '/',
+  offerWriteRateLimit,
+  requirePermission('offers.manage'),
+  (req: Request, res: Response) => {
+    try {
+      const db = getDatabase();
+      const decimals = offerCurrencyDecimals();
+      const definition = normalizeForStorage(req.body?.definition, randomUUID(), 1, decimals);
+      const row = withTxn(() => {
+        insertOffer(db, definition, 'active', actorOf(req));
+        return requireOffer(db, definition.id);
+      });
+      res.status(201).json({ offer: toOfferRow(row, decimals, storeNow()) });
+    } catch (error) {
+      sendError(res, error);
+    }
+  },
+);
+
+router.put(
+  '/:id',
+  offerWriteRateLimit,
+  requirePermission('offers.manage'),
+  (req: Request, res: Response) => {
+    try {
+      const db = getDatabase();
+      const decimals = offerCurrencyDecimals();
+      const expected = req.body?.expected_revision;
+      if (!Number.isSafeInteger(expected) || expected < 1) {
+        throw httpError(400, 'expected_revision must be a positive whole number', {
+          code: 'invalid_offer',
+        });
+      }
+      const row = withTxn(() => {
+        const current = requireOffer(db, String(req.params.id));
+        requireEditable(current);
+        if (current.revision !== expected) {
+          throw httpError(409, 'The offer was changed by someone else', {
+            code: 'revision_conflict',
+            offer: toOfferRow(current, decimals, storeNow()),
+          });
+        }
+        const definition = normalizeForStorage(
+          req.body?.definition,
+          current.id,
+          current.revision + 1,
+          decimals,
+        );
+        const at = now();
+        const json = JSON.stringify(definition);
+        db.prepare(`
+          UPDATE offers SET name = ?, kind = ?, activation = ?, priority = ?, combinable = ?, starts_on = ?,
+            ends_on = ?, revision = ?, definition_json = ?, updated_at = ?
+          WHERE id = ?
+        `).run(
+          definition.name,
+          definition.kind,
+          definition.activation,
+          definition.priority,
+          definition.combinable ? 1 : 0,
+          definition.schedule.dateFrom ?? null,
+          definition.schedule.dateTo ?? null,
+          definition.revision,
+          json,
+          at,
+          current.id,
+        );
+        db.prepare(
+          'INSERT INTO offer_revisions (offer_id, revision, definition_json, changed_by, changed_at) VALUES (?, ?, ?, ?, ?)',
+        ).run(current.id, definition.revision, json, actorOf(req), at);
+        return requireOffer(db, current.id);
+      });
+      res.json({ offer: toOfferRow(row, decimals, storeNow()) });
+    } catch (error) {
+      sendError(res, error);
+    }
+  },
+);
+
+const STATUS_ACTIONS: Record<
+  'pause' | 'resume' | 'archive',
+  { from: StoredOfferRow['status'][]; to: StoredOfferRow['status'] }
+> = {
+  pause: { from: ['active', 'paused'], to: 'paused' },
+  resume: { from: ['active', 'paused'], to: 'active' },
+  archive: { from: ['active', 'paused', 'archived'], to: 'archived' },
+};
+
+for (const action of Object.keys(STATUS_ACTIONS) as (keyof typeof STATUS_ACTIONS)[]) {
+  router.post(
+    `/:id/${action}`,
+    offerWriteRateLimit,
+    requirePermission('offers.manage'),
+    (req: Request, res: Response) => {
+      try {
+        const db = getDatabase();
+        const row = withTxn(() => {
+          const current = requireOffer(db, String(req.params.id));
+          if (action !== 'archive') requireEditable(current);
+          const { to } = STATUS_ACTIONS[action];
+          if (current.status !== to) {
+            const at = now();
+            db.prepare(
+              'UPDATE offers SET status = ?, updated_at = ?, archived_at = ? WHERE id = ?',
+            ).run(to, at, to === 'archived' ? at : null, current.id);
+          }
+          return requireOffer(db, current.id);
+        });
+        res.json({ offer: toOfferRow(row, offerCurrencyDecimals(), storeNow()) });
+      } catch (error) {
+        sendError(res, error);
+      }
+    },
+  );
+}
+
+router.post(
+  '/:id/duplicate',
+  offerWriteRateLimit,
+  requirePermission('offers.manage'),
+  (req: Request, res: Response) => {
+    try {
+      const db = getDatabase();
+      const decimals = offerCurrencyDecimals();
+      const row = withTxn(() => {
+        const source = requireOffer(db, String(req.params.id));
+        const copyName = `${source.name} (copy)`.slice(0, MAX_OFFER_NAME_LENGTH);
+        const definition = normalizeForStorage(
+          { ...storedDefinition(source, decimals), name: copyName },
+          randomUUID(),
+          1,
+          decimals,
+        );
+        // A copy starts paused so it never doubles up with its source before the owner edits it.
+        insertOffer(db, definition, 'paused', actorOf(req));
+        return requireOffer(db, definition.id);
+      });
+      res.status(201).json({ offer: toOfferRow(row, decimals, storeNow()) });
+    } catch (error) {
+      sendError(res, error);
+    }
+  },
+);
+
+export const offerRoutes = router;
