@@ -29,6 +29,7 @@ import {
 const WIPED = [
   'orders',
   'order_items',
+  'order_item_offers',
   'order_audit_log',
   'bills',
   'refunds',
@@ -46,7 +47,18 @@ const WIPED = [
   'sequences',
   'local_diagnostics',
 ];
-const KEPT = ['users', 'categories', 'products', 'supplies', 'tables', 'expense_categories'];
+const KEPT = [
+  'users',
+  'categories',
+  'products',
+  'supplies',
+  'tables',
+  'expense_categories',
+  'offers',
+  'offer_revisions',
+  'offer_coupons',
+  'offer_daily_usage',
+];
 
 function count(table: string): number {
   return (getDatabase().prepare(`SELECT COUNT(*) AS c FROM ${table}`).get() as { c: number }).c;
@@ -88,6 +100,21 @@ function seed(): void {
   ).run();
   db.prepare(
     "INSERT INTO order_audit_log (order_id, order_item_id, actor_user_id, action) VALUES (1, 1, 'u1', 'created')",
+  ).run();
+  db.prepare(
+    "INSERT INTO offers (id, name, kind, definition_json, created_at, updated_at) VALUES ('o1', 'Happy hour', 'item_discount', '{}', ?, ?)",
+  ).run(at, at);
+  db.prepare(
+    "INSERT INTO offer_revisions (offer_id, revision, definition_json, changed_at) VALUES ('o1', 1, '{}', ?)",
+  ).run(at);
+  db.prepare(
+    "INSERT INTO offer_coupons (code, offer_id, uses_count, created_at) VALUES ('SAVE10', 'o1', 3, ?)",
+  ).run(at);
+  db.prepare(
+    "INSERT INTO offer_daily_usage (offer_id, business_date, units, applications) VALUES ('o1', '2026-10-24', 2, 1)",
+  ).run();
+  db.prepare(
+    "INSERT INTO order_item_offers (order_item_id, order_id, offer_id, offer_revision, offer_name, amount) VALUES (1, 1, 'o1', 1, 'Happy hour', 1)",
   ).run();
   db.prepare(
     "INSERT INTO bills (id, bill_number, order_id, total, paid_amount, payment_status) VALUES (1, 'B-1', 1, 4, 4, 'paid')",

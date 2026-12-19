@@ -7805,6 +7805,105 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
       }
     },
   },
+  {
+    version: 121,
+    name: 'add_offers',
+    up: () => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS offers (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused', 'archived')),
+          activation TEXT NOT NULL DEFAULT 'auto' CHECK (activation IN ('auto', 'manual', 'coupon')),
+          priority INTEGER NOT NULL DEFAULT 0,
+          combinable INTEGER NOT NULL DEFAULT 0,
+          starts_on TEXT,
+          ends_on TEXT,
+          revision INTEGER NOT NULL DEFAULT 1,
+          definition_json TEXT NOT NULL,
+          created_by TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          archived_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_offers_status ON offers(status);
+
+        CREATE TABLE IF NOT EXISTS offer_revisions (
+          offer_id TEXT NOT NULL,
+          revision INTEGER NOT NULL,
+          definition_json TEXT NOT NULL,
+          changed_by TEXT,
+          changed_at TEXT NOT NULL,
+          PRIMARY KEY (offer_id, revision)
+        );
+
+        CREATE TABLE IF NOT EXISTS order_item_offers (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          order_item_id INTEGER NOT NULL,
+          order_id INTEGER NOT NULL,
+          offer_id TEXT NOT NULL,
+          offer_revision INTEGER NOT NULL,
+          offer_name TEXT NOT NULL,
+          amount REAL NOT NULL DEFAULT 0,
+          free_qty REAL NOT NULL DEFAULT 0,
+          FOREIGN KEY (order_item_id) REFERENCES order_items(id) ON DELETE CASCADE,
+          FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_order_item_offers_order_id ON order_item_offers(order_id);
+        CREATE INDEX IF NOT EXISTS idx_order_item_offers_order_item_id ON order_item_offers(order_item_id);
+        CREATE INDEX IF NOT EXISTS idx_order_item_offers_offer_id ON order_item_offers(offer_id);
+
+        CREATE TABLE IF NOT EXISTS offer_coupons (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          code TEXT NOT NULL UNIQUE COLLATE NOCASE,
+          offer_id TEXT NOT NULL,
+          max_uses INTEGER,
+          uses_count INTEGER NOT NULL DEFAULT 0,
+          valid_from TEXT,
+          valid_to TEXT,
+          is_active INTEGER NOT NULL DEFAULT 1,
+          batch_id TEXT,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_offer_coupons_offer_id ON offer_coupons(offer_id);
+
+        CREATE TABLE IF NOT EXISTS offer_daily_usage (
+          offer_id TEXT NOT NULL,
+          business_date TEXT NOT NULL,
+          units REAL NOT NULL DEFAULT 0,
+          applications INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (offer_id, business_date)
+        );
+      `);
+
+      const addColumn = (table: string, name: string, definition: string): boolean => {
+        if (getColumns(db, table).includes(name)) return false;
+        db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${definition}`);
+        return true;
+      };
+      addColumn('order_items', 'offer_discount_amount', 'REAL NOT NULL DEFAULT 0');
+      // Every discount stored before offers existed was keyed in by staff.
+      if (addColumn('order_items', 'manual_discount_amount', 'REAL NOT NULL DEFAULT 0')) {
+        db.exec('UPDATE order_items SET manual_discount_amount = COALESCE(discount_amount, 0)');
+      }
+      if (addColumn('order_items', 'offer_priced_at', 'TEXT')) {
+        db.exec('UPDATE order_items SET offer_priced_at = created_at');
+      }
+      addColumn('orders', 'offers_snapshot_json', 'TEXT');
+      addColumn('orders', 'offer_discount_amount', 'REAL NOT NULL DEFAULT 0');
+      addColumn('bills', 'offer_discount_amount', 'REAL NOT NULL DEFAULT 0');
+      addColumn('held_orders', 'offer_selections_json', 'TEXT');
+      addColumn('customers', 'birthday', 'TEXT');
+      addColumn('customers', 'tags', 'TEXT');
+      addColumn('cash_closures', 'discounts_json', 'TEXT');
+
+      insertSettingIfMissing('offers_enabled', 'false');
+      insertSettingIfMissing('offers_resolution', 'best_for_customer');
+      insertSettingIfMissing('offers_allow_manual_discount', 'true');
+      insertSettingIfMissing('offers_remove_requires_pin', 'true');
+    },
+  },
 ];
 
 function syncBackupBeforeMigration(fromVersion: number, toVersion: number): void {

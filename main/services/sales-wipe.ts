@@ -44,6 +44,7 @@ const WIPED_TABLES = [
   'loyalty_ledger',
   'order_audit_log',
   'order_item_addons',
+  'order_item_offers',
   'order_items',
   'orders',
   'order_idempotency',
