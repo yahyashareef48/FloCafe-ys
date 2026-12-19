@@ -1030,19 +1030,20 @@ day-boundary rules.
 ### GET `/api/reports/daily-sales/export`
 
 Owner-only daily sales export for one tenant business date. Returns either a single XLSX workbook
-(`Summary`, `Items`, and `Payments` sheets) or one part of a three-file CSV set. Accounting and row
-grouping live entirely in `buildDailySalesExportDataset`; the endpoint only serializes and sets
-headers. See [daily sales export](daily-sales-export.md) for the full reconciliation contract, the
-summary metric field order, and the Items and Payments columns.
+(`Summary`, `Items`, and `Payments` sheets, plus `Offers` while offers are enabled) or one part of
+the CSV set. Accounting and row grouping live entirely in `buildDailySalesExportDataset`; the
+endpoint only serializes and sets headers. See [daily sales export](daily-sales-export.md) for the
+full reconciliation contract, the summary metric field order, and the Items, Payments and Offers
+columns.
 
-| Param    | Values                            | Notes                                                                         |
-| -------- | --------------------------------- | ----------------------------------------------------------------------------- |
-| `date`   | `YYYY-MM-DD`                      | Tenant business date; defaults to the current business date.                  |
-| `format` | `xlsx` or `csv`                   | Required. Any other value returns `400`.                                      |
-| `part`   | `summary`, `items`, or `payments` | Required when `format=csv`; ignored for `xlsx`. Missing on CSV returns `400`. |
+| Param    | Values                                      | Notes                                                                         |
+| -------- | ------------------------------------------- | ----------------------------------------------------------------------------- |
+| `date`   | `YYYY-MM-DD`                                | Tenant business date; defaults to the current business date.                  |
+| `format` | `xlsx` or `csv`                             | Required. Any other value returns `400`.                                      |
+| `part`   | `summary`, `items`, `payments`, or `offers` | Required when `format=csv`; ignored for `xlsx`. Missing on CSV returns `400`. |
 
 - `format=xlsx` returns `200` with `Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` and `Content-Disposition: attachment; filename="daily-sales-YYYY-MM-DD.xlsx"`. Money cells are numeric with a currency-fraction-digit number format; the workbook holds no formulas.
-- `format=csv` returns `text/csv` for the requested `part` (`summary` has header `metric,value`; `items` and `payments` use the column headers in [daily sales export](daily-sales-export.md#file-formats)).
+- `format=csv` returns `text/csv` for the requested `part` (`summary` has header `metric,value`; `items`, `payments` and `offers` use the column headers in [daily sales export](daily-sales-export.md#file-formats)).
 
 Errors: `400` for an invalid `format` or a CSV without `part`; `401` unauthenticated; `403` non-owner;
 `409` for a concurrent-write conflict; `500` otherwise. CSV cells that would start with `=`, `+`,

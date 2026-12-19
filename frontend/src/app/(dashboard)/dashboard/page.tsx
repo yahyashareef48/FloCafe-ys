@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAuthStore } from '@/store/auth';
+import { offersEnabledNow } from '@/store/offers-enabled';
 import api from '@/lib/api';
 import {
   ArrowDownRight,
@@ -398,8 +399,12 @@ export default function DashboardPage() {
         downloadBlob(res.data as Blob, `daily-sales-${selectedDate}.xlsx`);
         return;
       }
-      toast(t('exportCsvStarted'));
-      for (const part of ['summary', 'items', 'payments'] as const) {
+      const withOffers = await offersEnabledNow();
+      toast(t(withOffers ? 'exportCsvStartedWithOffers' : 'exportCsvStarted'));
+      const parts = withOffers
+        ? (['summary', 'items', 'payments', 'offers'] as const)
+        : (['summary', 'items', 'payments'] as const);
+      for (const part of parts) {
         const res = await api.get('/reports/daily-sales/export', {
           params: { date: selectedDate, format: 'csv', part },
           responseType: 'blob',

@@ -450,7 +450,8 @@
     "costUnknown": "Kostprijs onbekend",
     "partialCost": "Gedeeltelijke kostprijs",
     "ingredientCostLabel": "Kostprijs: {amount}",
-    "profitMarginLabel": "Winst: {profit} ({margin})"
+    "profitMarginLabel": "Winst: {profit} ({margin})",
+    "exportCsvStartedWithOffers": "Samenvatting, artikelen, betalingen en aanbiedingen CSV bestanden downloaden…"
   },
   "expenses": {
     "addTitle": "Onkost toevoegen",

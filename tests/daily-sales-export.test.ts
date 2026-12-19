@@ -4,8 +4,8 @@
  * Covers:
  *  - Role gating: owner OK, manager/cashier 403.
  *  - Validation: bad format → 400; csv without part → 400.
- *  - XLSX: Summary + Items + Payments sheets, Content-Disposition filename.
- *  - CSV: separate summary/items/payments files; formula-neutralized cells.
+ *  - XLSX: Summary + Items + Payments sheets (+ Offers while offers are on), filename.
+ *  - CSV: separate summary/items/payments(/offers) files; formula-neutralized cells.
  *  - Reconciliation identities from the approved contract.
  *
  * Usage: node tests/run-electron-node-test.cjs tests/daily-sales-export.test.ts
@@ -823,6 +823,209 @@ async function main() {
         .filter(([k]) => k.startsWith('payment_'))
         .reduce((s, [, v]) => s + Number(v), 0);
       assert(Math.abs(finalPaymentSum - finalNet) < 1e-9, 'final Σ payment totals = net_collected');
+    }
+
+    console.log('\n─── Offers: columns, sheet and identity ───');
+    {
+      const offerDate = '2026-09-20';
+      const offerAt = dbTimestamp(new Date(`${offerDate}T12:00:00Z`));
+      const insertOrder = db.prepare(`
+        INSERT INTO orders (order_number, user_id, type, status, subtotal, total, created_at, updated_at, completed_at)
+        VALUES (?, 'owner-test-001', 'takeaway', 'completed', ?, ?, ?, ?, ?)
+      `);
+      const insertItem = db.prepare(`
+        INSERT INTO order_items (order_id, product_id, product_name, quantity, unit_price, subtotal,
+          discount_amount, offer_discount_amount, manual_discount_amount, tax_amount, total, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+      `);
+      const insertAllocation = db.prepare(`
+        INSERT INTO order_item_offers (order_item_id, order_id, offer_id, offer_revision, offer_name, amount, free_qty)
+        VALUES (?, ?, ?, 1, ?, ?, 0)
+      `);
+      const insertBill = db.prepare(`
+        INSERT INTO bills (bill_number, order_id, subtotal, total, paid_amount, balance, payment_status,
+          payment_details, paid_at, discount_amount, offer_discount_amount, split_group_id, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, 0, 'paid', ?, ?, ?, ?, ?, ?, ?)
+      `);
+      const orderId = (number: string, amount: number) =>
+        Number(insertOrder.run(number, amount, amount, offerAt, offerAt, offerAt).lastInsertRowid);
+      const line = (
+        order: number,
+        product: 'prod-dse' | 'prod-dse2',
+        qty: number,
+        gross: number,
+        offer: number,
+        manual: number,
+        status = 'ready',
+      ) => {
+        const net = gross - offer - manual;
+        return Number(
+          insertItem.run(
+            order,
+            product,
+            product === 'prod-dse' ? 'Latte' : 'Mocha',
+            qty,
+            gross / qty,
+            net,
+            offer + manual,
+            offer,
+            manual,
+            net,
+            status,
+            offerAt,
+            offerAt,
+          ).lastInsertRowid,
+        );
+      };
+      const bill = (
+        number: string,
+        order: number,
+        amount: number,
+        manualOrder: number,
+        offer: number,
+        splitGroup: string | null,
+      ) =>
+        Number(
+          insertBill.run(
+            number,
+            order,
+            amount,
+            amount,
+            amount,
+            JSON.stringify([{ method: 'cash', amount, timestamp: offerAt }]),
+            offerAt,
+            manualOrder,
+            offer,
+            splitGroup,
+            offerAt,
+            offerAt,
+          ).lastInsertRowid,
+        );
+
+      // Whole bill: Latte 2 × 10 with Happy hour 4 and a manual 1; Mocha with two offers.
+      const orderA = orderId('ORD-OFFER-A', 25);
+      const latteA = line(orderA, 'prod-dse', 2, 20, 4, 1);
+      insertAllocation.run(latteA, orderA, 'offer-happy', 'Happy hour', 4);
+      const mochaA = line(orderA, 'prod-dse2', 1, 15, 3, 0);
+      insertAllocation.run(mochaA, orderA, 'offer-happy', 'Happy hour', 1);
+      insertAllocation.run(mochaA, orderA, 'offer-combo', 'Combo', 2);
+      // Excluded lines keep their allocation rows; the item filter must drop them.
+      const adjustment = line(orderA, 'prod-dse', -1, -10, -2, 0, 'void_adjustment');
+      insertAllocation.run(adjustment, orderA, 'offer-happy', 'Happy hour', -2);
+      const cancelled = line(orderA, 'prod-dse', 1, 10, 5, 0, 'cancelled');
+      insertAllocation.run(cancelled, orderA, 'offer-happy', 'Happy hour', 5);
+      bill('B-OFFER-A', orderA, 25, 2, 7, null);
+
+      // Split checks: one Latte line of 2 with Happy hour 6, one unit on each check.
+      const orderB = orderId('ORD-OFFER-B', 14);
+      const latteB = line(orderB, 'prod-dse', 2, 20, 6, 0);
+      insertAllocation.run(latteB, orderB, 'offer-happy', 'Happy Hour', 6);
+      for (const number of ['B-OFFER-B1', 'B-OFFER-B2']) {
+        const billId = bill(number, orderB, 7, 0, 3, 'split-offer-b');
+        db.prepare(
+          'INSERT INTO bill_items (bill_id, order_item_id, quantity) VALUES (?, ?, 1)',
+        ).run(billId, latteB);
+      }
+
+      const exportUrl = (query: string) =>
+        `${baseUrl}/api/reports/daily-sales/export?date=${offerDate}&${query}`;
+      const csvRows = async (part: string) => {
+        const res = await fetch(exportUrl(`format=csv&part=${part}`), { headers: authHeader });
+        assertEqual(res.status, 200, `offers day ${part} csv → 200`);
+        const [header, ...rows] = (await res.text()).trim().split('\n');
+        const columns = header.split(',');
+        return {
+          columns,
+          rows: rows.map((row) => {
+            const cells = row.split(',');
+            return Object.fromEntries(columns.map((column, index) => [column, cells[index]]));
+          }),
+          disposition: res.headers.get('content-disposition') || '',
+        };
+      };
+      const sheetNames = async () => {
+        const res = await fetch(exportUrl('format=xlsx'), { headers: authHeader });
+        const workbook = new ExcelJS.Workbook();
+        await workbook.xlsx.load(Buffer.from(await res.arrayBuffer()));
+        return { names: workbook.worksheets.map((sheet: any) => sheet.name), workbook };
+      };
+      const baseItemHeader =
+        'product_id,product_name,product_sku,quantity,gross_item_sales,item_discounts,net_item_sales,tax_amount,ingredient_cost,profit,margin_percent,cost_status';
+
+      // Offers off (the default): the export keeps today's columns and sheets.
+      const offItems = await csvRows('items');
+      assertEqual(offItems.columns.join(','), baseItemHeader, 'offers off: items header unchanged');
+      const offSheets = await sheetNames();
+      assertEqual(
+        offSheets.names.join(','),
+        'Summary,Items,Payments',
+        'offers off: workbook keeps three sheets',
+      );
+
+      db.prepare("UPDATE settings SET value = 'true' WHERE key = 'offers_enabled'").run();
+      try {
+        const items = await csvRows('items');
+        assertEqual(
+          items.columns.join(','),
+          baseItemHeader.replace(
+            'item_discounts,',
+            'item_discounts,offer_discounts,manual_item_discounts,',
+          ),
+          'offers on: the offer split follows item_discounts',
+        );
+        const latte = items.rows.find((row) => row.product_id === 'prod-dse')!;
+        const mocha = items.rows.find((row) => row.product_id === 'prod-dse2')!;
+        assertEqual(Number(latte.offer_discounts), 10, 'Latte offer_discounts = 4 + split 3 + 3');
+        assertEqual(Number(latte.manual_item_discounts), 1, 'Latte manual_item_discounts = 1');
+        assertEqual(Number(latte.item_discounts), 11, 'Latte item_discounts = 11');
+        assertEqual(Number(mocha.offer_discounts), 3, 'Mocha offer_discounts = 3');
+        const sum = (rows: Array<Record<string, string>>, column: string) =>
+          rows.reduce((total, row) => total + Number(row[column]), 0);
+        assert(
+          Math.abs(
+            sum(items.rows, 'offer_discounts') +
+              sum(items.rows, 'manual_item_discounts') -
+              sum(items.rows, 'item_discounts'),
+          ) < 1e-9,
+          'Σ offer + Σ manual item = Σ item_discounts',
+        );
+
+        const offers = await csvRows('offers');
+        assertIncludes(
+          offers.disposition,
+          `daily-sales-${offerDate}-offers.csv`,
+          'offers csv filename',
+        );
+        assertEqual(
+          offers.columns.join(','),
+          'offer_id,offer,applications,units,discount',
+          'offers csv header',
+        );
+        assertEqual(offers.rows.length, 2, 'one row per offer');
+        const happy = offers.rows.find((row) => row.offer_id === 'offer-happy')!;
+        const combo = offers.rows.find((row) => row.offer_id === 'offer-combo')!;
+        assertEqual(happy.offer, 'Happy Hour', 'a renamed offer reports under its latest name');
+        assertEqual(Number(happy.applications), 2, 'Happy hour applied on 2 orders');
+        assertEqual(Number(happy.units), 5, 'Happy hour units: 2 + 1 + 1 + 1 (split)');
+        assertEqual(Number(happy.discount), 11, 'Happy hour discount: 4 + 1 + 3 + 3');
+        assertEqual(Number(combo.applications), 1, 'Combo applied on 1 order');
+        assertEqual(Number(combo.discount), 2, 'Combo discount 2');
+        assert(
+          Math.abs(sum(offers.rows, 'discount') - sum(items.rows, 'offer_discounts')) < 1e-9,
+          'Σ Offers discount = Σ items offer_discounts',
+        );
+
+        const onSheets = await sheetNames();
+        assertEqual(
+          onSheets.names.join(','),
+          'Summary,Items,Payments,Offers',
+          'offers on: workbook adds the Offers sheet',
+        );
+        const offersSheet = onSheets.workbook.getWorksheet('Offers');
+        assertEqual(offersSheet.rowCount, 3, 'Offers sheet has a header and two rows');
+      } finally {
+        db.prepare("UPDATE settings SET value = 'false' WHERE key = 'offers_enabled'").run();
+      }
     }
   } finally {
     server.close();

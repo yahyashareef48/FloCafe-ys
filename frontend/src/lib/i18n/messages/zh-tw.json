@@ -450,7 +450,8 @@
     "costUnknown": "成本未知",
     "partialCost": "部分已知成本",
     "ingredientCostLabel": "成本: {amount}",
-    "profitMarginLabel": "利潤: {profit} ({margin})"
+    "profitMarginLabel": "利潤: {profit} ({margin})",
+    "exportCsvStartedWithOffers": "正在下載彙總、明細、付款和優惠CSV檔案…"
   },
   "expenses": {
     "addTitle": "新增支出",

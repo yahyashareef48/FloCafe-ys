@@ -450,7 +450,8 @@
     "costUnknown": "Custo desconhecido",
     "partialCost": "Custo parcial",
     "ingredientCostLabel": "Custo: {amount}",
-    "profitMarginLabel": "Lucro: {profit} ({margin})"
+    "profitMarginLabel": "Lucro: {profit} ({margin})",
+    "exportCsvStartedWithOffers": "Baixando arquivos CSV de resumo, itens, pagamentos e ofertas…"
   },
   "expenses": {
     "addTitle": "Adicionar despesa",

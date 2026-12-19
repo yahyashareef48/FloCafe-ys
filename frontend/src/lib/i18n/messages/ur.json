@@ -450,7 +450,8 @@
     "costUnknown": "لاگت نامعلوم",
     "partialCost": "جزوی لاگت",
     "ingredientCostLabel": "لاگت: {amount}",
-    "profitMarginLabel": "منافع: {profit} ({margin})"
+    "profitMarginLabel": "منافع: {profit} ({margin})",
+    "exportCsvStartedWithOffers": "خلاصہ، آئٹمز، ادائیگیوں اور آفرز کی CSV فائلیں ڈاؤن لوڈ ہو رہی ہیں…"
   },
   "expenses": {
     "addTitle": "خرچ شامل کریں",

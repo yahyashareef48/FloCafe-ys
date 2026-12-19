@@ -450,7 +450,8 @@
     "costUnknown": "التكلفة غير معروفة",
     "partialCost": "تكلفة جزئية",
     "ingredientCostLabel": "التكلفة: {amount}",
-    "profitMarginLabel": "الربح: {profit} ({margin})"
+    "profitMarginLabel": "الربح: {profit} ({margin})",
+    "exportCsvStartedWithOffers": "جاري تنزيل ملفات CSV الخاصة بالملخص والعناصر والمدفوعات والعروض…"
   },
   "expenses": {
     "addTitle": "إضافة مصروف",

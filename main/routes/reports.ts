@@ -1418,13 +1418,16 @@ router.get(
         return res.status(400).json({ error: 'format must be xlsx or csv' });
       }
       const part =
-        req.query.part === 'summary' || req.query.part === 'items' || req.query.part === 'payments'
+        req.query.part === 'summary' ||
+        req.query.part === 'items' ||
+        req.query.part === 'payments' ||
+        req.query.part === 'offers'
           ? req.query.part
           : undefined;
       if (format === 'csv' && !part) {
-        return res
-          .status(400)
-          .json({ error: 'CSV export requires part=summary, part=items or part=payments' });
+        return res.status(400).json({
+          error: 'CSV export requires part=summary, part=items, part=payments or part=offers',
+        });
       }
 
       const dataset = buildDailySalesExportDataset(date);

@@ -450,7 +450,8 @@
     "costUnknown": "Chưa rõ giá vốn",
     "partialCost": "Giá vốn một phần",
     "ingredientCostLabel": "Giá vốn: {amount}",
-    "profitMarginLabel": "Lợi nhuận: {profit} ({margin})"
+    "profitMarginLabel": "Lợi nhuận: {profit} ({margin})",
+    "exportCsvStartedWithOffers": "Đang tải các tệp CSV tổng hợp, chi tiết, thanh toán và ưu đãi…"
   },
   "expenses": {
     "addTitle": "Thêm chi phí",

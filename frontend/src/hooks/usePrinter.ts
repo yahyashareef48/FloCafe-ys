@@ -16,7 +16,7 @@ import {
   type ReceiptOptions,
 } from '@/lib/printer/receipt-encoder';
 import { usePosSettingsStore } from '@/store/pos-settings';
-import { useOffersStore } from '@/store/offers';
+import { offersEnabledNow } from '@/store/offers-enabled';
 import { useAuthStore } from '@/store/auth';
 import {
   ensurePrintLanguagesLoaded,
@@ -169,10 +169,6 @@ interface PrinterState {
 }
 
 /** Bills print offer lines and "You saved" only while offers are on; an unknown state reads as off. */
-async function offersEnabledForPrint(): Promise<boolean> {
-  if (!useOffersStore.getState().active) await useOffersStore.getState().refreshActive();
-  return useOffersStore.getState().active?.enabled === true;
-}
 export const usePrinterStore = create<PrinterState>()(
   persist(
     (set, get) => ({
@@ -270,7 +266,7 @@ export const usePrinterStore = create<PrinterState>()(
             printerArabicShaping,
             printerTrimDecimals,
           } = usePosSettingsStore.getState();
-          const showSavings = await offersEnabledForPrint();
+          const showSavings = await offersEnabledNow();
           throwIfTenantChanged();
 
           const configuredPaperWidth: PaperWidth = printerPaperSize === 'thermal80' ? 80 : 58;
@@ -566,7 +562,7 @@ export const usePrinterStore = create<PrinterState>()(
             billShowTableNumber,
             billHighlightToken,
           } = usePosSettingsStore.getState();
-          const showSavings = await offersEnabledForPrint();
+          const showSavings = await offersEnabledNow();
           throwIfTenantChanged();
           const configuredPaperWidth: PaperWidth = printerPaperSize === 'thermal80' ? 80 : 58;
           const taxBillColumns = columnsForConfiguredPrinter(

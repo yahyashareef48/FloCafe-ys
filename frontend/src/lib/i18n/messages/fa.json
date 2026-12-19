@@ -450,7 +450,8 @@
     "costUnknown": "هزینه نامشخص",
     "partialCost": "هزینه جزئی",
     "ingredientCostLabel": "هزینه: {amount}",
-    "profitMarginLabel": "سود: {profit} ({margin})"
+    "profitMarginLabel": "سود: {profit} ({margin})",
+    "exportCsvStartedWithOffers": "در حال دانلود فایل‌های CSV خلاصه، اقلام، پرداخت‌ها و پیشنهادهای ویژه…"
   },
   "expenses": {
     "addTitle": "افزودن هزینه",

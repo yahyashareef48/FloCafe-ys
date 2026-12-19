@@ -17,6 +17,8 @@ import { roundCurrencyCost } from './supplies';
 import { aggregateTaxComponents } from './tax-components';
 import { getOrdersWithItemsForBills } from '../routes/bills';
 import { paymentMethodBreakdown } from '../routes/cash-closures';
+import { offerSalesBetween } from './offer-sales';
+import { offersEnabled } from './order-offers';
 
 export type DailySalesCostStatus = 'known' | 'partial' | 'unknown';
 
@@ -27,12 +29,23 @@ export type DailySalesExportItemRow = {
   quantity: number;
   gross_item_sales: number;
   item_discounts: number;
+  /** Present only while offers are enabled: the offer and manual parts of item_discounts. */
+  offer_discounts?: number;
+  manual_item_discounts?: number;
   net_item_sales: number;
   tax_amount: number;
   ingredient_cost: number | null;
   profit: number | null;
   margin_percent: number | null;
   cost_status: DailySalesCostStatus;
+};
+
+export type DailySalesExportOfferRow = {
+  offer_id: string;
+  offer: string;
+  applications: number;
+  units: number;
+  discount: number;
 };
 
 export type DailySalesExportPaymentRow = {
@@ -76,6 +89,8 @@ export type DailySalesExportDataset = {
   summary: DailySalesExportSummary;
   items: DailySalesExportItemRow[];
   payments: DailySalesExportPaymentLineRow[];
+  /** Present only while offers are enabled. */
+  offers?: DailySalesExportOfferRow[];
 };
 
 function resolveExportTimezone(): string {
@@ -125,6 +140,9 @@ function storeLocalTimestamp(stored: string, timezone: string): string {
  * Items: products on paid bills (split via bill_items), excluding void/cancel/adjustment
  * rows so item refunds do not double-count against refunds_issued. Refunded originals stay
  * (they were collected); cash reversal lives only in Summary.refunds_issued.
+ *
+ * Offers (only while offers are enabled): offerSalesBetween over the same lines, so
+ * Σ offers.discount = Σ items.offer_discounts.
  */
 export function buildDailySalesExportDataset(
   businessDate: string,
@@ -210,6 +228,14 @@ export function buildDailySalesExportDataset(
                ELSE COALESCE(oi.discount_amount, 0) * bi.quantity / NULLIF(oi.quantity, 0)
           END) AS item_discounts,
       SUM(CASE WHEN b.split_group_id IS NULL OR b.split_group_id = ''
+               THEN COALESCE(oi.offer_discount_amount, 0)
+               ELSE COALESCE(oi.offer_discount_amount, 0) * bi.quantity / NULLIF(oi.quantity, 0)
+          END) AS offer_discounts,
+      SUM(CASE WHEN b.split_group_id IS NULL OR b.split_group_id = ''
+               THEN COALESCE(oi.manual_discount_amount, 0)
+               ELSE COALESCE(oi.manual_discount_amount, 0) * bi.quantity / NULLIF(oi.quantity, 0)
+          END) AS manual_item_discounts,
+      SUM(CASE WHEN b.split_group_id IS NULL OR b.split_group_id = ''
                THEN oi.subtotal
                ELSE oi.subtotal * bi.quantity / NULLIF(oi.quantity, 0)
           END) AS net_item_sales,
@@ -256,6 +282,8 @@ export function buildDailySalesExportDataset(
     quantity: number;
     gross_item_sales: number;
     item_discounts: number;
+    offer_discounts: number;
+    manual_item_discounts: number;
     net_item_sales: number;
     tax_amount: number;
     known_cost_quantity: number;
@@ -264,6 +292,7 @@ export function buildDailySalesExportDataset(
     known_ingredient_cost: number;
   }>;
 
+  const withOffers = offersEnabled();
   const items: DailySalesExportItemRow[] = itemRows.map((row) => {
     const knownQty = Number(row.known_cost_quantity || 0);
     const unknownQty = Number(row.unknown_cost_quantity || 0);
@@ -295,6 +324,12 @@ export function buildDailySalesExportDataset(
       quantity: Number(row.quantity || 0),
       gross_item_sales: Number(row.gross_item_sales || 0),
       item_discounts: Number(row.item_discounts || 0),
+      ...(withOffers
+        ? {
+            offer_discounts: Number(row.offer_discounts || 0),
+            manual_item_discounts: Number(row.manual_item_discounts || 0),
+          }
+        : {}),
       net_item_sales: Number(row.net_item_sales || 0),
       tax_amount: Number(row.tax_amount || 0),
       ingredient_cost: ingredientCost,
@@ -434,6 +469,17 @@ export function buildDailySalesExportDataset(
     },
     items,
     payments,
+    ...(withOffers
+      ? {
+          offers: offerSalesBetween(db, start, end).map((row) => ({
+            offer_id: row.offer_id,
+            offer: row.name,
+            applications: row.applications,
+            units: row.units,
+            discount: row.discount,
+          })),
+        }
+      : {}),
   };
 }
 
@@ -484,6 +530,28 @@ export const DAILY_SALES_ITEM_COLUMNS = [
   'profit',
   'margin_percent',
   'cost_status',
+] as const;
+
+const DAILY_SALES_OFFER_ITEM_COLUMNS = ['offer_discounts', 'manual_item_discounts'] as const;
+
+export type DailySalesItemColumn =
+  | (typeof DAILY_SALES_ITEM_COLUMNS)[number]
+  | (typeof DAILY_SALES_OFFER_ITEM_COLUMNS)[number];
+
+/** Item columns for a dataset; the offer split follows item_discounts only while offers are on. */
+export function dailySalesItemColumns(dataset: DailySalesExportDataset): DailySalesItemColumn[] {
+  if (!dataset.offers) return [...DAILY_SALES_ITEM_COLUMNS];
+  const columns: DailySalesItemColumn[] = [...DAILY_SALES_ITEM_COLUMNS];
+  columns.splice(columns.indexOf('item_discounts') + 1, 0, ...DAILY_SALES_OFFER_ITEM_COLUMNS);
+  return columns;
+}
+
+export const DAILY_SALES_OFFER_COLUMNS = [
+  'offer_id',
+  'offer',
+  'applications',
+  'units',
+  'discount',
 ] as const;
 
 export const DAILY_SALES_PAYMENT_COLUMNS = [

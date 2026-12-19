@@ -450,7 +450,8 @@
     "costUnknown": "Hindi alam ang gastos",
     "partialCost": "Bahagyang gastos",
     "ingredientCostLabel": "Gastos: {amount}",
-    "profitMarginLabel": "Tubo: {profit} ({margin})"
+    "profitMarginLabel": "Tubo: {profit} ({margin})",
+    "exportCsvStartedWithOffers": "Dina-download ang summary, items, payments at alok na CSV…"
   },
   "expenses": {
     "addTitle": "Magdagdag ng gastos",

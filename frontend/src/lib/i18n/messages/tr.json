@@ -450,7 +450,8 @@
     "costUnknown": "Maliyet bilinmiyor",
     "partialCost": "Kısmi maliyet",
     "ingredientCostLabel": "Maliyet: {amount}",
-    "profitMarginLabel": "Kâr: {profit} ({margin})"
+    "profitMarginLabel": "Kâr: {profit} ({margin})",
+    "exportCsvStartedWithOffers": "Özet, ürün, ödeme ve kampanya CSV dosyaları indiriliyor…"
   },
   "expenses": {
     "addTitle": "Gider ekle",

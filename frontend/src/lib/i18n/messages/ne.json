@@ -450,7 +450,8 @@
     "costUnknown": "लागत थाहा छैन",
     "partialCost": "आंशिक लागत",
     "ingredientCostLabel": "लागत: {amount}",
-    "profitMarginLabel": "नाफा: {profit} ({margin})"
+    "profitMarginLabel": "नाफा: {profit} ({margin})",
+    "exportCsvStartedWithOffers": "सारांश, वस्तुहरू, भुक्तानीहरू र अफरहरू CSV फाइलहरू डाउनलोड गर्दै..."
   },
   "expenses": {
     "addTitle": "खर्च थप्नुहोस्",

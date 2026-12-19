@@ -1,15 +1,47 @@
 import ExcelJS from 'exceljs';
 import { toCsvRow } from '../lib/csv';
 import {
-  DAILY_SALES_ITEM_COLUMNS,
+  DAILY_SALES_OFFER_COLUMNS,
   DAILY_SALES_PAYMENT_COLUMNS,
+  dailySalesItemColumns,
   dailySalesSummaryMetricRows,
   type DailySalesExportDataset,
   type DailySalesExportItemRow,
+  type DailySalesItemColumn,
 } from './daily-sales-export';
 
 export type DailySalesExportFormat = 'xlsx' | 'csv';
-export type DailySalesExportCsvPart = 'summary' | 'items' | 'payments';
+export type DailySalesExportCsvPart = 'summary' | 'items' | 'payments' | 'offers';
+
+const ITEM_COLUMN_WIDTHS: Record<DailySalesItemColumn, number> = {
+  product_id: 18,
+  product_name: 32,
+  product_sku: 16,
+  quantity: 12,
+  gross_item_sales: 18,
+  item_discounts: 16,
+  offer_discounts: 16,
+  manual_item_discounts: 22,
+  net_item_sales: 16,
+  tax_amount: 14,
+  ingredient_cost: 16,
+  profit: 16,
+  margin_percent: 16,
+  cost_status: 14,
+};
+
+const ITEM_MONEY_COLUMNS = new Set<DailySalesItemColumn>([
+  'gross_item_sales',
+  'item_discounts',
+  'offer_discounts',
+  'manual_item_discounts',
+  'net_item_sales',
+  'tax_amount',
+]);
+
+function itemCell(item: DailySalesExportItemRow, column: DailySalesItemColumn): string | number {
+  return item[column] ?? '';
+}
 
 export function dailySalesExportFilename(
   businessDate: string,
@@ -20,7 +52,8 @@ export function dailySalesExportFilename(
   if (part === 'summary') return `daily-sales-${businessDate}-summary.csv`;
   if (part === 'items') return `daily-sales-${businessDate}-items.csv`;
   if (part === 'payments') return `daily-sales-${businessDate}-payments.csv`;
-  throw new Error('CSV export requires part=summary, part=items or part=payments');
+  if (part === 'offers') return `daily-sales-${businessDate}-offers.csv`;
+  throw new Error('CSV export requires part=summary, part=items, part=payments or part=offers');
 }
 
 function moneyNumFmt(fractionDigits: number): string {
@@ -60,47 +93,23 @@ export async function serializeDailySalesExportXlsx(
     }
   }
 
+  const itemColumns = dailySalesItemColumns(dataset);
   const itemsSheet = workbook.addWorksheet('Items');
-  itemsSheet.columns = [
-    { header: 'product_id', key: 'product_id', width: 18 },
-    { header: 'product_name', key: 'product_name', width: 32 },
-    { header: 'product_sku', key: 'product_sku', width: 16 },
-    { header: 'quantity', key: 'quantity', width: 12 },
-    { header: 'gross_item_sales', key: 'gross_item_sales', width: 18 },
-    { header: 'item_discounts', key: 'item_discounts', width: 16 },
-    { header: 'net_item_sales', key: 'net_item_sales', width: 16 },
-    { header: 'tax_amount', key: 'tax_amount', width: 14 },
-    { header: 'ingredient_cost', key: 'ingredient_cost', width: 16 },
-    { header: 'profit', key: 'profit', width: 16 },
-    { header: 'margin_percent', key: 'margin_percent', width: 16 },
-    { header: 'cost_status', key: 'cost_status', width: 14 },
-  ];
+  itemsSheet.columns = itemColumns.map((column) => ({
+    header: column,
+    key: column,
+    width: ITEM_COLUMN_WIDTHS[column],
+  }));
   itemsSheet.getRow(1).font = { bold: true };
   itemsSheet.views = [{ state: 'frozen', ySplit: 1 }];
 
   for (const item of dataset.items) {
-    const entry = itemsSheet.addRow({
-      product_id: item.product_id,
-      product_name: item.product_name,
-      product_sku: item.product_sku ?? '',
-      quantity: item.quantity,
-      gross_item_sales: item.gross_item_sales,
-      item_discounts: item.item_discounts,
-      net_item_sales: item.net_item_sales,
-      tax_amount: item.tax_amount,
-      ingredient_cost: item.ingredient_cost ?? '',
-      profit: item.profit ?? '',
-      margin_percent: item.margin_percent ?? '',
-      cost_status: item.cost_status,
-    });
+    const entry = itemsSheet.addRow(
+      Object.fromEntries(itemColumns.map((column) => [column, itemCell(item, column)])),
+    );
     entry.getCell('quantity').numFmt = '#,##0.###';
-    for (const col of [
-      'gross_item_sales',
-      'item_discounts',
-      'net_item_sales',
-      'tax_amount',
-    ] as const) {
-      entry.getCell(col).numFmt = moneyFmt;
+    for (const col of itemColumns) {
+      if (ITEM_MONEY_COLUMNS.has(col)) entry.getCell(col).numFmt = moneyFmt;
     }
     if (typeof item.ingredient_cost === 'number') {
       entry.getCell('ingredient_cost').numFmt = moneyFmt;
@@ -130,6 +139,24 @@ export async function serializeDailySalesExportXlsx(
     entry.getCell('amount').numFmt = moneyFmt;
   }
 
+  if (dataset.offers) {
+    const offersSheet = workbook.addWorksheet('Offers');
+    offersSheet.columns = [
+      { header: 'offer_id', key: 'offer_id', width: 24 },
+      { header: 'offer', key: 'offer', width: 32 },
+      { header: 'applications', key: 'applications', width: 14 },
+      { header: 'units', key: 'units', width: 12 },
+      { header: 'discount', key: 'discount', width: 14 },
+    ];
+    offersSheet.getRow(1).font = { bold: true };
+    offersSheet.views = [{ state: 'frozen', ySplit: 1 }];
+    for (const offer of dataset.offers) {
+      const entry = offersSheet.addRow({ ...offer });
+      entry.getCell('units').numFmt = '#,##0.###';
+      entry.getCell('discount').numFmt = moneyFmt;
+    }
+  }
+
   const buffer = await workbook.xlsx.writeBuffer();
   return Buffer.from(buffer);
 }
@@ -149,25 +176,16 @@ export function serializeDailySalesExportCsv(
     for (const payment of dataset.payments) {
       lines.push(toCsvRow(DAILY_SALES_PAYMENT_COLUMNS.map((column) => payment[column])));
     }
+  } else if (part === 'offers') {
+    lines.push(toCsvRow([...DAILY_SALES_OFFER_COLUMNS]));
+    for (const offer of dataset.offers ?? []) {
+      lines.push(toCsvRow(DAILY_SALES_OFFER_COLUMNS.map((column) => offer[column])));
+    }
   } else {
-    lines.push(toCsvRow([...DAILY_SALES_ITEM_COLUMNS]));
-    for (const item of dataset.items as DailySalesExportItemRow[]) {
-      lines.push(
-        toCsvRow([
-          item.product_id,
-          item.product_name,
-          item.product_sku ?? '',
-          item.quantity,
-          item.gross_item_sales,
-          item.item_discounts,
-          item.net_item_sales,
-          item.tax_amount,
-          item.ingredient_cost ?? '',
-          item.profit ?? '',
-          item.margin_percent ?? '',
-          item.cost_status,
-        ]),
-      );
+    const itemColumns = dailySalesItemColumns(dataset);
+    lines.push(toCsvRow(itemColumns));
+    for (const item of dataset.items) {
+      lines.push(toCsvRow(itemColumns.map((column) => itemCell(item, column))));
     }
   }
   return lines.join('\n') + '\n';

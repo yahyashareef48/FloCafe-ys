@@ -450,7 +450,8 @@
     "costUnknown": "খরচ অজানা",
     "partialCost": "আংশিক খরচ",
     "ingredientCostLabel": "খরচ: {amount}",
-    "profitMarginLabel": "লাভ: {profit} ({margin})"
+    "profitMarginLabel": "লাভ: {profit} ({margin})",
+    "exportCsvStartedWithOffers": "সারাংশ, আইটেম, পেমেন্ট এবং অফার CSV ফাইল ডাউনলোড করা হচ্ছে..."
   },
   "expenses": {
     "addTitle": "খরচ যোগ করুন",

@@ -450,7 +450,8 @@
     "costUnknown": "原価未設定",
     "partialCost": "一部原価のみ",
     "ingredientCostLabel": "原価: {amount}",
-    "profitMarginLabel": "利益: {profit} ({margin})"
+    "profitMarginLabel": "利益: {profit} ({margin})",
+    "exportCsvStartedWithOffers": "概要、明細、支払い、特典のCSVファイルをダウンロードしています…"
   },
   "expenses": {
     "addTitle": "経費を追加",

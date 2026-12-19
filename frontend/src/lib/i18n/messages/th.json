@@ -450,7 +450,8 @@
     "costUnknown": "ไม่ทราบต้นทุน",
     "partialCost": "ต้นทุนบางส่วน",
     "ingredientCostLabel": "ต้นทุน: {amount}",
-    "profitMarginLabel": "กำไร: {profit} ({margin})"
+    "profitMarginLabel": "กำไร: {profit} ({margin})",
+    "exportCsvStartedWithOffers": "กำลังดาวน์โหลดไฟล์ CSV สรุป รายการสินค้า การชำระเงิน และโปรโมชัน…"
   },
   "expenses": {
     "addTitle": "เพิ่มค่าใช้จ่าย",

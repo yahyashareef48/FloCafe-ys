@@ -450,7 +450,8 @@
     "costUnknown": "Biaya belum diketahui",
     "partialCost": "Biaya sebagian",
     "ingredientCostLabel": "Biaya: {amount}",
-    "profitMarginLabel": "Laba: {profit} ({margin})"
+    "profitMarginLabel": "Laba: {profit} ({margin})",
+    "exportCsvStartedWithOffers": "Mengunduh berkas CSV ringkasan, item, pembayaran, dan promo…"
   },
   "expenses": {
     "addTitle": "Tambah pengeluaran",

@@ -450,7 +450,8 @@
     "costUnknown": "Себестоимость неизвестна",
     "partialCost": "Частичная себестоимость",
     "ingredientCostLabel": "Себестоимость: {amount}",
-    "profitMarginLabel": "Прибыль: {profit} ({margin})"
+    "profitMarginLabel": "Прибыль: {profit} ({margin})",
+    "exportCsvStartedWithOffers": "Загрузка CSV-файлов сводки, позиций, платежей и акций…"
   },
   "expenses": {
     "addTitle": "Добавить расход",

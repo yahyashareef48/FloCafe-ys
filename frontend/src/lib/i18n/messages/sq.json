@@ -450,7 +450,8 @@
     "costUnknown": "Kosto e panjohur",
     "partialCost": "Kosto e pjesshme",
     "ingredientCostLabel": "Kosto: {amount}",
-    "profitMarginLabel": "Fitimi: {profit} ({margin})"
+    "profitMarginLabel": "Fitimi: {profit} ({margin})",
+    "exportCsvStartedWithOffers": "Po shkarkohen skedarët CSV të përmbledhjes, artikujve, pagesave dhe ofertave..."
   },
   "expenses": {
     "addTitle": "Shto shpenzim",
