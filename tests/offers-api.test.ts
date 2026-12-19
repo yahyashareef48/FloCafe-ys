@@ -23,6 +23,7 @@ const {
   startServer,
   api,
   closeDatabase,
+  getDatabase,
   seedOwnerUser,
   seedManagerUser,
   seedCategory,
@@ -59,7 +60,11 @@ function kolkata(time: string, date = '2026-06-05'): string {
     Date.UTC(year, month - 1, day, Number(hour), Number(minute), Number(second)) - 330 * 60_000,
   ).toISOString();
 }
-const clockAt = (time: string, date?: string) => setClockForTests(kolkata(time, date));
+/** Moves the test clock; a scripted jump back is not a wound-back device clock. */
+function clockAt(time: string, date?: string) {
+  setClockForTests(kolkata(time, date));
+  getDatabase().prepare("DELETE FROM settings WHERE key = 'offers_clock_guard_last_seen'").run();
+}
 
 const coffee = (quantity = 1) => ({ product_id: 'prod-coffee', quantity });
 const tea = (quantity = 1) => ({ product_id: 'prod-tea', quantity });

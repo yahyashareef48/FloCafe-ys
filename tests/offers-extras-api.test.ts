@@ -23,6 +23,7 @@ const {
   startServer,
   api,
   closeDatabase,
+  getDatabase,
   seedOwnerUser,
   seedManagerUser,
   seedCategory,
@@ -63,7 +64,11 @@ function kolkata(time: string, date = '2026-06-05'): string {
     Date.UTC(year, month - 1, day, Number(hour), Number(minute), Number(second)) - 330 * 60_000,
   ).toISOString();
 }
-const clockAt = (time: string, date?: string) => setClockForTests(kolkata(time, date));
+/** Moves the test clock; a scripted jump back is not a wound-back device clock. */
+function clockAt(time: string, date?: string) {
+  setClockForTests(kolkata(time, date));
+  getDatabase().prepare("DELETE FROM settings WHERE key = 'offers_clock_guard_last_seen'").run();
+}
 
 const coffee = (quantity = 1) => ({ product_id: 'prod-coffee', quantity });
 const burger = (quantity = 1) => ({ product_id: 'prod-burger', quantity });
@@ -777,6 +782,67 @@ async function paymentMethodOffers(ctx: Ctx) {
   await pauseOffer(ctx, offerId);
 }
 
+async function clockGuard(ctx: Ctx) {
+  console.log('\n6. The clock guard holds back time-scoped offers when the clock goes back');
+  const { call, db } = ctx;
+  const at = (time: string) => setClockForTests(kolkata(time, '2026-06-09'));
+  clockAt('16:30', '2026-06-09');
+  const happyHour = await createOffer(
+    ctx,
+    percentOff('Coffee hour', 'prod-coffee', 20, {
+      schedule: { windows: [{ days: [0, 1, 2, 3, 4, 5, 6], start: '16:00', end: '18:00' }] },
+    }),
+  );
+  const allDay = await createOffer(ctx, percentOff('Tea all day', 'prod-tea', 10));
+  const active = async () => (await call('GET', '/api/offers/active')).data;
+  const listed = (body: { definitions: { id: string }[] }) =>
+    body.definitions.map((definition) => definition.id).sort();
+
+  at('18:05');
+  assert.equal((await active()).clock_guard, false);
+  at('17:58');
+  const within = await active();
+  assert.equal(within.clock_guard, false, 'seven minutes back is within the tolerance');
+  assert.equal((await quoteFor(ctx, [coffee(1)], null)).offer_discount, 20);
+
+  at('17:50');
+  const tripped = await active();
+  assert.equal(tripped.clock_guard, true, 'fifteen minutes back trips the guard');
+  assert.deepEqual(listed(tripped), [allDay], 'time-scoped offers are not listed');
+  assert.equal((await quoteFor(ctx, [coffee(1)], null)).offer_discount, 0);
+  assert.equal(
+    (await quoteFor(ctx, [tea(2)], null)).offer_discount,
+    10,
+    'other offers still apply',
+  );
+  const first = await createdOrder(ctx, [coffee(1), tea(2)]);
+  assert.equal(first.total, 190, 'coffee at full price, tea discounted');
+  const second = await createdOrder(ctx, [coffee(1)]);
+  assert.equal(second.total, 100);
+  const guardRows = db
+    .prepare(
+      "SELECT order_id, details_json FROM order_audit_log WHERE action = 'offer_clock_guard'",
+    )
+    .all();
+  assert.equal(guardRows.length, 1, 'one audit row per trip');
+  assert.equal(guardRows[0].order_id, first.id);
+  assert.equal(JSON.parse(guardRows[0].details_json).last_seen, '2026-06-09 12:35:00');
+
+  const saved = await call('PUT', '/api/settings/offers', {
+    offers_enabled: true,
+    offers_resolution: 'best_for_customer',
+    offers_allow_manual_discount: true,
+    offers_remove_requires_pin: true,
+  });
+  assert.equal(saved.status, 200);
+  const confirmed = await active();
+  assert.equal(confirmed.clock_guard, false, 'saving the offer settings confirms the clock');
+  assert.deepEqual(listed(confirmed), [allDay, happyHour].sort());
+  assert.equal((await quoteFor(ctx, [coffee(1)], null)).offer_discount, 20);
+  await pauseOffer(ctx, happyHour);
+  await pauseOffer(ctx, allDay);
+}
+
 async function main() {
   resetPinRateLimitForTests();
   const db = initTestDb();
@@ -837,6 +903,7 @@ async function main() {
     await dailyCaps(ctx);
     await cashbackBoost(ctx);
     await paymentMethodOffers(ctx);
+    await clockGuard(ctx);
     console.log('\nAll offers extras API checks passed');
   } finally {
     setClockForTests(null);

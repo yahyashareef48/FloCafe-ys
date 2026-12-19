@@ -33,6 +33,7 @@ import {
 import { requireMasterPin } from '../middleware/master-pin';
 import { resolveTaxIdFormat, validateTaxRegistrationNumber } from '../services/tax';
 import { readOffersSettings } from '../services/order-offers';
+import { resetOfferClock } from '../services/offer-clock-guard';
 import { OFFER_RESOLUTIONS } from '../../shared/offers';
 import { sendEvent, telemetry } from '../services/telemetry';
 import { readProductAnalyticsChoice, syncPostHogIdentity } from '../services/posthog';
@@ -723,12 +724,15 @@ router.put('/offers', requirePermission('settings.manage'), (req: Request, res: 
         .status(400)
         .json({ error: `offers_resolution must be one of ${OFFER_RESOLUTIONS.join(', ')}` });
     }
-    upsertSettings(getDatabase(), {
+    const db = getDatabase();
+    upsertSettings(db, {
       offers_enabled: String(body.offers_enabled),
       offers_resolution: body.offers_resolution,
       offers_allow_manual_discount: String(body.offers_allow_manual_discount),
       offers_remove_requires_pin: String(body.offers_remove_requires_pin),
     });
+    // Saving the offer settings confirms the store clock and clears a tripped clock guard.
+    resetOfferClock(db, now());
     res.json(readOffersSettings());
   } catch (error) {
     console.error('[API] Internal error:', error);

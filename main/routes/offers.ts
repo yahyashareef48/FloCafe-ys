@@ -32,6 +32,7 @@ import {
   type CouponRow,
 } from '../services/offer-coupons';
 import { toCsvRow } from '../lib/csv';
+import { isTimeScopedOffer, observeOfferClock } from '../services/offer-clock-guard';
 
 const router = Router();
 const offerReadRateLimit = expressRateLimit({
@@ -227,15 +228,19 @@ router.get(
       const today = localInstantInTimezone(instant, timezone).localDate;
       // A window that started yesterday can still be running after midnight.
       const yesterday = shiftLocalDate(today, -1);
+      const db = getDatabase();
+      const clockGuard = settings.offers_enabled && observeOfferClock(db, now()).tripped;
       const definitions = settings.offers_enabled
-        ? loadActiveOfferDefinitions(getDatabase(), offerCurrencyDecimals()).filter(
+        ? loadActiveOfferDefinitions(db, offerCurrencyDecimals()).filter(
             (definition) =>
               (!definition.schedule.dateFrom || definition.schedule.dateFrom <= today) &&
-              (!definition.schedule.dateTo || definition.schedule.dateTo >= yesterday),
+              (!definition.schedule.dateTo || definition.schedule.dateTo >= yesterday) &&
+              !(clockGuard && isTimeScopedOffer(definition)),
           )
         : [];
       res.json({
         enabled: settings.offers_enabled,
+        clock_guard: clockGuard,
         server_now: instant.toISOString(),
         timezone,
         resolution: settings.offers_resolution,

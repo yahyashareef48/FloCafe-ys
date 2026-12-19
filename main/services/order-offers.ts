@@ -25,6 +25,11 @@ import { calculateItemTax, type Customer, type TenantInfo } from './tax';
 import { checkCouponCodes, couponOfferIds, type RejectedCoupon } from './offer-coupons';
 import { offerCustomerFor } from './offer-customers';
 import { dailyUsageRemaining } from './offer-usage';
+import {
+  auditOfferClockGuard,
+  clockSuspendedOfferIds,
+  observeOfferClock,
+} from './offer-clock-guard';
 
 type Database = ReturnType<typeof getDatabase>;
 
@@ -929,6 +934,10 @@ export function applyOrderOffers(
   const before = parseOffersSnapshot(order.offers_snapshot_json, decimals);
   if (!settings.offers_enabled && isEmptySnapshot(before)) return null;
   const definitions = evaluationSet(db, before, settings, decimals, options.snapshotOnly === true);
+  const clock = settings.offers_enabled
+    ? observeOfferClock(db, options.at)
+    : { tripped: false, lastSeen: null };
+  const clockSuspended = clockSuspendedOfferIds(definitions.values(), clock);
 
   const rows = db
     .prepare(`
@@ -998,7 +1007,7 @@ export function applyOrderOffers(
     }),
     manualOfferIds: before.manual_offer_ids,
     couponOfferIds: [...couponOfferIds(db, before.coupon_codes).values()],
-    suppressedOfferIds: before.suppressed_offer_ids,
+    suppressedOfferIds: [...before.suppressed_offer_ids, ...clockSuspended],
     usageRemaining: dailyUsageRemaining(db, definitions.values(), options.at, before.applications),
     paymentMethod: before.payment_method ?? null,
     decimals,
@@ -1129,6 +1138,13 @@ export function applyOrderOffers(
     factor,
     options.actorUserId || order.user_id || 'system',
     options.auditDetails,
+  );
+  auditOfferClockGuard(
+    db,
+    order.id,
+    options.actorUserId || order.user_id || 'system',
+    options.at,
+    clock,
   );
   return {
     waivers: result.offerWaivedChargeIds.filter((waiver) => waiver.chargeId !== DELIVERY_WAIVER_ID),

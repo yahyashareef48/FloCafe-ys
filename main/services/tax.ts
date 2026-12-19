@@ -21,6 +21,7 @@ import {
 import { checkCouponCodes, type RejectedCoupon } from './offer-coupons';
 import { offerCustomerFor } from './offer-customers';
 import { dailyUsageRemaining } from './offer-usage';
+import { clockSuspendedOfferIds, observeOfferClock } from './offer-clock-guard';
 import { getBundledCountryPack } from '../tax-packs/bundled';
 import {
   getCountryByCode,
@@ -1650,6 +1651,10 @@ export function quoteCart(body: any, options: QuoteCartOptions = {}): QuoteCartR
     const timezone = storeTimezone();
     const at = offerInstant(options.at ?? now(), timezone);
     const coupons = checkCouponCodes(db, selections.couponCodes, at?.localDate ?? '');
+    const clockSuspended = clockSuspendedOfferIds(
+      definitions,
+      observeOfferClock(db, options.at ?? now()),
+    );
     const categoryPath = categoryPathResolver(db);
     const result = evaluateOfferPricing(
       resolvedItems.map((item, position) => ({
@@ -1686,7 +1691,7 @@ export function quoteCart(body: any, options: QuoteCartOptions = {}): QuoteCartR
         }),
         manualOfferIds: selections.manualOfferIds,
         couponOfferIds: [...coupons.accepted.values()],
-        suppressedOfferIds: selections.suppressedOfferIds,
+        suppressedOfferIds: [...selections.suppressedOfferIds, ...clockSuspended],
         usageRemaining: dailyUsageRemaining(db, definitions, options.at ?? now()),
         decimals,
         resolution: offerSettings.offers_resolution,
