@@ -1,7 +1,8 @@
 import Decimal from 'decimal.js';
 import { getDatabase, getSettingValue } from '../db';
 import { normalizeOverridePrice } from './item-price-override';
-import { resolveOrderItemVariant, variantUnitPrice } from './product-variants';
+import { priceLine, type PricedLine } from './order-pricing';
+import { resolveOrderItemVariant } from './product-variants';
 import { getBundledCountryPack } from '../tax-packs/bundled';
 import {
   getCountryByCode,
@@ -1519,14 +1520,7 @@ export async function calculateTaxPreview(req: any, res: any): Promise<void> {
     const itemResults: any[] = [];
     let totalSubtotalDec = new Decimal(0);
 
-    const resolvedItems: Array<{
-      product: Product;
-      variant: any;
-      unitPrice: number;
-      quantity: number;
-      itemDiscount: number;
-      subtotal: number;
-    }> = [];
+    const resolvedItems: Array<{ product: Product; quantity: number; line: PricedLine }> = [];
 
     for (const itemData of items) {
       if (!itemData || typeof itemData !== 'object' || !itemData.product_id) {
@@ -1543,37 +1537,26 @@ export async function calculateTaxPreview(req: any, res: any): Promise<void> {
       // The cashier is quoted from the same catalog lookup the order is priced
       // from, so a variant basket cannot be quoted at the parent price.
       const variant = resolveOrderItemVariant(db, product, itemData, isOnlineOrder);
-      const menuUnitPrice = variant
-        ? variantUnitPrice(variant, isOnlineOrder)
-        : parseFloat(product.price) || 0;
       // A cart line the owner has overridden is quoted at its normalized override price.
       const overridePrice = Number(itemData.price_override?.price);
-      const unitPrice =
-        itemData.price_override && Number.isFinite(overridePrice) && overridePrice >= 0
-          ? normalizeOverridePrice(overridePrice, decimals)
-          : menuUnitPrice;
       const rawQty = Number(itemData.quantity);
       const quantity = Number.isFinite(rawQty) && rawQty > 0 ? rawQty : 1;
       const rawDisc = Number(itemData.discount_amount);
-      const itemDiscount = Number.isFinite(rawDisc) && rawDisc >= 0 ? rawDisc : 0;
-
-      let subtotal = unitPrice * quantity;
-      if (itemData.addons) {
-        for (const addon of itemData.addons) {
-          subtotal += (addon.price || 0) * (addon.quantity || 1) * quantity;
-        }
-      }
-      subtotal = Math.max(0, subtotal - itemDiscount);
-
-      resolvedItems.push({
+      const line = priceLine({
         product,
         variant,
-        unitPrice,
+        isOnlineOrder,
         quantity,
-        itemDiscount,
-        subtotal,
+        overridePrice:
+          itemData.price_override && Number.isFinite(overridePrice) && overridePrice >= 0
+            ? normalizeOverridePrice(overridePrice, decimals)
+            : undefined,
+        addons: itemData.addons,
+        manualDiscount: Number.isFinite(rawDisc) && rawDisc >= 0 ? rawDisc : 0,
       });
-      totalSubtotalDec = totalSubtotalDec.plus(subtotal);
+
+      resolvedItems.push({ product, quantity, line });
+      totalSubtotalDec = totalSubtotalDec.plus(line.subtotal);
     }
     const totalSubtotal = totalSubtotalDec.toNumber();
 
@@ -1638,7 +1621,7 @@ export async function calculateTaxPreview(req: any, res: any): Promise<void> {
       items: resolvedItems.map((item, idx) => ({
         lineId: `line-${String(idx + 1).padStart(4, '0')}`,
         product: item.product,
-        taxableAmount: item.subtotal,
+        taxableAmount: item.line.subtotal,
       })),
       chargeContext,
       customer: customer || null,
@@ -1652,14 +1635,14 @@ export async function calculateTaxPreview(req: any, res: any): Promise<void> {
         product_id: item.product.id,
         product_name: item.product.name,
         quantity: item.quantity,
-        unit_price: item.unitPrice,
-        subtotal: round(item.subtotal, decimals),
-        discount_amount: item.itemDiscount,
+        unit_price: item.line.unitPrice,
+        subtotal: round(item.line.subtotal, decimals),
+        discount_amount: item.line.discount_amount,
         tax_amount: taxResult.tax_amount,
         tax_breakdown: taxResult.tax_breakdown,
         tax_type: taxResult.tax_type,
         total: round(
-          item.subtotal + (taxResult.tax_type === 'inclusive' ? 0 : taxResult.tax_amount),
+          item.line.subtotal + (taxResult.tax_type === 'inclusive' ? 0 : taxResult.tax_amount),
           decimals,
         ),
       });
