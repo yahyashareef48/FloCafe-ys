@@ -2205,105 +2205,13 @@ router.post(
           canOverridePrice: hasPermission(idempotencyUserId, ITEM_PRICE_OVERRIDE_PERMISSION),
         });
 
-        // BUG #3 FIX: Filter out terminal items from total recalculation.
-        const totals = calculateOrderTotals(db, req.params.id as string);
-        const { subtotal } = totals;
-
-        // BUG #12 FIX: Preserve order-level discount (scale percentage proportionally)
-        const currency = getTenantCurrency();
-        const decimals = getCurrencyFractionDigits(currency);
-        const newDiscountAmount = resolveOrderLevelDiscountAmount(currentOrder, subtotal, decimals);
-
-        const engineCharges = resolveEngineCharges(currentOrder, subtotal, newDiscountAmount);
-        const { taxRollup, total, roundOff } = recomputeOrderTotals({
-          tenantInfo,
-          chargeContext: currentOrder,
-          customer,
-          totals,
-          discountAmount: newDiscountAmount,
-          taxScaling: 'when-discounted',
-          appliedCharges: engineCharges ? engineCharges.appliedCharges : null,
-          chargeColumnOverrides: engineCharges?.chargeColumnOverrides,
-        });
-
-        const syncedServiceCharge = engineCharges
-          ? engineCharges.columns.service_charge
-          : currentOrder.service_charge || 0;
-        const syncedPackagingCharge = engineCharges
-          ? engineCharges.columns.packaging_charge
-          : currentOrder.packaging_charge || 0;
-        const syncedChargesJson = engineCharges
-          ? engineCharges.chargesJson
-          : (currentOrder.charges_breakdown ?? null);
-
-        // Update order totals and optionally update order-level notes
         if (special_instructions !== undefined) {
-          db.prepare(`
-          UPDATE orders SET subtotal = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?, discount_amount = ?, total = ?, service_charge = ?, packaging_charge = ?, charges_breakdown = ?, round_off = ?, special_instructions = ?, updated_at = ? WHERE id = ?
-        `).run(
-            subtotal,
-            taxRollup.taxAmount,
-            JSON.stringify(taxRollup.breakdowns),
-            taxRollup.snapshotJson,
-            newDiscountAmount,
-            total,
-            syncedServiceCharge,
-            syncedPackagingCharge,
-            syncedChargesJson,
-            roundOff,
+          db.prepare('UPDATE orders SET special_instructions = ? WHERE id = ?').run(
             special_instructions || null,
-            now(),
-            req.params.id,
-          );
-        } else {
-          db.prepare(`
-          UPDATE orders SET subtotal = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?, discount_amount = ?, total = ?, service_charge = ?, packaging_charge = ?, charges_breakdown = ?, round_off = ?, updated_at = ? WHERE id = ?
-        `).run(
-            subtotal,
-            taxRollup.taxAmount,
-            JSON.stringify(taxRollup.breakdowns),
-            taxRollup.snapshotJson,
-            newDiscountAmount,
-            total,
-            syncedServiceCharge,
-            syncedPackagingCharge,
-            syncedChargesJson,
-            roundOff,
-            now(),
             req.params.id,
           );
         }
-
-        // BUG #4 FIX: Sync bill if it exists (add-items didn't update the bill)
-        const existingBill = db
-          .prepare("SELECT * FROM bills WHERE order_id = ? AND payment_status != 'paid'")
-          .get(req.params.id) as any;
-        if (existingBill) {
-          const pack = getActiveCountryPack(tenantInfo.country);
-          const { total: billTotal, adjustment: billRoundOff } = applyPayableRounding(
-            total,
-            pack,
-            currency,
-          );
-          const newBillBalance = Math.max(0, billTotal - (existingBill.paid_amount || 0));
-          db.prepare(
-            `UPDATE bills SET subtotal = ?, total = ?, balance = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?, discount_amount = ?, service_charge = ?, packaging_charge = ?, charges_breakdown = ?, round_off = ?, updated_at = ? WHERE id = ?`,
-          ).run(
-            subtotal,
-            billTotal,
-            newBillBalance,
-            taxRollup.taxAmount,
-            JSON.stringify(taxRollup.breakdowns),
-            taxRollup.snapshotJson,
-            newDiscountAmount,
-            syncedServiceCharge,
-            syncedPackagingCharge,
-            syncedChargesJson,
-            billRoundOff,
-            now(),
-            existingBill.id,
-          );
-        }
+        repriceOrder(db, req.params.id as string, { at: now() });
 
         recordOrderAudit(db, {
           orderId: req.params.id as string,
