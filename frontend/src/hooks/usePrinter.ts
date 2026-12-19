@@ -334,15 +334,12 @@ export const usePrinterStore = create<PrinterState>()(
               const response = await api.post<{
                 warnings?: PrintWarning[];
                 print_parts?: PrintPartsState;
-              }>(
-                '/printers/print-bill',
-                {
-                  billId: bill.id,
-                  useUnicode: printerUseUnicode,
-                  arabicShaping: printerArabicShaping,
-                  isReprint,
-                },
-              );
+              }>('/printers/print-bill', {
+                billId: bill.id,
+                useUnicode: printerUseUnicode,
+                arabicShaping: printerArabicShaping,
+                isReprint,
+              });
               if (reservedWindow && !reservedWindow.closed) reservedWindow.close();
               windowTransferred = true;
               usePrintPartsStore.getState().setParts(response.data.print_parts);
@@ -679,16 +676,13 @@ export const usePrinterStore = create<PrinterState>()(
               const response = await api.post<{
                 warnings?: PrintWarning[];
                 print_parts?: PrintPartsState;
-              }>(
-                '/printers/print-kot',
-                {
-                  orderId: order.id,
-                  items: opts?.items,
-                  stationName: opts?.stationName,
-                  useUnicode: printerUseUnicode,
-                  arabicShaping: printerArabicShaping,
-                },
-              );
+              }>('/printers/print-kot', {
+                orderId: order.id,
+                items: opts?.items,
+                stationName: opts?.stationName,
+                useUnicode: printerUseUnicode,
+                arabicShaping: printerArabicShaping,
+              });
               usePrintPartsStore.getState().setParts(response.data.print_parts);
               return response.data.warnings || [];
             } catch (err: unknown) {
