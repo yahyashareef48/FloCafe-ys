@@ -392,6 +392,16 @@ function DetailsSections({
               }))}
             />
           </div>
+          {draft.activation === 'manual' && (
+            <div className="mt-2">
+              <ToggleRow
+                label={t('needsManagerPin')}
+                checked={draft.requiresApproval}
+                onChange={(requiresApproval) => update({ requiresApproval })}
+              />
+              <p className="text-xs text-muted-foreground">{t('needsManagerPinHint')}</p>
+            </div>
+          )}
         </div>
       </Section>
 

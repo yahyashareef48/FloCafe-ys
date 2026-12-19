@@ -29,6 +29,8 @@ export interface OfferDraft {
   name: string;
   kind: OfferKind;
   activation: OfferActivation;
+  /** Manual presets only: applying one needs a manager PIN. */
+  requiresApproval: boolean;
   priority: number | undefined;
   combinable: boolean;
   schedule: OfferSchedule;
@@ -72,6 +74,7 @@ export function emptyDraft(): OfferDraft {
     name: '',
     kind: 'item_discount',
     activation: 'auto',
+    requiresApproval: false,
     priority: 0,
     combinable: false,
     schedule: { windows: [] },
@@ -94,6 +97,7 @@ export function draftFromDefinition(definition: OfferDefinition): OfferDraft {
     name: copy.name,
     kind: copy.kind,
     activation: copy.activation,
+    requiresApproval: (copy as { requires_approval?: unknown }).requires_approval === true,
     priority: copy.priority,
     combinable: copy.combinable,
     schedule: { ...copy.schedule, windows: copy.schedule.windows ?? [] },
@@ -134,7 +138,12 @@ export function validateDraft(draft: OfferDraft, currencyDecimals: number): Draf
   try {
     // JSON round trip turns blank numbers into absent fields, as the server receives them.
     const raw = JSON.parse(JSON.stringify(rawDefinition(draft)));
-    return { ok: true, definition: normalizeOfferDefinition(raw, currencyDecimals) };
+    const definition = normalizeOfferDefinition(raw, currencyDecimals);
+    // Kept after normalizing so the flag survives an engine that does not know it yet.
+    if (draft.activation === 'manual' && draft.requiresApproval) {
+      return { ok: true, definition: Object.assign({}, definition, { requires_approval: true }) };
+    }
+    return { ok: true, definition };
   } catch (error) {
     if (error instanceof OfferValidationError) return { ok: false, field: error.field };
     return { ok: false, field: 'definition' };
