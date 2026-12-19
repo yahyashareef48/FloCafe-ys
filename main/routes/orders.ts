@@ -35,6 +35,8 @@ import { applyPayableRounding } from '../services/tax-engine';
 import { calculateOrderTotals, recomputeOrderTotals } from '../services/orders';
 import {
   lineDiscount,
+  NO_ORDER_CHARGES,
+  orderCharges,
   priceLine,
   repriceOrder,
   resolveOrderLevelDiscountAmount,
@@ -86,7 +88,6 @@ import {
   completeExactBalanceSettlement,
   getTenantCurrency,
   preVerifyKitchenDeliveryPin,
-  syncUnpaidBillsForOrder,
 } from './bills';
 import expressRateLimit from 'express-rate-limit';
 import { randomUUID } from 'crypto';
@@ -3273,56 +3274,30 @@ router.patch(
           });
         }
 
+        db.prepare("UPDATE orders SET type = 'takeaway', table_id = NULL WHERE id = ?").run(
+          req.params.id,
+        );
         // Charges are defined per order type, so converting re-resolves them
         // against 'takeaway'. The dine-in breakdown is deliberately not carried
         // forward: its waivers belong to a charge set the takeaway order no longer
         // uses, and a takeaway order that configures no charge must end at zero
         // rather than keep the dine-in fee.
-        const totals = calculateOrderTotals(db, req.params.id as string);
-        const discountAmount = Number(order.discount_amount || 0);
-        const engineCharges = resolveEngineCharges(
-          { ...order, type: 'takeaway', charges_breakdown: null },
-          totals.subtotal,
-          discountAmount,
-        );
-        const syncedServiceCharge = engineCharges ? engineCharges.columns.service_charge : 0;
-        const syncedPackagingCharge = engineCharges ? engineCharges.columns.packaging_charge : 0;
-        const syncedChargesJson = engineCharges ? engineCharges.chargesJson : '[]';
-
-        const tenantInfo = {
-          country: getSettingValue('country') || '',
-          business_type: getSettingValue('business_type') || 'restaurant',
-          state_code: getSettingValue('state_code') || '',
-          currency: getTenantCurrency(),
-          taxes_enabled: getSettingValue('taxes_enabled') === 'true',
-        };
-        const customer = order.customer_id
-          ? (db
-              .prepare('SELECT * FROM customers WHERE id = ?')
-              .get(order.customer_id) as Customer | null)
-          : null;
-
-        // The order type changed, so tax, rounding and the payable total are all
-        // stale until they are recomputed from the item data.
-        const { taxRollup, total, roundOff } = recomputeOrderTotals({
-          tenantInfo,
-          chargeContext: {
-            ...order,
-            service_charge: syncedServiceCharge,
-            packaging_charge: syncedPackagingCharge,
+        const { total } = repriceOrder(db, req.params.id as string, {
+          at: nowStr,
+          orderDiscount: (_subtotal, row) => Number(row.discount_amount || 0),
+          charges: (row, subtotal, discountAmount) => {
+            const charges = orderCharges(
+              { ...row, charges_breakdown: null },
+              subtotal,
+              discountAmount,
+            );
+            return charges.applied === null ? NO_ORDER_CHARGES : charges;
           },
-          customer,
-          totals,
-          discountAmount,
-          taxScaling: 'when-discounted',
-          appliedCharges: engineCharges ? engineCharges.appliedCharges : [],
-          chargeColumnOverrides: engineCharges?.chargeColumnOverrides,
         });
-
         const { total: roundedOrderTotal } = applyPayableRounding(
           total,
-          getActiveCountryPack(tenantInfo.country),
-          tenantInfo.currency,
+          getActiveCountryPack(getSettingValue('country') || ''),
+          getTenantCurrency(),
         );
         const collected = bills.reduce((sum, bill) => sum + Number(bill.paid_amount || 0), 0);
         if (roundedOrderTotal < collected) {
@@ -3331,42 +3306,6 @@ router.patch(
             { statusCode: 409, diagnosticCode: 'below_collected_funds' },
           );
         }
-
-        db.prepare(`
-        UPDATE orders SET type = 'takeaway', table_id = NULL, subtotal = ?, tax_amount = ?, tax_breakdown = ?,
-          tax_snapshot = ?, service_charge = ?, packaging_charge = ?, charges_breakdown = ?,
-          total = ?, round_off = ?, updated_at = ? WHERE id = ?
-      `).run(
-          totals.subtotal,
-          taxRollup.taxAmount,
-          JSON.stringify(taxRollup.breakdowns),
-          taxRollup.snapshotJson,
-          syncedServiceCharge,
-          syncedPackagingCharge,
-          syncedChargesJson,
-          total,
-          roundOff,
-          nowStr,
-          req.params.id,
-        );
-
-        syncUnpaidBillsForOrder(
-          db,
-          req.params.id as string,
-          {
-            subtotal: totals.subtotal,
-            taxAmount: taxRollup.taxAmount,
-            taxBreakdown: JSON.stringify(taxRollup.breakdowns),
-            taxSnapshot: taxRollup.snapshotJson,
-            discountAmount,
-            deliveryCharge: Number(order.delivery_charge || 0),
-            packagingCharge: syncedPackagingCharge,
-            serviceCharge: syncedServiceCharge,
-            chargesBreakdown: syncedChargesJson,
-            total,
-          },
-          tenantInfo.country,
-        );
 
         if (actorId) {
           recordOrderAudit(db, {
