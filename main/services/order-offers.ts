@@ -199,6 +199,8 @@ export interface OffersSnapshot {
   coupon_codes: string[];
   /** Per applied offer: engine applications the order claims, counted against a daily cap. */
   applications: Record<string, number>;
+  /** Per order item id, per cashback-boost offer id: the extra cashback percent. */
+  cashback_boosts: Record<string, Record<string, number>>;
   /** What the order counted when its first bill was paid; present means counted. */
   usage?: OfferUsageRecord;
   /** The manual delivery charge a "free delivery" waiver zeroed, restored if the waiver lapses. */
@@ -250,6 +252,7 @@ export function parseOffersSnapshot(raw: unknown, decimals: number): OffersSnaps
     suppressed_offer_ids: [],
     coupon_codes: [],
     applications: {},
+    cashback_boosts: {},
   };
   if (typeof raw !== 'string' || raw === '') return snapshot;
   let parsed: Record<string, unknown>;
@@ -273,6 +276,17 @@ export function parseOffersSnapshot(raw: unknown, decimals: number): OffersSnaps
       if (Number.isSafeInteger(count) && count > 0) snapshot.applications[id] = count;
     }
   }
+  if (parsed.cashback_boosts && typeof parsed.cashback_boosts === 'object') {
+    for (const [itemId, raw] of Object.entries(parsed.cashback_boosts as Record<string, unknown>)) {
+      if (!raw || typeof raw !== 'object') continue;
+      const boosts: Record<string, number> = {};
+      for (const [offerId, value] of Object.entries(raw as Record<string, unknown>)) {
+        const percent = Number(value);
+        if (Number.isFinite(percent) && percent > 0) boosts[offerId] = percent;
+      }
+      if (Object.keys(boosts).length > 0) snapshot.cashback_boosts[itemId] = boosts;
+    }
+  }
   const usage = parseUsage(parsed.usage);
   if (usage) snapshot.usage = usage;
   const waived = Number(parsed.waived_delivery_charge);
@@ -286,6 +300,7 @@ function isEmptySnapshot(snapshot: OffersSnapshot): boolean {
     snapshot.manual_offer_ids.length === 0 &&
     snapshot.suppressed_offer_ids.length === 0 &&
     snapshot.coupon_codes.length === 0 &&
+    Object.keys(snapshot.cashback_boosts).length === 0 &&
     snapshot.usage === undefined &&
     snapshot.waived_delivery_charge === undefined
   );
@@ -569,7 +584,7 @@ export const DELIVERY_WAIVER_ID = 'delivery';
 
 // ── Applying offers to an order ─────────────────────────────────────────────
 
-/** The order's locked-in definitions plus active ones it has not locked in yet. */
+/** Whether any definition reads the customer's paid visit count. */
 export function countsVisits(definitions: Iterable<OfferDefinition>): boolean {
   for (const definition of definitions) {
     if (definition.customer?.firstOrder || definition.customer?.everyNthVisit) return true;
@@ -577,6 +592,7 @@ export function countsVisits(definitions: Iterable<OfferDefinition>): boolean {
   return false;
 }
 
+/** The order's locked-in definitions plus active ones it has not locked in yet. */
 function evaluationSet(
   db: Database,
   snapshot: OffersSnapshot,
@@ -1016,8 +1032,27 @@ export function applyOrderOffers(
     suppressed_offer_ids: before.suppressed_offer_ids,
     coupon_codes: before.coupon_codes,
     applications: {},
+    cashback_boosts: {},
   };
   if (before.usage) after.usage = before.usage;
+  // Frozen lines are not evaluated for cashback, so they keep the boosts they were priced with.
+  for (const row of active) {
+    const kept = frozen(row) ? before.cashback_boosts[String(row.id)] : undefined;
+    if (!kept) continue;
+    after.cashback_boosts[String(row.id)] = kept;
+    for (const offerId of Object.keys(kept)) {
+      if (!before.offers[offerId]) continue;
+      after.offers[offerId] = before.offers[offerId];
+      if (before.applications[offerId]) after.applications[offerId] = before.applications[offerId];
+    }
+  }
+  const lineByKey = new Map(active.map((row) => [offerLineKey(row.id), row]));
+  for (const boost of result.cashbackBoosts) {
+    const row = lineByKey.get(boost.lineKey);
+    if (!row || frozen(row)) continue;
+    const boosts = (after.cashback_boosts[String(row.id)] ??= {});
+    boosts[boost.offerId] = boost.extraPercent;
+  }
   for (const offer of result.applied) {
     const definition = definitions.get(offer.offerId);
     if (definition) after.offers[offer.offerId] = definition;

@@ -612,6 +612,68 @@ async function dailyCaps(ctx: Ctx) {
   await pauseOffer(ctx, offerId);
 }
 
+function cashbackCredit(db: any, billId: number): number {
+  return Number(
+    db
+      .prepare(
+        "SELECT COALESCE(SUM(amount), 0) AS n FROM loyalty_ledger WHERE bill_id = ? AND type = 'credit'",
+      )
+      .get(billId).n,
+  );
+}
+
+async function cashbackBoost(ctx: Ctx) {
+  console.log('\n4. Cashback boosts add to the earned percent on boosted lines');
+  const { call, db } = ctx;
+  clockAt('12:00', '2026-06-07');
+  for (const [key, value] of [
+    ['loyalty_enabled', 'true'],
+    ['global_cashback_percent', '0'],
+  ]) {
+    db.prepare(
+      `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+    ).run(key, value, now());
+  }
+  db.prepare("UPDATE products SET cb_percent = 10 WHERE id = 'prod-cake'").run();
+  const customer = (
+    await call('POST', '/api/customers', { name: 'Chandra', phone: '+919876500003' })
+  ).data.customer.id as string;
+  const plain = await createdOrder(ctx, [cake(1)], { customer_id: customer });
+  assert.equal(cashbackCredit(db, await payBill(ctx, plain.id)), 8, '10% of 80');
+
+  const boost = await createOffer(ctx, {
+    kind: 'cashback_boost',
+    name: 'Double cashback',
+    targets: { productIds: ['prod-cake'] },
+    params: { extraPercent: 10 },
+  });
+  const boosted = await createdOrder(ctx, [cake(1), burger(1)], { customer_id: customer });
+  assert.equal(boosted.total, 280, 'a boost changes no price');
+  assert.equal(cashbackCredit(db, await payBill(ctx, boosted.id)), 16, '20% of 80, 0% of 200');
+
+  const partial = await createdOrder(ctx, [cake(1)], { customer_id: customer });
+  const bill = await call('POST', '/api/bills/generate', { order_id: partial.id });
+  const first = await call('POST', `/api/bills/${bill.data.bill.id}/payment`, {
+    method: 'cash',
+    amount: 30,
+  });
+  assert.equal(first.status, 200, JSON.stringify(first.data));
+  const added = await call('POST', `/api/orders/${partial.id}/items`, { items: [coffee(1)] });
+  assert.equal(added.status, 200, JSON.stringify(added.data));
+  const rest = await call('POST', `/api/bills/${bill.data.bill.id}/payment`, {
+    method: 'cash',
+    amount: null,
+  });
+  assert.equal(rest.status, 200, JSON.stringify(rest.data));
+  assert.equal(
+    cashbackCredit(db, bill.data.bill.id),
+    16,
+    'a line priced before the first payment keeps its boost',
+  );
+  await pauseOffer(ctx, boost);
+}
+
 async function main() {
   resetPinRateLimitForTests();
   const db = initTestDb();
@@ -670,6 +732,7 @@ async function main() {
     await couponCodes(ctx);
     await customerOffers(ctx);
     await dailyCaps(ctx);
+    await cashbackBoost(ctx);
     console.log('\nAll offers extras API checks passed');
   } finally {
     setClockForTests(null);

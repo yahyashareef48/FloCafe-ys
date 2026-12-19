@@ -68,6 +68,8 @@ import {
 import {
   MANUAL_DISCOUNT_BLOCKED,
   manualDiscountBlockedByOffers,
+  offerCurrencyDecimals,
+  parseOffersSnapshot,
   syncBillOfferDiscounts,
 } from '../services/order-offers';
 import { countOrderOfferUsage } from '../services/offer-usage';
@@ -3391,19 +3393,24 @@ export function calculateCashback(
       ?.value || '0',
   );
   const order = db
-    .prepare('SELECT subtotal, discount_amount FROM orders WHERE id = ?')
+    .prepare('SELECT subtotal, discount_amount, offers_snapshot_json FROM orders WHERE id = ?')
     .get(bill.order_id) as any;
+  const boosts = parseOffersSnapshot(
+    order?.offers_snapshot_json,
+    offerCurrencyDecimals(),
+  ).cashback_boosts;
   const items = db
     .prepare(
-      `SELECT oi.subtotal, p.cb_percent FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE oi.order_id = ? AND oi.status NOT IN ('cancelled', 'voided', 'void_adjustment', 'refunded')`,
+      `SELECT oi.id, oi.subtotal, p.cb_percent FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE oi.order_id = ? AND oi.status NOT IN ('cancelled', 'voided', 'void_adjustment', 'refunded')`,
     )
-    .all(bill.order_id) as { subtotal: number; cb_percent: number | null }[];
+    .all(bill.order_id) as { id: number; subtotal: number; cb_percent: number | null }[];
   const fullOrderCashback = items.reduce((sum, item) => {
     const discountShare =
       order?.discount_amount > 0 && order?.subtotal > 0
         ? (order.discount_amount * item.subtotal) / order.subtotal
         : 0;
-    const rate = item.cb_percent !== null ? item.cb_percent : globalRate;
+    const boost = Object.values(boosts[String(item.id)] ?? {}).reduce((a, b) => a + b, 0);
+    const rate = (item.cb_percent !== null ? item.cb_percent : globalRate) + boost;
     return (
       sum +
       (rate > 0
