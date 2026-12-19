@@ -1539,6 +1539,66 @@ async function offerListStates(ctx: Ctx) {
   await pauseOffer(ctx, weekdays);
 }
 
+async function lateApplicationsCount(ctx: Ctx) {
+  console.log('\n20. Applications a paid-order edit adds count against the day');
+  const { db } = ctx;
+  clockAt('13:00');
+  const capped = await createOffer(ctx, {
+    kind: 'item_discount',
+    name: 'Capped cake',
+    targets: { productIds: ['prod-cake'] },
+    limits: { maxApplicationsPerDay: 10 },
+    params: { mode: 'percent', value: 50 },
+  });
+  const usage = () =>
+    db
+      .prepare(
+        "SELECT applications, units FROM offer_daily_usage WHERE offer_id = ? AND business_date = '2026-06-05'",
+      )
+      .get(capped) as { applications: number; units: number } | undefined;
+  const order = await createdOrder(ctx, [cake(1)]);
+  const bill = await ctx.call('POST', '/api/bills/generate', { order_id: order.id });
+  const paid = await ctx.call('POST', `/api/bills/${bill.data.bill.id}/payment`, {
+    method: 'card',
+    amount: null,
+  });
+  assert.equal(paid.status, 200, JSON.stringify(paid.data));
+  assert.deepEqual(usage(), { applications: 1, units: 1 });
+  const preview = await ctx.call('POST', `/api/orders/${order.id}/edit`, {
+    preview: true,
+    items: [{ id: order.items[0].id, quantity: 1 }, cake(1)],
+  });
+  assert.equal(preview.status, 200, JSON.stringify(preview.data));
+  const saved = await ctx.call('POST', `/api/orders/${order.id}/edit`, {
+    items: [{ id: order.items[0].id, quantity: 1 }, cake(1)],
+    payments: [{ method: 'card', amount: preview.data.order_total }],
+    expected_version: preview.data.version,
+    approver_id: ctx.ownerId,
+    override_pin: '5678',
+  });
+  assert.equal(saved.status, 200, JSON.stringify(saved.data));
+  assert.equal(saved.data.offer_discount_amount, 80, 'the added cake gets the locked offer');
+  assert.deepEqual(usage(), { applications: 2, units: 2 }, 'the edit counts its application');
+
+  db.prepare("UPDATE order_items SET status = 'ready' WHERE order_id = ?").run(order.id);
+  db.prepare('UPDATE orders SET created_at = ? WHERE id = ?').run(
+    new Date().toISOString().replace('T', ' ').replace(/\..*$/, ''),
+    order.id,
+  );
+  for (const line of activeLines(db, order.id)) {
+    const refund = await ctx.call('POST', '/api/refunds', {
+      bill_id: bill.data.bill.id,
+      order_item_id: line.id,
+      method: 'card',
+      override_pin: '1234',
+      manager_id: ctx.managerId,
+    });
+    assert.equal(refund.status, 201, JSON.stringify(refund.data));
+  }
+  assert.deepEqual(usage(), { applications: 0, units: 0 }, 'a full refund gives both back');
+  await pauseOffer(ctx, capped);
+}
+
 async function readLimitPerUser(ctx: Ctx) {
   console.log('\n21. The offers read limit is per signed-in user, not per address');
   const statusFor = async (headers: Record<string, string>) =>
@@ -1664,6 +1724,7 @@ async function main() {
     await pauseOffer(ctx, offerId);
     await reservedTableCustomer(ctx);
     await offerListStates(ctx);
+    await lateApplicationsCount(ctx);
     await readLimitPerUser(ctx);
     await salesWipe(ctx);
     console.log('\nAll offers API checks passed');

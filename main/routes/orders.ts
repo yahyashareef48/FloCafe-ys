@@ -6766,6 +6766,7 @@ function applyOrderEditInTxn(
         oldTotal: wasPaid ? Number(bill.total || 0) : 0,
         oldLines: wasPaid ? oldLines : [],
       });
+      if (!preview) countOrderOfferUsage(db, orderId, at);
     }
   }
 

@@ -14,6 +14,8 @@ import {
   parseOffersSnapshot,
   storeTimezone,
   writeOffersSnapshot,
+  type OffersSnapshot,
+  type OfferUsageCounts,
   type OfferUsageRecord,
 } from './order-offers';
 
@@ -70,7 +72,8 @@ function offerUnits(db: Database, orderId: number | string): Map<string, number>
 
 /**
  * Counts an order's coupon uses and daily offer usage once, inside the transaction that marks its
- * first bill paid. A capped code never goes past `max_uses`: open orders reserve their codes, and
+ * first bill paid; later calls (another bill paid, a paid-order edit saved) count only what was
+ * added since. A capped code never goes past `max_uses`: open orders reserve their codes, and
  * in the case only a direct database edit could reach, the use is left uncounted and audited
  * instead of refusing a payment that may already be part-collected.
  */
@@ -80,7 +83,10 @@ export function countOrderOfferUsage(db: Database, orderId: number | string, at:
     .get(orderId) as { offers_snapshot_json: string | null; user_id: string | null } | undefined;
   if (!row?.offers_snapshot_json) return;
   const snapshot = parseOffersSnapshot(row.offers_snapshot_json, offerCurrencyDecimals());
-  if (snapshot.usage) return;
+  if (snapshot.usage) {
+    if (!snapshot.usage.released) countLateOfferUsage(db, orderId, snapshot, at);
+    return;
+  }
   const applied = new Set(Object.keys(snapshot.offers));
   if (applied.size === 0 && snapshot.coupon_codes.length === 0) return;
   const usage: OfferUsageRecord = { business_date: storeBusinessDate(at), coupons: [], offers: {} };
@@ -101,11 +107,7 @@ export function countOrderOfferUsage(db: Database, orderId: number | string, at:
     }
   }
   const units = offerUnits(db, orderId);
-  const addDaily = db.prepare(`
-    INSERT INTO offer_daily_usage (offer_id, business_date, units, applications) VALUES (?, ?, ?, ?)
-    ON CONFLICT(offer_id, business_date) DO UPDATE SET
-      units = units + excluded.units, applications = applications + excluded.applications
-  `);
+  const addDaily = addDailyUsage(db);
   for (const offerId of applied) {
     const entry = {
       applications: snapshot.applications[offerId] ?? 0,
@@ -119,6 +121,61 @@ export function countOrderOfferUsage(db: Database, orderId: number | string, at:
   );
   writeOffersSnapshot(db, orderId, (current) => {
     current.usage = usage;
+  });
+}
+
+function addDailyUsage(db: Database) {
+  return db.prepare(`
+    INSERT INTO offer_daily_usage (offer_id, business_date, units, applications) VALUES (?, ?, ?, ?)
+    ON CONFLICT(offer_id, business_date) DO UPDATE SET
+      units = units + excluded.units, applications = applications + excluded.applications
+  `);
+}
+
+/** Counts what a paid-order edit added beyond what the order already counted, on the edit's date. */
+function countLateOfferUsage(
+  db: Database,
+  orderId: number | string,
+  snapshot: OffersSnapshot,
+  at: string,
+): void {
+  const usage = snapshot.usage!;
+  const counted = new Map<string, { applications: number; units: number }>();
+  for (const entry of [usage, ...(usage.late ?? [])]) {
+    for (const [offerId, count] of Object.entries(entry.offers)) {
+      const total = counted.get(offerId) ?? { applications: 0, units: 0 };
+      total.applications += count.applications;
+      total.units += count.units;
+      counted.set(offerId, total);
+    }
+  }
+  const units = offerUnits(db, orderId);
+  const added: OfferUsageCounts = {};
+  for (const offerId of Object.keys(snapshot.offers)) {
+    const prior = counted.get(offerId) ?? { applications: 0, units: 0 };
+    const applications = Math.max(0, (snapshot.applications[offerId] ?? 0) - prior.applications);
+    const addedUnits = Math.max(0, (units.get(offerId) ?? 0) - prior.units);
+    if (applications > 0 || addedUnits > 0) added[offerId] = { applications, units: addedUnits };
+  }
+  if (Object.keys(added).length === 0) return;
+  const businessDate = storeBusinessDate(at);
+  const addDaily = addDailyUsage(db);
+  for (const [offerId, count] of Object.entries(added)) {
+    addDaily.run(offerId, businessDate, count.units, count.applications);
+  }
+  writeOffersSnapshot(db, orderId, (current) => {
+    if (!current.usage) return;
+    const late = (current.usage.late ??= []);
+    let entry = late.find((candidate) => candidate.business_date === businessDate);
+    if (!entry) {
+      entry = { business_date: businessDate, offers: {} };
+      late.push(entry);
+    }
+    for (const [offerId, count] of Object.entries(added)) {
+      const total = (entry.offers[offerId] ??= { applications: 0, units: 0 });
+      total.applications += count.applications;
+      total.units += count.units;
+    }
   });
 }
 
@@ -143,8 +200,10 @@ export function releaseOrderOfferUsage(db: Database, orderId: number | string): 
     UPDATE offer_daily_usage SET units = MAX(0, units - ?), applications = MAX(0, applications - ?)
     WHERE offer_id = ? AND business_date = ?
   `);
-  for (const [offerId, entry] of Object.entries(usage.offers)) {
-    releaseDaily.run(entry.units, entry.applications, offerId, usage.business_date);
+  for (const counted of [usage, ...(usage.late ?? [])]) {
+    for (const [offerId, entry] of Object.entries(counted.offers)) {
+      releaseDaily.run(entry.units, entry.applications, offerId, counted.business_date);
+    }
   }
   writeOffersSnapshot(db, orderId, (current) => {
     if (current.usage) current.usage.released = true;

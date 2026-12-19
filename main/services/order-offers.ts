@@ -214,34 +214,52 @@ export interface OffersSnapshot {
   waived_delivery_charge?: number;
 }
 
+/** Per offer id: engine applications and the item quantity it touched. */
+export type OfferUsageCounts = Record<string, { applications: number; units: number }>;
+
 export interface OfferUsageRecord {
   business_date: string;
   coupons: string[];
-  /** Per offer id: engine applications and the item quantity it touched. */
-  offers: Record<string, { applications: number; units: number }>;
+  offers: OfferUsageCounts;
+  /** What paid-order edits added afterwards, each under the business date it was saved on. */
+  late?: { business_date: string; offers: OfferUsageCounts }[];
   /** Set once a full refund has given the counts back. */
   released?: true;
+}
+
+function parseUsageCounts(raw: unknown): OfferUsageCounts {
+  const counts: OfferUsageCounts = {};
+  if (!raw || typeof raw !== 'object') return counts;
+  for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
+    const entry = (value ?? {}) as Record<string, unknown>;
+    counts[id] = {
+      applications: Math.max(0, Number(entry.applications) || 0),
+      units: Math.max(0, Number(entry.units) || 0),
+    };
+  }
+  return counts;
 }
 
 function parseUsage(raw: unknown): OfferUsageRecord | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   const record = raw as Record<string, unknown>;
   if (typeof record.business_date !== 'string') return undefined;
-  const offers: OfferUsageRecord['offers'] = {};
-  if (record.offers && typeof record.offers === 'object') {
-    for (const [id, value] of Object.entries(record.offers as Record<string, unknown>)) {
-      const entry = (value ?? {}) as Record<string, unknown>;
-      offers[id] = {
-        applications: Math.max(0, Number(entry.applications) || 0),
-        units: Math.max(0, Number(entry.units) || 0),
-      };
-    }
-  }
   const usage: OfferUsageRecord = {
     business_date: record.business_date,
     coupons: stringList(record.coupons),
-    offers,
+    offers: parseUsageCounts(record.offers),
   };
+  if (Array.isArray(record.late)) {
+    usage.late = record.late
+      .filter(
+        (entry): entry is Record<string, unknown> =>
+          !!entry && typeof entry === 'object' && typeof entry.business_date === 'string',
+      )
+      .map((entry) => ({
+        business_date: entry.business_date as string,
+        offers: parseUsageCounts(entry.offers),
+      }));
+  }
   if (record.released === true) usage.released = true;
   return usage;
 }
