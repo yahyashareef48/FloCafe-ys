@@ -4139,64 +4139,7 @@ const handleItemDiscount = asyncHandler(async (req: Request, res: Response) => {
         req.params.itemId,
       );
 
-      // Update order totals excluding terminal items.
-      const orderTotals = calculateOrderTotals(db, req.params.id as string);
-
-      // Recalculate order-level discount on new subtotal (scale percentage; clamp flat amount)
-      const newOrderDiscount = resolveOrderLevelDiscountAmount(
-        currentOrder,
-        orderTotals.subtotal,
-        decimals,
-      );
-
-      // Recalculate tax on discounted subtotal
-      const engineCharges = resolveEngineCharges(
-        currentOrder,
-        orderTotals.subtotal,
-        newOrderDiscount,
-      );
-      const {
-        taxRollup,
-        total: orderTotal,
-        roundOff,
-      } = recomputeOrderTotals({
-        tenantInfo,
-        chargeContext: currentOrder,
-        customer,
-        totals: orderTotals,
-        discountAmount: newOrderDiscount,
-        taxScaling: 'when-discounted',
-        appliedCharges: engineCharges ? engineCharges.appliedCharges : null,
-        chargeColumnOverrides: engineCharges?.chargeColumnOverrides,
-      });
-
-      const syncedServiceCharge = engineCharges
-        ? engineCharges.columns.service_charge
-        : currentOrder.service_charge || 0;
-      const syncedPackagingCharge = engineCharges
-        ? engineCharges.columns.packaging_charge
-        : currentOrder.packaging_charge || 0;
-      const syncedChargesJson = engineCharges
-        ? engineCharges.chargesJson
-        : (currentOrder.charges_breakdown ?? null);
-
-      db.prepare(`
-        UPDATE orders SET subtotal = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?, discount_amount = ?, total = ?,
-          service_charge = ?, packaging_charge = ?, charges_breakdown = ?, round_off = ?, updated_at = ? WHERE id = ?
-      `).run(
-        orderTotals.subtotal,
-        taxRollup.taxAmount,
-        JSON.stringify(taxRollup.breakdowns),
-        taxRollup.snapshotJson,
-        newOrderDiscount,
-        orderTotal,
-        syncedServiceCharge,
-        syncedPackagingCharge,
-        syncedChargesJson,
-        roundOff,
-        now(),
-        req.params.id,
-      );
+      const repriced = repriceOrder(db, req.params.id as string, { at: now(), syncBills: false });
 
       // BUG #15 FIX: Sync item-level discount to bill
       const existingBill = db
@@ -4205,7 +4148,7 @@ const handleItemDiscount = asyncHandler(async (req: Request, res: Response) => {
       if (existingBill) {
         const pack = getActiveCountryPack(tenantInfo.country);
         const { total: billTotal, adjustment: billRoundOff } = applyPayableRounding(
-          orderTotal,
+          repriced.total,
           pack,
           currency,
         );
@@ -4233,16 +4176,16 @@ const handleItemDiscount = asyncHandler(async (req: Request, res: Response) => {
             paid_at = CASE WHEN ? = 1 THEN COALESCE(paid_at, ?) ELSE paid_at END,
             updated_at = ? WHERE id = ?`,
         ).run(
-          orderTotals.subtotal,
+          repriced.subtotal,
           billTotal,
           newBillBalance,
-          taxRollup.taxAmount,
-          JSON.stringify(taxRollup.breakdowns),
-          taxRollup.snapshotJson,
-          newOrderDiscount,
-          syncedServiceCharge,
-          syncedPackagingCharge,
-          syncedChargesJson,
+          repriced.taxRollup.taxAmount,
+          JSON.stringify(repriced.taxRollup.breakdowns),
+          repriced.taxRollup.snapshotJson,
+          repriced.discountAmount,
+          repriced.serviceCharge,
+          repriced.packagingCharge,
+          repriced.chargesJson,
           billRoundOff,
           isBillNowPaid ? 1 : 0,
           isBillNowPaid ? 1 : 0,
