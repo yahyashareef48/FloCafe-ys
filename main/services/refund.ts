@@ -143,6 +143,8 @@ export interface RefundOrderItemRecord {
   tax_snapshot?: string | null;
   tax_type?: string | null;
   discount_amount?: number | null;
+  offer_discount_amount?: number | null;
+  manual_discount_amount?: number | null;
   total: number;
   variant_selection?: string | null;
   modifier_selection?: string | null;
@@ -407,9 +409,10 @@ export function createRefund(db: Database, req: RefundRequest): RefundResult {
       .prepare(`
       INSERT INTO order_items (
         order_id, product_id, product_name, product_sku, unit_price, quantity,
-        subtotal, tax_amount, tax_breakdown, tax_snapshot, tax_type, discount_amount, total,
+        subtotal, tax_amount, tax_breakdown, tax_snapshot, tax_type, discount_amount,
+        offer_discount_amount, manual_discount_amount, total,
         variant_selection, modifier_selection, ingredient_cost, ingredient_cost_known, status, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'void_adjustment', ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'void_adjustment', ?, ?)
     `)
       .run(
         item.order_id,
@@ -424,6 +427,8 @@ export function createRefund(db: Database, req: RefundRequest): RefundResult {
         invertTaxSnapshot(item.tax_snapshot),
         item.tax_type,
         -(item.discount_amount || 0),
+        -(item.offer_discount_amount || 0),
+        -(item.manual_discount_amount || 0),
         -item.total,
         item.variant_selection,
         item.modifier_selection,

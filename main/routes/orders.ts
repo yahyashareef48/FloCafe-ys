@@ -33,6 +33,7 @@ import {
 } from '../services/tax';
 import { applyPayableRounding } from '../services/tax-engine';
 import { calculateOrderTotals, recomputeOrderTotals } from '../services/orders';
+import { lineDiscount, type LineDiscount } from '../services/order-pricing';
 import {
   buildAppliedCharges,
   ChargeValidationError,
@@ -832,7 +833,7 @@ interface OrderItemInput {
   product_id: string;
   quantity: number;
   unit_price?: number;
-  discount_amount?: number;
+  manual_discount_amount?: number;
   variant_id?: string | null;
   variant_selection?: unknown;
   modifier_selection?: unknown;
@@ -875,9 +876,9 @@ function insertOrderItems(
   const initialStatus = context.initialStatus ?? 'pending';
   const insertItem = db.prepare(`
   INSERT INTO order_items (order_id, product_id, variant_id, product_name, product_sku, unit_price, quantity, inventory_deducted_quantity, inventory_product_id, inventory_variant_id,
-    subtotal, tax_amount, tax_breakdown, tax_snapshot, tax_type, discount_amount, total, variant_selection,
+    subtotal, tax_amount, tax_breakdown, tax_snapshot, tax_type, discount_amount, offer_discount_amount, manual_discount_amount, total, variant_selection,
     modifier_selection, special_instructions, recipe_snapshot, ingredient_cost, ingredient_cost_known, status, created_at, updated_at)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `);
 
   const insertedItemIds: (number | bigint)[] = [];
@@ -893,13 +894,14 @@ function insertOrderItems(
     const quantity = item.quantity;
     // Item discounts are applied via dedicated discount routes, not creation;
     // quantity edits on existing items preserve their scaled discount.
-    const itemDiscount =
+    const itemDiscount = lineDiscount(
       context.preserveUnitPrice &&
-      typeof item.discount_amount === 'number' &&
-      Number.isFinite(item.discount_amount) &&
-      item.discount_amount > 0
-        ? item.discount_amount
-        : 0;
+        typeof item.manual_discount_amount === 'number' &&
+        Number.isFinite(item.manual_discount_amount) &&
+        item.manual_discount_amount > 0
+        ? item.manual_discount_amount
+        : 0,
+    );
 
     // Validate quantity and price
     validateProductQuantity(product, quantity);
@@ -972,7 +974,7 @@ function insertOrderItems(
         itemSubtotal += (addon.price || 0) * addonQty * quantity;
       }
     }
-    itemSubtotal = Math.max(0, itemSubtotal - itemDiscount);
+    itemSubtotal = Math.max(0, itemSubtotal - itemDiscount.discount_amount);
 
     const taxResult = calculateItemTax(tenantInfo, product, itemSubtotal, customer);
     const itemTotal =
@@ -1004,7 +1006,9 @@ function insertOrderItems(
       JSON.stringify(taxResult.tax_breakdown),
       itemTaxSnapshotJson,
       taxResult.tax_type,
-      itemDiscount,
+      itemDiscount.discount_amount,
+      itemDiscount.offer_discount_amount,
+      itemDiscount.manual_discount_amount,
       itemTotal,
       context.preserveSelections && item.variant_selection !== undefined
         ? JSON.stringify(item.variant_selection ?? null)
@@ -1126,6 +1130,8 @@ interface OrderItemRow {
   quantity: number;
   unit_price: number;
   discount_amount?: number | null;
+  offer_discount_amount?: number | null;
+  manual_discount_amount?: number | null;
   special_instructions: string | null;
   inventory_deducted_quantity: number;
   inventory_product_id: string | null;
@@ -1778,9 +1784,9 @@ router.post(
 
         const insertItem = db.prepare(`
         INSERT INTO order_items (order_id, product_id, variant_id, product_name, product_sku, unit_price, quantity, inventory_deducted_quantity, inventory_product_id, inventory_variant_id,
-          subtotal, tax_amount, tax_breakdown, tax_snapshot, tax_type, discount_amount, total, variant_selection,
+          subtotal, tax_amount, tax_breakdown, tax_snapshot, tax_type, discount_amount, offer_discount_amount, manual_discount_amount, total, variant_selection,
           modifier_selection, special_instructions, recipe_snapshot, ingredient_cost, ingredient_cost_known, status, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
       `);
 
         const validatedItems: Array<{
@@ -1793,6 +1799,7 @@ router.post(
           priceOverride: PriceOverrideInput | null;
           deduction: ReturnType<typeof resolveInventoryDeduction>;
           itemSubtotal: number;
+          itemDiscount: LineDiscount;
           itemId: string;
         }> = [];
 
@@ -1809,7 +1816,7 @@ router.post(
 
           const quantity = item.quantity;
           // Item discounts are applied via dedicated discount routes, not creation.
-          const itemDiscount = 0;
+          const itemDiscount = lineDiscount(0);
 
           // Validate quantity and price
           validateProductQuantity(product, quantity);
@@ -1861,7 +1868,7 @@ router.post(
               itemSubtotal += (addon.price || 0) * addonQty * quantity;
             }
           }
-          itemSubtotal = Math.max(0, itemSubtotal - itemDiscount);
+          itemSubtotal = Math.max(0, itemSubtotal - itemDiscount.discount_amount);
 
           const itemId = String(item.id || item.product_id || idx + 1);
           validatedItems.push({
@@ -1874,6 +1881,7 @@ router.post(
             priceOverride,
             deduction,
             itemSubtotal,
+            itemDiscount,
             itemId,
           });
         }
@@ -1930,6 +1938,7 @@ router.post(
             priceOverride,
             deduction,
             itemSubtotal,
+            itemDiscount,
           } = validatedItems[idx];
           const taxResult = documentTaxResults[idx];
 
@@ -1974,7 +1983,9 @@ router.post(
             JSON.stringify(taxResult.tax_breakdown),
             itemTaxSnapshotJson,
             taxResult.tax_type,
-            0,
+            itemDiscount.discount_amount,
+            itemDiscount.offer_discount_amount,
+            itemDiscount.manual_discount_amount,
             itemTotal,
             variant
               ? variantSelectionSnapshot(variant)
@@ -4384,16 +4395,19 @@ const handleItemDiscount = asyncHandler(async (req: Request, res: Response) => {
       );
       const freshItemBaseTotal = currentItem.unit_price * currentItem.quantity + addonTotal;
 
-      let discountAmount: number;
+      let manualDiscount: number;
       if (discount_type === 'percentage') {
-        discountAmount = (freshItemBaseTotal * discount_value) / 100;
+        manualDiscount = (freshItemBaseTotal * discount_value) / 100;
       } else {
-        discountAmount = Math.min(discount_value, freshItemBaseTotal);
+        manualDiscount = Math.min(discount_value, freshItemBaseTotal);
       }
-      discountAmount = Number(discountAmount.toFixed(decimals));
+      const discount = lineDiscount(
+        Number(manualDiscount.toFixed(decimals)),
+        Number(currentItem.offer_discount_amount || 0),
+      );
 
       // Recalculate item subtotal after discount
-      const newSubtotal = Math.max(0, freshItemBaseTotal - discountAmount);
+      const newSubtotal = Math.max(0, freshItemBaseTotal - discount.discount_amount);
 
       // Recalculate tax on discounted subtotal
       const product = db
@@ -4431,11 +4445,12 @@ const handleItemDiscount = asyncHandler(async (req: Request, res: Response) => {
 
       // Update item with recalculated tax
       db.prepare(`
-        UPDATE order_items SET discount_amount = ?,
+        UPDATE order_items SET discount_amount = ?, manual_discount_amount = ?,
           subtotal = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?, tax_type = ?,
           total = ?, updated_at = ? WHERE id = ?
       `).run(
-        discountAmount,
+        discount.discount_amount,
+        discount.manual_discount_amount,
         newSubtotal,
         newTaxAmount,
         JSON.stringify(newTaxBreakdown),
@@ -4674,7 +4689,6 @@ const handleItemPriceOverride = asyncHandler(async (req: Request, res: Response)
         | (OrderItemRow & {
             price_overridden: number;
             original_unit_price: number | null;
-            discount_amount: number | null;
           })
         | undefined;
       if (!currentItem) {
@@ -4700,11 +4714,16 @@ const handleItemPriceOverride = asyncHandler(async (req: Request, res: Response)
         0,
       );
       const baseTotal = override.price * currentItem.quantity + addonTotal;
-      // An existing item discount stays, capped so the line never goes negative.
-      const itemDiscount = Number(
-        Math.min(Number(currentItem.discount_amount || 0), baseTotal).toFixed(decimals),
+      // A manual item discount stays, capped so the line never goes negative; an offer does not.
+      const itemDiscount = lineDiscount(
+        Number(
+          Math.min(Number(currentItem.manual_discount_amount || 0), baseTotal).toFixed(decimals),
+        ),
       );
-      const newSubtotal = Math.max(0, Number((baseTotal - itemDiscount).toFixed(decimals)));
+      const newSubtotal = Math.max(
+        0,
+        Number((baseTotal - itemDiscount.discount_amount).toFixed(decimals)),
+      );
 
       const customer = currentOrder.customer_id
         ? ((db.prepare('SELECT * FROM customers WHERE id = ?').get(currentOrder.customer_id) as
@@ -4736,11 +4755,14 @@ const handleItemPriceOverride = asyncHandler(async (req: Request, res: Response)
         : Number(currentItem.unit_price);
 
       db.prepare(
-        `UPDATE order_items SET unit_price = ?, discount_amount = ?, subtotal = ?, tax_amount = ?,
-           tax_breakdown = ?, tax_snapshot = ?, tax_type = ?, total = ?, updated_at = ? WHERE id = ?`,
+        `UPDATE order_items SET unit_price = ?, discount_amount = ?, offer_discount_amount = ?,
+           manual_discount_amount = ?, subtotal = ?, tax_amount = ?, tax_breakdown = ?,
+           tax_snapshot = ?, tax_type = ?, total = ?, updated_at = ? WHERE id = ?`,
       ).run(
         override.price,
-        itemDiscount,
+        itemDiscount.discount_amount,
+        itemDiscount.offer_discount_amount,
+        itemDiscount.manual_discount_amount,
         newSubtotal,
         taxResult.tax_amount,
         JSON.stringify(taxResult.tax_breakdown),
@@ -5004,7 +5026,7 @@ function getAppliedItemDiscountDetails(
   return null;
 }
 
-function resolveEditedItemDiscountAmount(
+function resolveEditedManualDiscount(
   db: ReturnType<typeof getDatabase>,
   oldItem: OrderItemRow,
   itemBaseTotal: number,
@@ -5013,7 +5035,7 @@ function resolveEditedItemDiscountAmount(
   decimals: number,
   extraLineOnly = false,
 ): number {
-  const existingDiscount = Number(oldItem.discount_amount || 0);
+  const existingDiscount = Number(oldItem.manual_discount_amount || 0);
   if (existingDiscount <= 0) return 0;
   const details = getAppliedItemDiscountDetails(db, oldItem.id);
   if (details?.discount_type === 'percentage') {
@@ -5245,9 +5267,10 @@ router.patch(
           db.prepare(`
           INSERT INTO order_items (
             order_id, product_id, product_name, product_sku, unit_price, quantity,
-            subtotal, tax_amount, tax_breakdown, tax_snapshot, tax_type, discount_amount, total,
+            subtotal, tax_amount, tax_breakdown, tax_snapshot, tax_type, discount_amount,
+            offer_discount_amount, manual_discount_amount, total,
             variant_selection, modifier_selection, status, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'void_adjustment', ?, ?)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'void_adjustment', ?, ?)
         `).run(
             orderId,
             currentItem.product_id,
@@ -5261,6 +5284,8 @@ router.patch(
             invertTaxSnapshot(currentItem.tax_snapshot),
             currentItem.tax_type,
             -(currentItem.discount_amount || 0),
+            -(currentItem.offer_discount_amount || 0),
+            -(currentItem.manual_discount_amount || 0),
             -currentItem.total,
             currentItem.variant_selection,
             currentItem.modifier_selection,
@@ -5628,17 +5653,20 @@ router.patch(
           );
           const unitPrice = Number(oldItem.unit_price);
           const itemBaseTotal = (unitPrice + addonPerUnitTotal) * newQuantity;
-          const itemDiscount = resolveEditedItemDiscountAmount(
-            db,
-            oldItem,
-            itemBaseTotal,
-            newQuantity,
-            oldQuantity,
-            decimals,
+          const itemDiscount = lineDiscount(
+            resolveEditedManualDiscount(
+              db,
+              oldItem,
+              itemBaseTotal,
+              newQuantity,
+              oldQuantity,
+              decimals,
+            ),
+            Number(oldItem.offer_discount_amount || 0),
           );
           const itemSubtotal = Math.max(
             0,
-            Number((itemBaseTotal - itemDiscount).toFixed(decimals)),
+            Number((itemBaseTotal - itemDiscount.discount_amount).toFixed(decimals)),
           );
           const taxResult = calculateItemTax(tenantInfo, product, itemSubtotal, customer);
           const itemTotal =
@@ -5675,6 +5703,7 @@ router.patch(
                 tax_snapshot = ?,
                 tax_type = ?,
                 discount_amount = ?,
+                manual_discount_amount = ?,
                 total = ?,
                 updated_at = ?
             WHERE id = ?
@@ -5689,7 +5718,8 @@ router.patch(
             JSON.stringify(taxResult.tax_breakdown),
             itemTaxSnapshotJson,
             taxResult.tax_type,
-            itemDiscount,
+            itemDiscount.discount_amount,
+            itemDiscount.manual_discount_amount,
             itemTotal,
             now(),
             oldItem.id,
@@ -5806,7 +5836,7 @@ router.patch(
             );
             const itemBaseTotal =
               (Number(newItem.unit_price) + addonPerUnitTotal) * Number(newItem.quantity);
-            newItem.discount_amount = resolveEditedItemDiscountAmount(
+            newItem.manual_discount_amount = resolveEditedManualDiscount(
               db,
               oldItem,
               itemBaseTotal,
@@ -5830,7 +5860,7 @@ router.patch(
           if (preserveUnitPrice) carryPriceOverride(db, oldItem.id, insertedId);
           if (
             carriedDiscountDetails &&
-            Number(newItem.discount_amount || 0) > 0 &&
+            Number(newItem.manual_discount_amount || 0) > 0 &&
             (!isStartedQuantityIncrease || carriedDiscountDetails.discount_type === 'percentage')
           ) {
             recordOrderAudit(db, {
@@ -6767,22 +6797,18 @@ function changeLineQuantityInPlace(
     0,
   );
   const baseTotal = (Number(item.unit_price) + addonPerUnit) * newQuantity;
-  const discount = resolveEditedItemDiscountAmount(
-    db,
-    item,
-    baseTotal,
-    newQuantity,
-    oldQuantity,
-    decimals,
+  const discount = lineDiscount(
+    resolveEditedManualDiscount(db, item, baseTotal, newQuantity, oldQuantity, decimals),
+    Number(item.offer_discount_amount || 0),
   );
-  const subtotal = Math.max(0, Number((baseTotal - discount).toFixed(decimals)));
+  const subtotal = Math.max(0, Number((baseTotal - discount.discount_amount).toFixed(decimals)));
   const tax = calculateItemTax(tenantInfo, product, subtotal, customer);
   const total = subtotal + (tax.tax_type === 'inclusive' ? 0 : tax.tax_amount);
   db.prepare(`
     UPDATE order_items
     SET quantity = ?, inventory_deducted_quantity = ?, recipe_snapshot = ?, ingredient_cost = ?,
         ingredient_cost_known = ?, subtotal = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?,
-        tax_type = ?, discount_amount = ?, total = ?, updated_at = ?
+        tax_type = ?, discount_amount = ?, manual_discount_amount = ?, total = ?, updated_at = ?
     WHERE id = ?
   `).run(
     newQuantity,
@@ -6795,7 +6821,8 @@ function changeLineQuantityInPlace(
     JSON.stringify(tax.tax_breakdown),
     tax.tax_snapshot ? JSON.stringify(tax.tax_snapshot) : null,
     tax.tax_type,
-    discount,
+    discount.discount_amount,
+    discount.manual_discount_amount,
     total,
     at,
     item.id,
@@ -6846,7 +6873,7 @@ function extraUnitsLine(
     (sum, addon) => sum + Number(addon.price || 0) * Number(addon.quantity || 1),
     0,
   );
-  line.discount_amount = resolveEditedItemDiscountAmount(
+  line.manual_discount_amount = resolveEditedManualDiscount(
     db,
     item,
     (Number(item.unit_price) + addonPerUnit) * extraQuantity,

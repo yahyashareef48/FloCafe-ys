@@ -468,7 +468,7 @@ async function main() {
       const recipeSnapJson = JSON.stringify(snap3);
       db.prepare(
         `UPDATE order_items
-         SET recipe_snapshot = ?, discount_amount = 36, subtotal = 324, total = 324
+         SET recipe_snapshot = ?, discount_amount = 36, manual_discount_amount = 36, subtotal = 324, total = 324
          WHERE id = ?`,
       ).run(recipeSnapJson, order.itemId);
       db.prepare(
@@ -1116,7 +1116,7 @@ async function main() {
       // Regression: repeated pending edits on a fixed-amount discounted line preserve the fixed discount
       const fixedDiscOrder = seedOrder(db, 'FIXED-DISC-CHAIN', 'pending', 3, 3);
       db.prepare(
-        `UPDATE order_items SET discount_amount = 30, subtotal = 270, total = 270 WHERE id = ?`,
+        `UPDATE order_items SET discount_amount = 30, manual_discount_amount = 30, subtotal = 270, total = 270 WHERE id = ?`,
       ).run(fixedDiscOrder.itemId);
       db.prepare(`UPDATE orders SET subtotal = 270, total = 270 WHERE id = ?`).run(
         fixedDiscOrder.orderId,
@@ -1181,7 +1181,7 @@ async function main() {
       // Regression: percentage discount carried onto generated pending line is preserved on later started increase
       const pctDiscOrder = seedOrder(db, 'PCT-DISC-CHAIN', 'pending', 2, 2);
       db.prepare(
-        `UPDATE order_items SET discount_amount = 20, subtotal = 180, total = 180 WHERE id = ?`,
+        `UPDATE order_items SET discount_amount = 20, manual_discount_amount = 20, subtotal = 180, total = 180 WHERE id = ?`,
       ).run(pctDiscOrder.itemId);
       db.prepare(`UPDATE orders SET subtotal = 180, total = 180 WHERE id = ?`).run(
         pctDiscOrder.orderId,
