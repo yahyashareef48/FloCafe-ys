@@ -1468,6 +1468,25 @@ async function frozenLevyCap(ctx: Ctx) {
   await pauseOffer(ctx, half);
 }
 
+async function offersSwitchedOff(ctx: Ctx) {
+  console.log('\n17. With offers switched off, nothing new gets an offer');
+  const { db } = ctx;
+  clockAt('16:50');
+  const order = await createdOrder(ctx, [coffee(1)]);
+  assert.equal(order.offer_discount_amount, 20);
+  await setOffers(ctx, { offers_enabled: false });
+  const added = await ctx.call('POST', `/api/orders/${order.id}/items`, { items: [coffee(1)] });
+  await setOffers(ctx, { offers_enabled: true });
+  assert.equal(added.status, 200, JSON.stringify(added.data));
+  assert.deepEqual(
+    activeLines(db, order.id).map((row: any) => row.offer_discount_amount),
+    [20, 0],
+    'the held line keeps its offer and the added one gets none',
+  );
+  assert.equal(orderRow(db, order.id).offer_discount_amount, 20);
+  assert.equal(added.data.order.total, 180);
+}
+
 async function reservedTableCustomer(ctx: Ctx) {
   console.log('\n18. The quote prices a reserved table for its guest, as the order does');
   const { db } = ctx;
@@ -1603,6 +1622,7 @@ async function main() {
     await retriesReplayFirst(ctx);
     await manualOnPostOfferLine(ctx);
     await frozenLevyCap(ctx);
+    await offersSwitchedOff(ctx);
     await pauseOffer(ctx, offerId);
     await reservedTableCustomer(ctx);
     await salesWipe(ctx);

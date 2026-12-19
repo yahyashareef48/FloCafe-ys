@@ -989,8 +989,10 @@ export function applyOrderOffers(
     db,
     active.map((row) => row.id),
   );
+  // While offers are off nothing is priced again: lines keep what they hold and new lines get none.
+  const holdAll = !settings.offers_enabled;
   const frozen = (row: OfferLineRow) =>
-    (paid && !newLineIds.has(row.id)) || !row.catalog_id || !row.offer_priced_at;
+    holdAll || (paid && !newLineIds.has(row.id)) || !row.catalog_id || !row.offer_priced_at;
 
   const lines = active.map((row): OfferPricingLine => {
     const rowAddons = addons.get(row.id) ?? [];
@@ -1112,7 +1114,7 @@ export function applyOrderOffers(
     if (definition) after.offers[offer.offerId] = definition;
     // Once money is taken only new lines are evaluated, so their applications add to the held ones.
     const applications =
-      offer.applications + (paid ? (before.applications[offer.offerId] ?? 0) : 0);
+      offer.applications + (paid || holdAll ? (before.applications[offer.offerId] ?? 0) : 0);
     if (applications > 0) after.applications[offer.offerId] = applications;
   }
 
