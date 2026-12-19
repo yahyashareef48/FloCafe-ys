@@ -5089,15 +5089,16 @@ router.put(
       });
       notifyOrderUpdated();
       res.json({ bill, payment_method: key || null });
-    } catch (error: any) {
-      const statusCode = error.statusCode || 500;
+    } catch (error: unknown) {
+      const failure = error as { statusCode?: number; message?: string; code?: string };
+      const statusCode = failure.statusCode || 500;
       if (statusCode >= 500) console.error('[API] Bill payment method failed:', error);
       res
         .status(statusCode)
         .json(
           statusCode >= 500
             ? { error: 'Internal server error' }
-            : { error: error.message, code: error.code },
+            : { error: failure.message, code: failure.code },
         );
     }
   },
