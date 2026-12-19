@@ -36,8 +36,10 @@ Order creation happens later. If checkout or order creation fails after the rest
 already gone and the cart remains only in renderer memory. The held-order API reference describes
 the delete guard and table update.
 
-Cart decisions travel with the hold as ids (`waivedChargeIds`, `optedInChargeIds`) and are handed to
-the charges engine when the order is created, which stays authoritative about which of them apply.
+Cart decisions travel with the hold as ids (`waivedChargeIds`, `optedInChargeIds`, and
+`offerSelections`) and are handed to the charges and offers engines when the order is created, which
+stay authoritative about which of them apply. A manager approval given in the cart is never stored
+with the hold, so a resumed cart asks for it again.
 
 ## Creating the order
 
@@ -83,13 +85,14 @@ and for `POST /api/tax/preview`:
   refuses an add-on that is unknown, inactive, not linked to the product, out of stock, or outside
   its group's selection rules. Each add-on adds its price times its quantity times the line
   quantity.
-- The line discount is subtracted, and the line subtotal never goes below zero.
+- The line's offer and manual discounts are subtracted, and the line subtotal never goes below
+  zero.
 
 `priceLine` returns money before tax. Order creation and the preview tax all lines as one document
 together with the order's charges; lines added to an open order are taxed one at a time.
 
 `repriceOrder(db, orderId, ctx)` recomputes an existing order inside the caller's `withTxn`: it
-totals the active lines, applies the order discount (rules in [Discounts](#discounts)), resolves the
+applies offers to the lines (see [Offers](#offers)), totals the active lines, applies the order discount (rules in [Discounts](#discounts)), resolves the
 charges, writes the order's subtotal, discount, tax, charges, round-off, and total, and re-syncs
 unpaid bills through `syncUnpaidBillsForOrder`. Item and order discounts, order edits, and bill
 discounts write their bill themselves and skip that sync. Every mutation that changes an order's
@@ -103,8 +106,67 @@ and exports read. Every write composes it with `lineDiscount` as `offer_discount
 `manual_discount_amount`. Staff discounts live only in `manual_discount_amount`: the item discount
 endpoint and quantity edits rewrite the manual share and keep the offer share, and a price override
 keeps the manual share (capped at the new line total) and clears the offer share. Void and refund
-adjustment rows negate both shares. `offer_priced_at` records the instant a sold line was priced,
-the same instant as its `created_at`; adjustment rows leave it empty.
+adjustment rows negate both shares. `offer_priced_at` records the instant a sold line is priced at:
+the instant of the request that added it, or, for the replacement line a quantity edit writes, the
+instant of the line it replaces. Adjustment rows leave it empty.
+
+## Offers
+
+Offers are automatic or staff-applied savings: happy-hour item discounts, buy-X-get-Y, combos,
+basket thresholds, and charge waivers. The pure engine is
+[`shared/offers.ts`](../../shared/offers.ts), with time windows in
+[`shared/offer-schedule.ts`](../../shared/offer-schedule.ts); the order side is
+[`main/services/order-offers.ts`](../../main/services/order-offers.ts), which `repriceOrder` calls
+before it totals the order. Offers are off by default (`offers_enabled`); while they are off and an
+order has no offers locked in, the engine is skipped and every amount is computed as before. The
+request contract is under [offers on orders](../reference/api.md#offers-on-orders).
+
+- **Each line is priced at its own instant.** Order creation and item append stamp every new line's
+  `offer_priced_at` with the request's instant, and the engine judges time windows from that column
+  in the store's timezone (the regional snapshot). A reprice never reads the clock, so editing an
+  order at 18:05 does not move a line rung up at 17:55 out of a happy hour that ended at 18:00.
+- **Extra units go on their own line when they would price differently.** While offers are in play,
+  a quantity increase stays on the line only if the order has taken no money and the offers timed
+  for the product are the same at the line's instant and now; otherwise the extra units become a new
+  line priced now. This holds for item edits and order edits, on top of the kitchen rule for lines
+  already started. A decrease scales the line's saving down with its quantity.
+- **Savings live on lines.** Every saving, including basket offers, is split per line in minor units
+  and written to `order_items.offer_discount_amount` and `order_item_offers`, so tax, split checks,
+  refunds, cashback, and exports follow the items. `orders.offer_discount_amount` is the order's
+  total. `orders.discount_amount` and `bills.discount_amount` stay the manual discount.
+- **Orders lock in their offers.** `orders.offers_snapshot_json` keeps the definition revision of
+  every offer applied to the order, plus the staff's `manual_offer_ids` and `suppressed_offer_ids`.
+  A reprice evaluates the snapshot first and then any other active offer, so editing, pausing, or
+  archiving an offer changes only orders it has not applied to yet, and turning offers off keeps
+  what an order already locked in.
+- **Paid lines freeze.** Once any bill of the order has taken money, existing lines keep their
+  stored allocations and only lines added afterwards are priced. A paid order edit prices with the
+  snapshot's offers only. Staff cannot apply or remove offers on an order that has taken money or
+  been split (`409`).
+- **What offers skip.** A line with an owner price override gets no offer and keeps its manual
+  discount. Online-platform orders get no offer unless the offer opts in. A manual item discount is
+  taken first: the offer never takes a line below its manual discount plus any inclusive fixed levy.
+  The order and bill discounts apply to the subtotal after offers.
+- **Charges.** Percentage charges are computed on the subtotal after offers. An offer that waives a
+  charge records it in `charges_breakdown` with `waived_by_offer`; free delivery zeroes the manual
+  `delivery_charge` and restores it if the waiver stops applying.
+- **Staff offers.** A staff preset (`activation: 'manual'`) applies only when chosen, in the cart or
+  with `POST /api/orders/:id/offers`. Removing an automatic offer suppresses it for that order. A
+  preset with `requires_approval`, and a removal by staff without `orders.offer.remove` while
+  `offers_remove_requires_pin` is on, need a manager PIN, which is re-checked inside the write
+  transaction.
+- **Prepaid confirmation.** The cart quotes with `POST /api/offers/quote` and sends the quote's
+  `order_total_before_manual_minor` as `expected_total_minor`. Order creation prices the cart again
+  at its own instant and refuses a different total with `409 offers_changed` and a fresh quote, so
+  the cart can confirm the new total before the customer pays. A postpaid order is created and returns
+  `offers_changed_lines` for the lines whose offers changed since the cart showed them.
+- **Audit.** When the set of offers on an order changes, `order_audit_log` records order-level
+  `offer_applied`, `offer_manual_applied`, or `offer_removed` rows with the offer, its revision and
+  amount, the actor, and the approving manager when a PIN was used.
+- **Bills.** `bills.offer_discount_amount` is the saving of the lines a bill holds: all active lines
+  for a whole bill, and each line's saving per unit times its units for a split check. Cancelled and
+  voided lines lose their `order_item_offers` rows; refunded lines keep them, and void and refund
+  adjustment rows mirror the offer share. Deleting an order deletes its offer rows.
 
 ## Discounts
 
@@ -143,6 +205,8 @@ Common rules, enforced in the handlers:
   `409`). Handlers re-read current order, bill, item, and payment rows inside the database
   transaction lock so that concurrent payments, item edits, or bill splits revalidate against fresh
   state.
+- With offers on and `offers_allow_manual_discount` off, all three surfaces refuse a non-zero
+  discount on an order or line that carries an offer saving (`409`, `manual_discount_blocked`).
 - Applying an order or bill discount records an `order_discount_applied` action in
   `order_audit_log` with the authenticated actor, discount details, and the approving manager ID
   when a manager PIN override was used (the raw PIN is never stored).
@@ -342,6 +406,7 @@ npm run test:integration-payments             # payment methods and split lines
 npm run test:integration-discount             # discount edge cases
 npm run test:integration-tax                  # tax extraction and rounding
 npm run test:held-orders                      # held-cart API and store
+npm run test:offers-api                       # offers on every order path, lock-in, freeze, approvals
 npm run test:cash-sessions                    # shift gate
 npm run test:refunds                          # refund window and approvals
 ```

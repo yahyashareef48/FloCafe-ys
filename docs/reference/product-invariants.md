@@ -144,6 +144,49 @@ explicit product decision.
 
 ---
 
+## Offers price each line at its own instant and stay locked in
+
+**Rule:** Offers are off by default (`offers_enabled` is `false`). While they are off and an order
+has no offers locked in, no pricing path changes. When offers run:
+
+- **Pricing instant.** Each sold line is priced at its own stored instant,
+  `order_items.offer_priced_at`, read in the store's timezone from the regional snapshot. A reprice
+  never reads the clock. Extra units that would price differently at the current instant, or that
+  arrive after the order took money, go on a new line priced at their own instant.
+- **Lock-in.** An order keeps the definition revision of every offer applied to it in
+  `orders.offers_snapshot_json`. Editing, pausing, or archiving an offer changes only orders it has
+  not applied to yet, and turning offers off keeps what an order already locked in.
+- **Per-line freeze.** Once any bill of an order has taken money, its existing lines keep their
+  stored offer allocations; only lines added afterwards are priced, and a paid order edit prices
+  only with the offers in the snapshot.
+- **Savings live on lines.** Every offer saving is stored per line (`order_items.offer_discount_amount`
+  and `order_item_offers`). `orders.discount_amount` and `bills.discount_amount` hold only the manual
+  discount.
+
+**Reason:** A customer pays for each line what the till showed when it was rung up. A happy hour
+ending, or an owner editing an offer during service, must not reprice an order in progress, and
+money already taken must not be recomputed under it. Line-level savings keep tax, split checks,
+refunds, cashback, and the daily export correct.
+
+**Enforced by:** `applyOrderOffers` and `extraUnitsNeedOwnLine` in
+[`main/services/order-offers.ts`](../../main/services/order-offers.ts), called from `repriceOrder` in
+[`main/services/order-pricing.ts`](../../main/services/order-pricing.ts); the order routes in
+[`main/routes/orders.ts`](../../main/routes/orders.ts) stamp `offer_priced_at` and pass the request
+instant.
+
+**How to verify:**
+
+```sh
+npm run test:offers-api
+npm run test:offers-engine
+npm run test:pricing-paths-characterization
+```
+
+**Change policy:** changing when a line is priced, what an order keeps when an offer changes, or
+when lines freeze needs an explicit product decision.
+
+---
+
 ## Refunds and Staff Approval PINs
 
 **Rule:** The initial owner creates and confirms a separate 4 to 6 digit Staff Approval PIN during

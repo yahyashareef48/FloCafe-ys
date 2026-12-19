@@ -131,6 +131,15 @@ The device Master PIN never authorizes a refund.
 `parseDbTimestamp` is used on both ends of that comparison, so the boundary is an instant
 comparison in UTC rather than a string comparison.
 
+### Offers
+
+`storeTimezone()` in [`main/services/order-offers.ts`](../../main/services/order-offers.ts) resolves
+the zone through the regional snapshot, and `localInstantInTimezone` in
+[`shared/offer-schedule.ts`](../../shared/offer-schedule.ts) turns a stored line instant into the
+store's calendar date and minute. Offer windows use that calendar date, not the business date, so
+`business_day_start_time` does not move them, and a window may run past midnight. If the snapshot
+cannot be resolved, offers are judged in UTC.
+
 ### Printing
 
 `main/printers/document-classic.ts`, `document-compact.ts`, and `document-kot.ts` all parse the
@@ -152,6 +161,7 @@ values such as elapsed KDS time and image cache keys.
 | Stored timezone override | `npm run test:issue-389-timezone-override` |
 | Regional resolution contract | `npm run test:currency`, `npm run test:country-provenance` |
 | Server-side rendering of dates | `npm run test:i18n-ssr-timezone` |
+| Offer windows and line pricing instants | `npm run test:offer-schedule`, `npm run test:offers-api` |
 
 When you add a code path that buckets or bounds time by day, test it at a tenant offset from UTC
 and across a daylight-saving transition. Both are covered by

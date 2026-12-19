@@ -169,6 +169,10 @@ an order or bill level array with `aggregateTaxSnapshots()`. Bill item projectio
 allocation from `order.tax_snapshot` (falling back to `allocateDocumentTaxRounding()` when no
 saved order-level item snapshots are present) so projected line taxes and component reports match
 both new and historical bill rollups.
+An offer saving lowers a line's taxable amount the same way a line discount does. When a reprice
+changes a line's offer allocation, that line is taxed again on its new net; lines whose allocation
+did not change keep their snapshots. An inclusive-priced line under a fixed rule never drops below
+the fixed amount, so a free item still carries its levy.
 Once bills are settled or paid, transactions preserve the recorded snapshots, and
 `invertTaxSnapshot()` negates the line amounts for a void or refund adjustment row, so an adjustment
 reverses the recorded numbers rather than recomputing them.
