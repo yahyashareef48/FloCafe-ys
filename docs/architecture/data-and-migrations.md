@@ -179,7 +179,8 @@ expense, cash session, drawer movement, Z report, stock and supply movement, Wha
 pending cloud-sync event, numbering sequence and row id counter (order, bill, and Z numbers restart), and local
 diagnostic, clears the order and customer search indexes, frees all tables, and keeps users,
 settings, the catalog (products, categories, add-ons, variants, recipes, and supplies, with every
-stock count set to 0), and store setup. It runs in one transaction, then `VACUUM` rewrites the file and the WAL is
+stock count set to 0), offers with their revisions, coupon codes (including their use counts), and
+daily offer usage, and store setup. Offer lines on orders (`order_item_offers`) go with the orders. It runs in one transaction, then `VACUUM` rewrites the file and the WAL is
 truncated, so no deleted row survives in free pages. Backups made earlier still contain the deleted
 data.
 
@@ -227,6 +228,7 @@ Directory syncing is skipped on Windows, which does not support it.
 | `npm run test:backup` | Backup and restore behaviour. |
 | `npm run test:local-backup` | The daily local backup: naming, due logic, retention (including future-dated files), opt-out, empty-database skip, and the Initialize copy warning. |
 | `npm run test:sales-wipe`   | The close data wipe: off by default, waits for confirmation, removes every sales record, and keeps catalog, setup, and users.                       |
+| `npm run test:migration-v121-offers` | The offers migration: manual line discount and pricing-instant backfill, default offer settings, an idempotent re-run, and a clean health check. |
 | `npm run test:sequence` | Order and bill sequence generation, repair performance, and no-reuse invariants. |
 | `npm run test:issue-278-fail-closed-db` | The missing-database guard. |
 
@@ -249,6 +251,26 @@ invalidated on migration registry changes). `runHealthCheck()` in
 4. Add test vectors that exercise the migration from a populated database, not from empty.
 5. Run `npm run test:upgrade-path`, `npm run test:upgrade-regression`, and `npm run test:backup`, and
    run `npm run audit:db`.
+
+## Offers schema
+
+Migration 121, `add_offers`, adds the offer tables and columns:
+
+| Object | Holds |
+| --- | --- |
+| `offers` | One row per offer: `kind`, `status` (`active`, `paused`, `archived`), `activation` (`auto`, `manual`, `coupon`), `priority`, `combinable`, the `starts_on` and `ends_on` dates, the current `revision`, and the rules as `definition_json`. |
+| `offer_revisions` | Every saved definition, keyed by `offer_id` and `revision`. |
+| `order_item_offers` | Which offer discounted which order line, with `amount`, `free_qty`, and the offer's name and revision. Rows are deleted with their `order_items` or `orders` row. |
+| `offer_coupons` | Coupon codes, unique ignoring case, with `max_uses`, a lifetime `uses_count`, validity dates, and a `batch_id`. |
+| `offer_daily_usage` | Units and applications per offer per `business_date`. |
+| New columns | `order_items.offer_discount_amount`, `order_items.manual_discount_amount`, `order_items.offer_priced_at`, `orders.offers_snapshot_json`, `orders.offer_discount_amount`, `bills.offer_discount_amount`, `held_orders.offer_selections_json`, `customers.birthday`, `customers.tags`, and `cash_closures.discounts_json`. |
+
+The migration copies each existing line's `discount_amount` into `manual_discount_amount`, because
+every discount stored before it was entered by staff, and copies `created_at` into
+`offer_priced_at`. It seeds `offers_enabled` (`false`), `offers_resolution` (`best_for_customer`),
+`offers_allow_manual_discount` (`true`), and `offers_remove_requires_pin` (`true`) without
+overwriting an existing value. How the two line discount shares combine is in
+[Order lifecycle](order-lifecycle.md#pricing).
 
 ## Timestamps
 

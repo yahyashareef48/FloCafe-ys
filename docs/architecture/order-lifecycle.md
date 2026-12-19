@@ -48,8 +48,8 @@ delivery-only fields documented in the API reference.
 
 Everything monetary is resolved server-side inside one transaction:
 
-- The unit price comes from the catalog: `products.price`, or the variant price for an order with an
-  `online_platform`. A client-sent price is never read.
+- Each line is priced from the catalog by `priceLine` (see [Pricing](#pricing)). A client-sent
+  price is never read.
 - Quantity rules are checked per sale unit, including fractional and weight-precision products.
 - Stock deduction and recipe depletion are written in the same transaction, so the order and its
   inventory effects commit together.
@@ -67,6 +67,44 @@ Order numbers are allocated inside the transaction. Request replay follows the
 [order API idempotency contract](../reference/api.md#orders).
 The order starts `pending` with its totals snapshotted, and a `dine_in` order with a table marks the
 table `occupied`.
+
+## Pricing
+
+[`main/services/order-pricing.ts`](../../main/services/order-pricing.ts) holds the one line pricer
+and the one order recompute. No route prices a line or totals an order any other way.
+
+`priceLine` prices a line for `POST /api/orders`, for items added to an open order, for item edits,
+and for `POST /api/tax/preview`:
+
+- The unit price is the variant's price when the line names a variant (its `online_price`, when it
+  has one, for an order with an `online_platform`), otherwise `products.price`. A quantity edit keeps
+  the unit price the line was sold at. An owner price override replaces the unit price.
+- Add-ons are resolved by id through `resolveItemAddons`, which takes each price from the catalog and
+  refuses an add-on that is unknown, inactive, not linked to the product, out of stock, or outside
+  its group's selection rules. Each add-on adds its price times its quantity times the line
+  quantity.
+- The line discount is subtracted, and the line subtotal never goes below zero.
+
+`priceLine` returns money before tax. Order creation and the preview tax all lines as one document
+together with the order's charges; lines added to an open order are taxed one at a time.
+
+`repriceOrder(db, orderId, ctx)` recomputes an existing order inside the caller's `withTxn`: it
+totals the active lines, applies the order discount (rules in [Discounts](#discounts)), resolves the
+charges, writes the order's subtotal, discount, tax, charges, round-off, and total, and re-syncs
+unpaid bills through `syncUnpaidBillsForOrder`. Item and order discounts, order edits, and bill
+discounts write their bill themselves and skip that sync. Every mutation that changes an order's
+money calls it: adding, editing, cancelling, voiding, and restoring items, item and order discounts,
+price overrides, customer changes, convert-to-takeaway, order edits, bill discounts, and bill
+charge toggles. The caller passes the timestamp the order row records, so a recompute never reads
+the clock.
+
+`order_items.discount_amount` is the line's whole discount and is what tax, bills, splits, refunds,
+and exports read. Every write composes it with `lineDiscount` as `offer_discount_amount` plus
+`manual_discount_amount`. Staff discounts live only in `manual_discount_amount`: the item discount
+endpoint and quantity edits rewrite the manual share and keep the offer share, and a price override
+keeps the manual share (capped at the new line total) and clears the offer share. Void and refund
+adjustment rows negate both shares. `offer_priced_at` records the instant a sold line was priced,
+the same instant as its `created_at`; adjustment rows leave it empty.
 
 ## Discounts
 
@@ -293,6 +331,8 @@ movements, and refunds have their own end-of-business-day cutoff described above
 ## Verification
 
 ```sh
+npm run test:pricing-paths-characterization  # every pricing path's stored money, pinned
+npm run test:order-clock                      # order and line timestamps come from the clock seam
 npm run test:integration-order-hold-payment   # hold, discount, tax, installments, gates, replay
 npm run test:financial-safety-remediation     # payment replay idempotency, PIN decoupling, discount revalidation
 npm run test:issue-terminal-state-guards      # terminal bill/order guards, takeaway/customer sync, flat discount caps

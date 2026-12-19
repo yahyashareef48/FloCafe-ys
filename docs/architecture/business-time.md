@@ -10,7 +10,9 @@ refunds, printing, and the frontend.
 ## The storage convention
 
 `now()` writes the SQLite `CURRENT_TIMESTAMP` format: `YYYY-MM-DD HH:MM:SS`, in UTC, with no zone
-suffix and no fractional seconds.
+suffix and no fractional seconds. It lives in [`main/services/clock.ts`](../../main/services/clock.ts)
+and `main/db.ts` re-exports it. Tests pin the clock in-process with `setClockForTests`; there is no
+environment variable or HTTP hook for it.
 
 That form is **not** what `new Date(string)` expects. In V8, a space-delimited timestamp parses as
 machine-local time, so a naive parse shifts every reading by the developer's own UTC offset.
