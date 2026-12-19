@@ -5195,129 +5195,21 @@ router.patch(
           cancelOrderItemAndRestoreStock(db, currentItem, actorId, reason);
         }
 
-        // Recalculate order totals excluding terminal items.
-        const orderTotals = calculateOrderTotals(db, orderId);
-        const { activeItems, subtotal } = orderTotals;
-        // BUG #13 FIX: Preserve order-level discount (scale percentage proportionally)
-        const currency = getTenantCurrency();
-        const decimals = getCurrencyFractionDigits(currency);
-        const newDiscountAmount = resolveOrderLevelDiscountAmount(currentOrder, subtotal, decimals);
-
-        const tenantInfo = {
-          country: getSettingValue('country') || '',
-          business_type: getSettingValue('business_type') || 'restaurant',
-          state_code: getSettingValue('state_code') || '',
-          currency: getTenantCurrency(),
-          taxes_enabled: getSettingValue('taxes_enabled') === 'true',
-        };
-        const customer = currentOrder.customer_id
-          ? (db
-              .prepare('SELECT * FROM customers WHERE id = ?')
-              .get(currentOrder.customer_id) as any)
-          : null;
-        // BUG #5 FIX: Correct round-off formula; BUG #24 FIX: include delivery_charge (was missing, causing total mismatch with bill generation)
-        const engineCharges = resolveEngineCharges(currentOrder, subtotal, newDiscountAmount);
-        const orderCancelled = activeItems.length === 0 && currentOrder.status !== 'cancelled';
-        const chargeColumnOverrides =
-          engineCharges && orderCancelled
-            ? {
-                ...(engineCharges.ownsServiceChargeColumn ? { service_charge: 0 } : {}),
-                ...(engineCharges.ownsPackagingChargeColumn ? { packaging_charge: 0 } : {}),
-              }
-            : engineCharges?.chargeColumnOverrides;
-        const syncedCharges = orderCancelled && engineCharges ? [] : engineCharges?.appliedCharges;
-        const { taxRollup, total, roundOff } = recomputeOrderTotals({
-          tenantInfo,
-          chargeContext: currentOrder,
-          customer,
-          totals: orderTotals,
-          discountAmount: newDiscountAmount,
-          taxScaling: 'when-discounted',
-          appliedCharges: syncedCharges ?? null,
-          chargeColumnOverrides,
-        });
-
-        const syncedServiceCharge =
-          orderCancelled && engineCharges?.ownsServiceChargeColumn
-            ? 0
-            : (engineCharges?.columns.service_charge ?? (currentOrder.service_charge || 0));
-        const syncedPackagingCharge =
-          orderCancelled && engineCharges?.ownsPackagingChargeColumn
-            ? 0
-            : (engineCharges?.columns.packaging_charge ?? (currentOrder.packaging_charge || 0));
-        const syncedChargesJson =
-          orderCancelled && engineCharges
-            ? '[]'
-            : engineCharges
-              ? engineCharges.chargesJson
-              : (currentOrder.charges_breakdown ?? null);
-
+        const at = now();
+        const { activeLineCount } = repriceOrder(db, orderId, { at });
         // Cancelling the last active item marks the entire order cancelled and frees table.
-
+        const orderCancelled = activeLineCount === 0 && currentOrder.status !== 'cancelled';
         if (orderCancelled) {
-          db.prepare(`
-          UPDATE orders SET subtotal = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?, discount_amount = ?, total = ?,
-            service_charge = ?, packaging_charge = ?, charges_breakdown = ?, round_off = ?,
-            status = 'cancelled', cancelled_at = ?, cancellation_reason = ?, updated_at = ? WHERE id = ?
-        `).run(
-            subtotal,
-            taxRollup.taxAmount,
-            JSON.stringify(taxRollup.breakdowns),
-            taxRollup.snapshotJson,
-            newDiscountAmount,
-            total,
-            syncedServiceCharge,
-            syncedPackagingCharge,
-            syncedChargesJson,
-            roundOff,
-            now(),
-            'All items cancelled',
-            now(),
-            orderId,
-          );
+          db.prepare(
+            "UPDATE orders SET status = 'cancelled', cancelled_at = ?, cancellation_reason = ?, updated_at = ? WHERE id = ?",
+          ).run(at, 'All items cancelled', at, orderId);
           if (currentOrder.table_id) {
             db.prepare("UPDATE tables SET status = 'available', updated_at = ? WHERE id = ?").run(
-              now(),
+              at,
               currentOrder.table_id,
             );
           }
-        } else {
-          db.prepare(`
-          UPDATE orders SET subtotal = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?, discount_amount = ?, total = ?,
-            service_charge = ?, packaging_charge = ?, charges_breakdown = ?, round_off = ?, updated_at = ? WHERE id = ?
-        `).run(
-            subtotal,
-            taxRollup.taxAmount,
-            JSON.stringify(taxRollup.breakdowns),
-            taxRollup.snapshotJson,
-            newDiscountAmount,
-            total,
-            syncedServiceCharge,
-            syncedPackagingCharge,
-            syncedChargesJson,
-            roundOff,
-            now(),
-            orderId,
-          );
         }
-
-        syncUnpaidBillsForOrder(
-          db,
-          orderId,
-          {
-            subtotal,
-            taxAmount: taxRollup.taxAmount,
-            taxBreakdown: JSON.stringify(taxRollup.breakdowns),
-            taxSnapshot: taxRollup.snapshotJson,
-            discountAmount: newDiscountAmount,
-            deliveryCharge: currentOrder.delivery_charge || 0,
-            packagingCharge: syncedPackagingCharge,
-            serviceCharge: syncedServiceCharge,
-            chargesBreakdown: syncedChargesJson,
-            total,
-          },
-          tenantInfo.country,
-        );
 
         recordOrderAudit(db, {
           orderId,
