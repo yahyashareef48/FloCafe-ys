@@ -439,8 +439,9 @@ included, instead of applying it again.
   checked again. `DELETE /:id/coupons/:code` reprices without the code. Both answer
   `409 order_locked` under the same rules as staff offers and `403` without `orders.coupon.apply`.
 - Order payloads carry `offer_discount_amount` and `offers` (`[{ offer_id, name, kind, amount }]`)
-  on the order, `offer_selections` (`{ manual_offer_ids, suppressed_offer_ids, coupon_codes }`, read
-  from the order's snapshot), and `offer_discount_amount`, `manual_discount_amount`, and `offers`
+  on the order, `offer_selections` (`{ manual_offer_ids, suppressed_offer_ids, coupon_codes,
+  payment_method }`, read from the order's snapshot; `payment_method` is the tender chosen with
+  `PUT /api/bills/:id/payment-method`, or `null`), and `offer_discount_amount`, `manual_discount_amount`, and `offers`
   (`[{ offer_id, name, amount, free_qty }]`) on each item. Bills carry `offer_discount_amount`.
   `orders.discount_amount` and `bills.discount_amount` stay the manual discount; a line's
   `discount_amount` is its offer plus manual discount.

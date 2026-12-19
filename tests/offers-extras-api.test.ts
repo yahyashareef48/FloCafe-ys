@@ -721,6 +721,12 @@ async function paymentMethodOffers(ctx: Ctx) {
   const card = await setMethod(billId, 'Card');
   assert.equal(card.status, 200, JSON.stringify(card.data));
   assert.equal(card.data.payment_method, 'card');
+  const pricedOrder = await call('GET', `/api/orders/${order.id}`);
+  assert.equal(
+    pricedOrder.data.order.offer_selections.payment_method,
+    'card',
+    'the order payload names the chosen tender',
+  );
   assert.equal(card.data.bill.total, 180, 'the bill is priced for the chosen tender');
   assert.equal(
     Number(db.prepare('SELECT total FROM orders WHERE id = ?').get(order.id).total),
@@ -766,6 +772,10 @@ async function paymentMethodOffers(ctx: Ctx) {
     .id as number;
   assert.equal((await setMethod(customBill, 'upi')).data.bill.total, 180, 'custom methods by name');
   assert.equal((await setMethod(customBill, null)).data.bill.total, 200, 'null clears the choice');
+  assert.equal(
+    (await call('GET', `/api/orders/${custom.id}`)).data.order.offer_selections.payment_method,
+    null,
+  );
   assert.equal((await setMethod(customBill, 'UPI')).data.bill.total, 180);
   const upi = await call('POST', `/api/bills/${customBill}/payment`, {
     method: 'upi',

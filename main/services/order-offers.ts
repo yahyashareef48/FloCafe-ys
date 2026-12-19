@@ -1209,12 +1209,19 @@ export interface OrderOfferFields {
     manual_offer_ids: string[];
     suppressed_offer_ids: string[];
     coupon_codes: string[];
+    /** The tender chosen for payment-method offers, or null. */
+    payment_method: string | null;
   };
 }
 
 const EMPTY_OFFER_FIELDS: OrderOfferFields = {
   offers: [],
-  offer_selections: { manual_offer_ids: [], suppressed_offer_ids: [], coupon_codes: [] },
+  offer_selections: {
+    manual_offer_ids: [],
+    suppressed_offer_ids: [],
+    coupon_codes: [],
+    payment_method: null,
+  },
 };
 
 /** Each order's applied offers, with the saving on its active lines, and its staff selections. */
@@ -1249,6 +1256,7 @@ export function orderOfferFieldsFor(
         manual_offer_ids?: unknown;
         suppressed_offer_ids?: unknown;
         coupon_codes?: unknown;
+        payment_method?: unknown;
       } = {};
       try {
         snapshot = order.offers_snapshot_json ? (JSON.parse(order.offers_snapshot_json) ?? {}) : {};
@@ -1279,6 +1287,10 @@ export function orderOfferFieldsFor(
           manual_offer_ids: stringList(snapshot.manual_offer_ids),
           suppressed_offer_ids: stringList(snapshot.suppressed_offer_ids),
           coupon_codes: stringList(snapshot.coupon_codes),
+          payment_method:
+            typeof snapshot.payment_method === 'string' && snapshot.payment_method !== ''
+              ? snapshot.payment_method
+              : null,
         },
       });
     }
