@@ -59,14 +59,17 @@ import {
   type DocumentTaxAllocationItemOutput,
 } from '../services/tax';
 import { applyPayableRounding } from '../services/tax-engine';
-import { calculateOrderTotals, recomputeOrderTotals } from '../services/orders';
-import { manualOrderDiscount, orderCharges, repriceOrder } from '../services/order-pricing';
+import {
+  manualOrderDiscount,
+  orderCharges,
+  repriceOrder,
+  toOrderCharges,
+} from '../services/order-pricing';
 import {
   chargeIdsAfterToggle,
   getChargeDefinitions,
   parseAppliedCharges,
   resolveOrderCharges,
-  serializeAppliedCharges,
   toStandardChargeColumns,
   type AppliedCharge,
   type ChargeOrderType,
@@ -5147,72 +5150,28 @@ router.patch(
           applied: appliedRequested as boolean | undefined,
         },
       });
-      const resolved = resolveOrderCharges({
-        definitions,
-        orderType: order.type,
-        subtotal: order.subtotal || 0,
-        discountAmount: order.discount_amount || 0,
-        currency: getTenantCurrency(),
-        existingBreakdown,
-        waivedIds: toggleIds.waivedIds,
-        optedInIds: toggleIds.optedInIds,
-      });
-      const nextCharges = resolved.charges;
-      const decimals = getCurrencyFractionDigits(getTenantCurrency());
-      const rawColumns = toStandardChargeColumns(nextCharges, decimals);
-      const serviceCharge = resolved.ownsServiceChargeColumn
-        ? rawColumns.service_charge
-        : Number(order.service_charge || 0);
-      const packagingCharge = resolved.ownsPackagingChargeColumn
-        ? rawColumns.packaging_charge
-        : Number(order.packaging_charge || 0);
-      const chargesJson = serializeAppliedCharges(nextCharges);
 
       const updated = withTxn(() => {
-        const totals = calculateOrderTotals(db, order.id);
-        const customer = order.customer_id
-          ? (db
-              .prepare('SELECT * FROM customers WHERE id = ?')
-              .get(order.customer_id) as Customer | null)
-          : null;
-        const { taxRollup, total } = recomputeOrderTotals({
-          tenantInfo: {
-            country: getSettingValue('country') || '',
-            business_type: getSettingValue('business_type') || 'restaurant',
-            state_code: getSettingValue('state_code') || '',
-            currency: getTenantCurrency(),
-            taxes_enabled: getSettingValue('taxes_enabled') === 'true',
-          },
-          chargeContext: {
-            ...order,
-            service_charge: serviceCharge,
-            packaging_charge: packagingCharge,
-          },
-          customer,
-          totals,
-          discountAmount: order.discount_amount || 0,
-          taxScaling: 'when-discounted',
-          appliedCharges: nextCharges,
-        });
-
         // The order owns the authoritative breakdown; a bill that never carried one
         // inherits it so the two cannot disagree.
-        db.prepare(`
-        UPDATE orders SET subtotal = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?, discount_amount = ?,
-          service_charge = ?, packaging_charge = ?, charges_breakdown = ?, total = ?, updated_at = ? WHERE id = ?
-      `).run(
-          totals.subtotal,
-          taxRollup.taxAmount,
-          JSON.stringify(taxRollup.breakdowns),
-          taxRollup.snapshotJson,
-          order.discount_amount || 0,
-          serviceCharge,
-          packagingCharge,
-          chargesJson,
-          total,
-          now(),
-          order.id,
-        );
+        repriceOrder(db, order.id, {
+          at: now(),
+          orderDiscount: (_subtotal, row) => Number(row.discount_amount || 0),
+          charges: (row, subtotal, discountAmount) =>
+            toOrderCharges(
+              resolveOrderCharges({
+                definitions,
+                orderType: String(row.type || ''),
+                subtotal,
+                discountAmount,
+                currency: getTenantCurrency(),
+                existingBreakdown,
+                waivedIds: toggleIds.waivedIds,
+                optedInIds: toggleIds.optedInIds,
+              }),
+              row,
+            ),
+        });
 
         recordOrderAudit(db, {
           orderId: String(order.id),
@@ -5220,24 +5179,6 @@ router.patch(
           action: 'order_charge_updated',
           details: { charge_id: chargeId, waived: waivedRequested, applied: appliedRequested },
         });
-
-        syncUnpaidBillsForOrder(
-          db,
-          order.id,
-          {
-            subtotal: totals.subtotal,
-            taxAmount: taxRollup.taxAmount,
-            taxBreakdown: JSON.stringify(taxRollup.breakdowns),
-            taxSnapshot: taxRollup.snapshotJson,
-            discountAmount: order.discount_amount || 0,
-            deliveryCharge: order.delivery_charge || 0,
-            packagingCharge,
-            serviceCharge,
-            chargesBreakdown: chargesJson,
-            total,
-          },
-          getSettingValue('country') || '',
-        );
 
         const updatedBill = parseRowJson(
           db.prepare('SELECT * FROM bills WHERE id = ?').get(bill.id),
