@@ -3178,79 +3178,15 @@ router.patch(
           }
         }
 
-        const totals = calculateOrderTotals(db, req.params.id as string);
-        const decimals = getCurrencyFractionDigits(tenantInfo.currency);
-        const discountAmount = resolveOrderLevelDiscountAmount(
-          currentOrder,
-          totals.subtotal,
-          decimals,
-        );
-
-        const engineCharges = resolveEngineCharges(currentOrder, totals.subtotal, discountAmount);
-        const { taxRollup, total, roundOff } = recomputeOrderTotals({
-          tenantInfo,
-          chargeContext: currentOrder,
-          customer,
-          totals,
-          discountAmount,
-          taxScaling: 'when-discounted',
-          appliedCharges: engineCharges ? engineCharges.appliedCharges : null,
-          chargeColumnOverrides: engineCharges?.chargeColumnOverrides,
-        });
-        const syncedServiceCharge = engineCharges
-          ? engineCharges.columns.service_charge
-          : Number(currentOrder.service_charge || 0);
-        const syncedPackagingCharge = engineCharges
-          ? engineCharges.columns.packaging_charge
-          : Number(currentOrder.packaging_charge || 0);
-        const syncedChargesJson = engineCharges
-          ? engineCharges.chargesJson
-          : (currentOrder.charges_breakdown ?? null);
-
-        db.prepare(
-          `UPDATE orders
-           SET customer_id = ?, subtotal = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?,
-               discount_amount = ?, service_charge = ?, packaging_charge = ?, charges_breakdown = ?,
-               total = ?, round_off = ?, updated_at = ?
-           WHERE id = ?`,
-        ).run(
+        db.prepare('UPDATE orders SET customer_id = ? WHERE id = ?').run(
           customer_id || null,
-          totals.subtotal,
-          taxRollup.taxAmount,
-          JSON.stringify(taxRollup.breakdowns),
-          taxRollup.snapshotJson,
-          discountAmount,
-          syncedServiceCharge,
-          syncedPackagingCharge,
-          syncedChargesJson,
-          total,
-          roundOff,
-          nowStr,
           req.params.id,
         );
-
         // Keep every unpaid guest check attached to the same customer.
         db.prepare(
           "UPDATE bills SET customer_id = ?, updated_at = ? WHERE order_id = ? AND payment_status IN ('unpaid', 'partial', 'partially_paid')",
         ).run(customer_id || null, nowStr, req.params.id);
-
-        syncUnpaidBillsForOrder(
-          db,
-          req.params.id as string,
-          {
-            subtotal: totals.subtotal,
-            taxAmount: taxRollup.taxAmount,
-            taxBreakdown: JSON.stringify(taxRollup.breakdowns),
-            taxSnapshot: taxRollup.snapshotJson,
-            discountAmount,
-            deliveryCharge: Number(currentOrder.delivery_charge || 0),
-            packagingCharge: syncedPackagingCharge,
-            serviceCharge: syncedServiceCharge,
-            chargesBreakdown: syncedChargesJson,
-            total,
-          },
-          tenantInfo.country,
-        );
+        repriceOrder(db, req.params.id as string, { at: nowStr });
 
         if (actorId) {
           recordOrderAudit(db, {
