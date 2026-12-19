@@ -674,6 +674,109 @@ async function cashbackBoost(ctx: Ctx) {
   await pauseOffer(ctx, boost);
 }
 
+async function paymentMethodOffers(ctx: Ctx) {
+  console.log('\n5. Payment-method offers price the bill for one tender before payment');
+  const { call, db } = ctx;
+  clockAt('12:00', '2026-06-08');
+  db.prepare(
+    "INSERT INTO payment_methods (name, is_active, sort_order, created_at, updated_at) VALUES ('UPI', 1, 1, ?, ?) ON CONFLICT(name) DO UPDATE SET is_active = 1",
+  ).run(now(), now());
+  const offerId = await createOffer(
+    ctx,
+    percentOff('Card burger', 'prod-burger', 10, { paymentMethods: ['card', 'UPI'] }),
+  );
+  assert.equal(
+    (await quoteFor(ctx, [burger(1)], null)).offer_discount,
+    0,
+    'no tender is chosen in a cart',
+  );
+  const order = await createdOrder(ctx, [burger(1)]);
+  assert.equal(order.total, 200);
+  const generated = await call('POST', '/api/bills/generate', { order_id: order.id });
+  const billId = generated.data.bill.id as number;
+  const setMethod = (id: number, method: unknown) =>
+    call('PUT', `/api/bills/${id}/payment-method`, { method });
+
+  const unknown = await setMethod(billId, 'bitcoin');
+  assert.equal(unknown.status, 400);
+  assert.equal(unknown.data.code, 'payment_method_unavailable');
+  const card = await setMethod(billId, 'Card');
+  assert.equal(card.status, 200, JSON.stringify(card.data));
+  assert.equal(card.data.payment_method, 'card');
+  assert.equal(card.data.bill.total, 180, 'the bill is priced for the chosen tender');
+  assert.equal(
+    Number(db.prepare('SELECT total FROM orders WHERE id = ?').get(order.id).total),
+    180,
+  );
+  const cash = await call('POST', `/api/bills/${billId}/payment`, { method: 'cash', amount: null });
+  assert.equal(cash.status, 409, JSON.stringify(cash.data));
+  assert.equal(cash.data.code, 'offer_payment_method_mismatch');
+  const mixed = await call('POST', `/api/bills/${billId}/payments`, {
+    payments: [
+      { method: 'card', amount: 100, transaction_id: 'T-MIXED-1' },
+      { method: 'cash', amount: 80 },
+    ],
+  });
+  assert.equal(mixed.status, 409, JSON.stringify(mixed.data));
+  assert.equal(mixed.data.code, 'offer_payment_method_mismatch', 'mixed tenders are refused');
+  const partial = await call('POST', `/api/bills/${billId}/payment`, {
+    method: 'card',
+    amount: 100,
+    transaction_id: 'T-PART-1',
+  });
+  assert.equal(partial.status, 409, JSON.stringify(partial.data));
+  assert.equal(partial.data.code, 'offer_payment_partial');
+  assert.equal(
+    Number(db.prepare('SELECT paid_amount FROM bills WHERE id = ?').get(billId).paid_amount || 0),
+    0,
+    'a refused tender records nothing',
+  );
+  const paid = await call('POST', `/api/bills/${billId}/payment`, {
+    method: 'card',
+    amount: null,
+    transaction_id: 'T-FULL-1',
+  });
+  assert.equal(paid.status, 200, JSON.stringify(paid.data));
+  assert.equal(paid.data.bill.payment_status, 'paid');
+  assert.equal(paid.data.bill.paid_amount, 180);
+  const afterPaid = await setMethod(billId, null);
+  assert.equal(afterPaid.status, 409);
+  assert.equal(afterPaid.data.code, 'bill_already_paid');
+
+  const custom = await createdOrder(ctx, [burger(1)]);
+  const customBill = (await call('POST', '/api/bills/generate', { order_id: custom.id })).data.bill
+    .id as number;
+  assert.equal((await setMethod(customBill, 'upi')).data.bill.total, 180, 'custom methods by name');
+  assert.equal((await setMethod(customBill, null)).data.bill.total, 200, 'null clears the choice');
+  assert.equal((await setMethod(customBill, 'UPI')).data.bill.total, 180);
+  const upi = await call('POST', `/api/bills/${customBill}/payment`, {
+    method: 'upi',
+    amount: null,
+  });
+  assert.equal(upi.status, 200, JSON.stringify(upi.data));
+
+  const taken = await createdOrder(ctx, [burger(1)]);
+  const takenBill = (await call('POST', '/api/bills/generate', { order_id: taken.id })).data.bill
+    .id as number;
+  assert.equal(
+    (await call('POST', `/api/bills/${takenBill}/payment`, { method: 'cash', amount: 50 })).status,
+    200,
+  );
+  const late = await setMethod(takenBill, 'card');
+  assert.equal(late.status, 409, 'a bill that has taken money keeps its price');
+  assert.equal(late.data.code, 'below_collected_funds');
+  assert.equal(
+    (await call('POST', `/api/bills/${takenBill}/payment`, { method: 'cash', amount: null }))
+      .status,
+    200,
+  );
+  const methodAudit = db
+    .prepare("SELECT COUNT(*) AS n FROM order_audit_log WHERE action = 'offer_payment_method_set'")
+    .get().n;
+  assert.equal(methodAudit, 4);
+  await pauseOffer(ctx, offerId);
+}
+
 async function main() {
   resetPinRateLimitForTests();
   const db = initTestDb();
@@ -733,6 +836,7 @@ async function main() {
     await customerOffers(ctx);
     await dailyCaps(ctx);
     await cashbackBoost(ctx);
+    await paymentMethodOffers(ctx);
     console.log('\nAll offers extras API checks passed');
   } finally {
     setClockForTests(null);

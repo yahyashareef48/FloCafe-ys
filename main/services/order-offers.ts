@@ -201,6 +201,8 @@ export interface OffersSnapshot {
   applications: Record<string, number>;
   /** Per order item id, per cashback-boost offer id: the extra cashback percent. */
   cashback_boosts: Record<string, Record<string, number>>;
+  /** The tender chosen before payment (lower-cased key), for payment-method offers. */
+  payment_method?: string;
   /** What the order counted when its first bill was paid; present means counted. */
   usage?: OfferUsageRecord;
   /** The manual delivery charge a "free delivery" waiver zeroed, restored if the waiver lapses. */
@@ -276,6 +278,9 @@ export function parseOffersSnapshot(raw: unknown, decimals: number): OffersSnaps
       if (Number.isSafeInteger(count) && count > 0) snapshot.applications[id] = count;
     }
   }
+  if (typeof parsed.payment_method === 'string' && parsed.payment_method !== '') {
+    snapshot.payment_method = parsed.payment_method;
+  }
   if (parsed.cashback_boosts && typeof parsed.cashback_boosts === 'object') {
     for (const [itemId, raw] of Object.entries(parsed.cashback_boosts as Record<string, unknown>)) {
       if (!raw || typeof raw !== 'object') continue;
@@ -301,6 +306,7 @@ function isEmptySnapshot(snapshot: OffersSnapshot): boolean {
     snapshot.suppressed_offer_ids.length === 0 &&
     snapshot.coupon_codes.length === 0 &&
     Object.keys(snapshot.cashback_boosts).length === 0 &&
+    snapshot.payment_method === undefined &&
     snapshot.usage === undefined &&
     snapshot.waived_delivery_charge === undefined
   );
@@ -355,6 +361,19 @@ export function writeOffersSnapshot(
 /** Store-local calendar date of a stored UTC timestamp, for coupon validity. */
 function localDateOf(at: string): string {
   return (offerInstant(at, storeTimezone()) ?? { localDate: at.slice(0, 10) }).localDate;
+}
+
+/** The tender an order must be paid with because an applied offer was priced for it, else null. */
+export function requiredOfferPaymentMethod(db: Database, orderId: number | string): string | null {
+  const row = db.prepare('SELECT offers_snapshot_json FROM orders WHERE id = ?').get(orderId) as
+    | { offers_snapshot_json: string | null }
+    | undefined;
+  const snapshot = parseOffersSnapshot(row?.offers_snapshot_json, offerCurrencyDecimals());
+  if (!snapshot.payment_method) return null;
+  const priced = Object.values(snapshot.offers).some(
+    (definition) => (definition.paymentMethods?.length ?? 0) > 0,
+  );
+  return priced ? snapshot.payment_method : null;
 }
 
 /** Validates codes for an order and stores the ones that pass, before the order is repriced. */
@@ -511,6 +530,7 @@ export interface OfferPricingContext {
   couponOfferIds?: string[];
   suppressedOfferIds: string[];
   usageRemaining?: Record<string, number>;
+  paymentMethod?: string | null;
   decimals: number;
   resolution: OfferResolution;
 }
@@ -569,6 +589,7 @@ export function evaluateOfferPricing(
         couponOfferIds: context.couponOfferIds ?? [],
         suppressedOfferIds: context.suppressedOfferIds,
         usageRemaining: context.usageRemaining,
+        paymentMethod: context.paymentMethod ?? null,
       },
       currencyDecimals: context.decimals,
       resolution: context.resolution,
@@ -979,6 +1000,7 @@ export function applyOrderOffers(
     couponOfferIds: [...couponOfferIds(db, before.coupon_codes).values()],
     suppressedOfferIds: before.suppressed_offer_ids,
     usageRemaining: dailyUsageRemaining(db, definitions.values(), options.at, before.applications),
+    paymentMethod: before.payment_method ?? null,
     decimals,
     resolution: settings.offers_resolution,
   });
@@ -1035,6 +1057,7 @@ export function applyOrderOffers(
     cashback_boosts: {},
   };
   if (before.usage) after.usage = before.usage;
+  if (before.payment_method) after.payment_method = before.payment_method;
   // Frozen lines are not evaluated for cashback, so they keep the boosts they were priced with.
   for (const row of active) {
     const kept = frozen(row) ? before.cashback_boosts[String(row.id)] : undefined;

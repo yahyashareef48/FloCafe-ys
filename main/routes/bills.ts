@@ -69,8 +69,11 @@ import {
   MANUAL_DISCOUNT_BLOCKED,
   manualDiscountBlockedByOffers,
   offerCurrencyDecimals,
+  offersEnabled,
   parseOffersSnapshot,
+  requiredOfferPaymentMethod,
   syncBillOfferDiscounts,
+  writeOffersSnapshot,
 } from '../services/order-offers';
 import { countOrderOfferUsage } from '../services/offer-usage';
 import {
@@ -2961,6 +2964,13 @@ export function paymentAmountCents(value: unknown, label = 'Payment amount'): nu
   return paymentAmountMinorUnits(value, 'USD', label);
 }
 
+/** The key payment-method offers use: a built-in method or a custom method's name, lower-cased. */
+function paymentMethodKey(method: unknown): string {
+  return String(method ?? '')
+    .trim()
+    .toLowerCase();
+}
+
 interface PreparedPayment {
   payment: PaymentInput;
   amountCents: number;
@@ -3800,6 +3810,34 @@ function applyPaymentBatch(
   const newPaidCents = oldPaidCents + totalAppliedCents;
   const newBalanceCents = Math.max(0, totalCents - newPaidCents);
   const paymentStatus = newBalanceCents === 0 ? 'paid' : 'partial';
+  // A bill priced for one tender is paid whole with it; mixed or partial tenders are refused.
+  const offerMethod = requiredOfferPaymentMethod(db, bill.order_id);
+  if (offerMethod) {
+    if (
+      prepared.some(
+        (line) => line.amountCents > 0 && paymentMethodKey(line.payment.method) !== offerMethod,
+      )
+    ) {
+      throw Object.assign(
+        paymentValidationError(
+          `This bill is priced for payment by ${offerMethod}`,
+          'payment_method_unavailable',
+          409,
+        ),
+        { code: 'offer_payment_method_mismatch' },
+      );
+    }
+    if (paymentStatus !== 'paid') {
+      throw Object.assign(
+        paymentValidationError(
+          `Pay the whole balance by ${offerMethod} to keep its offer`,
+          'payment_method_unavailable',
+          409,
+        ),
+        { code: 'offer_payment_partial' },
+      );
+    }
+  }
   const newPayments = prepared.map((line) => ({
     ...line.payment,
     cash_session_id: activeSessionId,
@@ -4958,6 +4996,111 @@ router.post(
         );
     }
   }),
+);
+
+/**
+ * Chooses the tender a bill will be paid with, so payment-method offers price it before payment.
+ * Only an unpaid, unsplit bill that has taken no money; `method: null` clears the choice.
+ */
+router.put(
+  '/:id/payment-method',
+  requirePermission('payments.take'),
+  (req: Request, res: Response) => {
+    const refuse = (status: number, code: string, error: string) =>
+      res.status(status).json({ error, code });
+    try {
+      const raw = req.body?.method;
+      if (raw !== null && typeof raw !== 'string') {
+        return refuse(400, 'payment_input_invalid', 'method must be a string or null');
+      }
+      if (!offersEnabled()) return refuse(409, 'offers_disabled', 'Offers are turned off');
+      const db = getDatabase();
+      const key = raw === null ? '' : paymentMethodKey(raw);
+      if (
+        key &&
+        !PAYMENT_METHODS.has(key) &&
+        !db
+          .prepare('SELECT 1 FROM payment_methods WHERE lower(name) = ? AND is_active = 1')
+          .get(key)
+      ) {
+        return refuse(400, 'payment_method_unavailable', 'Unknown or inactive payment method');
+      }
+      const actorUserId = String((req as Request & { user: { userId: string } }).user.userId);
+      const bill = withTxn(() => {
+        const current = db.prepare('SELECT * FROM bills WHERE id = ?').get(req.params.id) as
+          | {
+              id: number;
+              order_id: number;
+              payment_status: string;
+              paid_amount: number | null;
+              split_group_id: string | null;
+            }
+          | undefined;
+        if (!current)
+          throw Object.assign(new Error('Bill not found'), {
+            statusCode: 404,
+            code: 'bill_not_found',
+          });
+        if (current.payment_status === 'paid') {
+          throw Object.assign(new Error('The bill is already paid'), {
+            statusCode: 409,
+            code: 'bill_already_paid',
+          });
+        }
+        if (['refunded', 'partially_refunded'].includes(current.payment_status)) {
+          throw Object.assign(new Error('The bill was refunded'), {
+            statusCode: 409,
+            code: 'bill_refunded',
+          });
+        }
+        if (current.split_group_id) {
+          throw Object.assign(new Error('Choose the tender before splitting a bill'), {
+            statusCode: 409,
+            code: 'split_check',
+          });
+        }
+        if (Number(current.paid_amount || 0) > 0) {
+          throw Object.assign(new Error('The bill has already taken a payment'), {
+            statusCode: 409,
+            code: 'below_collected_funds',
+          });
+        }
+        const order = db.prepare('SELECT status FROM orders WHERE id = ?').get(current.order_id) as
+          | { status: string }
+          | undefined;
+        if (!order || ['completed', 'cancelled'].includes(order.status)) {
+          throw Object.assign(new Error('The order is closed'), {
+            statusCode: 409,
+            code: 'order_locked',
+          });
+        }
+        writeOffersSnapshot(db, current.order_id, (snapshot) => {
+          if (key) snapshot.payment_method = key;
+          else delete snapshot.payment_method;
+        });
+        repriceOrder(db, current.order_id, { at: now(), actorUserId });
+        recordOrderAudit(db, {
+          orderId: current.order_id,
+          actorUserId,
+          action: 'offer_payment_method_set',
+          details: { bill_id: current.id, method: key || null },
+        });
+        return parseRowJson(db.prepare('SELECT * FROM bills WHERE id = ?').get(current.id));
+      });
+      notifyOrderUpdated();
+      res.json({ bill, payment_method: key || null });
+    } catch (error: any) {
+      const statusCode = error.statusCode || 500;
+      if (statusCode >= 500) console.error('[API] Bill payment method failed:', error);
+      res
+        .status(statusCode)
+        .json(
+          statusCode >= 500
+            ? { error: 'Internal server error' }
+            : { error: error.message, code: error.code },
+        );
+    }
+  },
 );
 
 /**
