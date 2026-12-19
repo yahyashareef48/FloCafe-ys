@@ -92,6 +92,11 @@ An owner can flip any configurable cell for a role, or for one user, from the in
 | Orders       | Edit quantity or replace order items                       |   ✓   |    —    |    —    |   —    |  —   |
 | Orders       | Override order item prices                                 |   ✓   |    —    |    —    |   —    |  —   |
 | Orders       | Create and manage held orders                              |   ✓   |    ✓    |    ✓    |   ✓    |  —   |
+| Orders       | Apply offers to orders                                     |   ✓   |    ✓    |    ✓    |   —    |  —   |
+| Orders       | Remove offers from orders                                  |   ✓   |    ✓    |    —    |   —    |  —   |
+| Orders       | Apply coupon codes to orders                               |   ✓   |    ✓    |    ✓    |   —    |  —   |
+| Offers       | View offers                                                |   ✓   |    ✓    |    ✓    |   ✓    |  —   |
+| Offers       | Create and manage offers                                   |   ✓   |    ✓    |    —    |   —    |  —   |
 | Payments     | View bills, take payments, and print receipts              |   ✓   |    ✓    |    ✓    |   —    |  —   |
 | Payments     | Apply bill discounts                                       |   ✓   |    ✓    |    —    |   —    |  —   |
 | Payments     | Mark bills printed                                         |   ✓   |    ✓    |    ✓    |   —    |  —   |

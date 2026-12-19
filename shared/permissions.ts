@@ -2,6 +2,7 @@ import { ROLE_ACCESS, type Role } from './role-permissions';
 
 export type PermissionArea =
   | 'orders'
+  | 'offers'
   | 'tables'
   | 'payments'
   | 'cash'
@@ -122,6 +123,36 @@ export const PERMISSION_DEFINITIONS = [
     defaultRoles: SALES,
     configurable: true,
     risk: 'standard',
+  },
+  {
+    id: 'orders.offer.apply',
+    area: 'orders',
+    defaultRoles: OWNER_MANAGER_CASHIER,
+    configurable: true,
+    risk: 'sensitive',
+  },
+  {
+    id: 'orders.offer.remove',
+    area: 'orders',
+    defaultRoles: OWNER_MANAGER,
+    configurable: true,
+    risk: 'sensitive',
+  },
+  {
+    id: 'orders.coupon.apply',
+    area: 'orders',
+    defaultRoles: OWNER_MANAGER_CASHIER,
+    configurable: true,
+    risk: 'sensitive',
+  },
+
+  { id: 'offers.view', area: 'offers', defaultRoles: SALES, configurable: true, risk: 'standard' },
+  {
+    id: 'offers.manage',
+    area: 'offers',
+    defaultRoles: OWNER_MANAGER,
+    configurable: true,
+    risk: 'sensitive',
   },
 
   {

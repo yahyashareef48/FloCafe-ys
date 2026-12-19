@@ -79,6 +79,12 @@ export const PERMISSION_LABEL_KEYS = {
   'orders.item.edit': 'orderItemEdit',
   'orders.item.price_override': 'orderItemPriceOverride',
   'held-orders.manage': 'heldOrders',
+  'orders.offer.apply': 'orderOfferApply',
+  'orders.offer.remove': 'orderOfferRemove',
+  'orders.coupon.apply': 'orderCouponApply',
+
+  'offers.view': 'offersView',
+  'offers.manage': 'offersManage',
 
   'tables.view': 'tablesView',
   'tables.manage': 'tablesManage',
@@ -165,6 +171,7 @@ export const PERMISSION_LABEL_KEYS = {
 /** Permission area → area heading (exhaustively typed against `PermissionArea`). */
 export const PERMISSION_AREA_KEYS = {
   orders: 'orders',
+  offers: 'offers',
   tables: 'tables',
   payments: 'payments',
   cash: 'cash',
