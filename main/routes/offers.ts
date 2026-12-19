@@ -33,6 +33,7 @@ import {
 } from '../services/offer-coupons';
 import { toCsvRow } from '../lib/csv';
 import { isTimeScopedOffer, observeOfferClock } from '../services/offer-clock-guard';
+import { offerStats } from '../services/offer-stats';
 
 const router = Router();
 const offerReadRateLimit = expressRateLimit({
@@ -261,6 +262,19 @@ router.post(
   (req: Request, res: Response) => {
     try {
       res.json(quoteOffersCart(req.body).response);
+    } catch (error) {
+      sendError(res, error);
+    }
+  },
+);
+
+router.get(
+  '/stats',
+  offerReadRateLimit,
+  requirePermission('reports.view'),
+  (req: Request, res: Response) => {
+    try {
+      res.json({ offers: offerStats(getDatabase(), req.query.from, req.query.to) });
     } catch (error) {
       sendError(res, error);
     }

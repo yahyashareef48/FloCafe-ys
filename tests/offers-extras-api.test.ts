@@ -28,6 +28,7 @@ const {
   seedManagerUser,
   seedCategory,
   seedProduct,
+  seedTable,
 } = require('./helpers/test-setup');
 const jwt = require('jsonwebtoken');
 const { setClockForTests, now } = require('../main/services/clock');
@@ -843,6 +844,95 @@ async function clockGuard(ctx: Ctx) {
   await pauseOffer(ctx, allDay);
 }
 
+async function offerStats(ctx: Ctx) {
+  console.log('\n7. Offer stats come from offer rows on bills paid in the range');
+  const { call, db } = ctx;
+  clockAt('10:15', '2026-06-10');
+  const offerId = await createOffer(ctx, percentOff('Stats coffee', 'prod-coffee', 50));
+  const whole = await createdOrder(ctx, [coffee(2)]);
+  clockAt('10:20', '2026-06-10');
+  await payBill(ctx, whole.id);
+
+  clockAt('14:05', '2026-06-10');
+  seedTable(db, 'tbl-stats', 12);
+  const shared = await createdOrder(ctx, [coffee(2), tea(1)], {
+    type: 'dine_in',
+    table_id: 'tbl-stats',
+  });
+  const [coffeeLine, teaLine] = shared.items.map((item: { id: number }) => item.id);
+  const bill = await call('POST', '/api/bills/generate', { order_id: shared.id });
+  const split = await call('POST', `/api/bills/${bill.data.bill.id}/split-check`, {
+    checks: [
+      { label: 'Guest 1', items: [{ order_item_id: coffeeLine, quantity: 1 }] },
+      {
+        label: 'Guest 2',
+        items: [
+          { order_item_id: coffeeLine, quantity: 1 },
+          { order_item_id: teaLine, quantity: 1 },
+        ],
+      },
+    ],
+  });
+  assert.equal(split.status, 201, JSON.stringify(split.data));
+  const paidCheck = await call('POST', `/api/bills/${split.data.bills[0].id}/payment`, {
+    method: 'cash',
+    amount: null,
+  });
+  assert.equal(paidCheck.status, 200, JSON.stringify(paidCheck.data));
+
+  clockAt('15:00', '2026-06-10');
+  const refunded = await createdOrder(ctx, [coffee(1)]);
+  await refundWholeBill(ctx, refunded.id, await payBill(ctx, refunded.id));
+  const cancelled = await createdOrder(ctx, [coffee(1), tea(1)]);
+  const cancelLine = await call(
+    'PATCH',
+    `/api/orders/${cancelled.id}/items/${cancelled.items[0].id}/cancel`,
+    { reason: 'customer changed mind', override_pin: '1234', manager_id: ctx.managerId },
+  );
+  assert.ok([200, 201].includes(cancelLine.status), JSON.stringify(cancelLine.data));
+  await payBill(ctx, cancelled.id);
+
+  clockAt('23:00', '2026-06-10');
+  const nextDay = await createdOrder(ctx, [coffee(1)]);
+  clockAt('09:00', '2026-06-11');
+  await payBill(ctx, nextDay.id);
+
+  const stats = async (query: string, headers?: Record<string, string>) =>
+    call('GET', `/api/offers/stats${query}`, undefined, headers);
+  const day = await stats('?from=2026-06-10&to=2026-06-10');
+  assert.equal(day.status, 200, JSON.stringify(day.data));
+  const row = day.data.offers.find((entry: { offer_id: string }) => entry.offer_id === offerId);
+  const hours = Array.from({ length: 24 }, () => 0);
+  hours[10] = 100;
+  hours[14] = 50;
+  hours[15] = 50;
+  assert.deepEqual(row, {
+    offer_id: offerId,
+    name: 'Stats coffee',
+    applications: 3,
+    units: 4,
+    discount: 200,
+    net_sales: 200,
+    by_hour: hours,
+  });
+  const twoDays = await stats('?from=2026-06-10&to=2026-06-11');
+  const both = twoDays.data.offers.find(
+    (entry: { offer_id: string }) => entry.offer_id === offerId,
+  );
+  assert.equal(both.applications, 4, 'a bill counts on the day it was paid');
+  assert.equal(both.discount, 250);
+  assert.equal(both.by_hour[23], 50, 'hours follow when the line was priced');
+  assert.equal((await stats('?from=2026-06-11&to=2026-06-10')).status, 400);
+  assert.equal((await stats('?from=2026-06-10')).status, 400);
+  assert.equal((await stats('?from=2025-01-01&to=2026-06-10')).status, 400, 'at most 366 days');
+  assert.equal(
+    (await stats('?from=2026-06-10&to=2026-06-10', ctx.cashierHeader)).status,
+    403,
+    'stats take reports.view',
+  );
+  await pauseOffer(ctx, offerId);
+}
+
 async function main() {
   resetPinRateLimitForTests();
   const db = initTestDb();
@@ -850,6 +940,7 @@ async function main() {
     ['require_open_shift', 'false'],
     ['discount_mode', 'both'],
     ['discount_requires_approval', 'false'],
+    ['split_checks_enabled', 'true'],
   ]) {
     db.prepare(
       `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
@@ -904,6 +995,7 @@ async function main() {
     await cashbackBoost(ctx);
     await paymentMethodOffers(ctx);
     await clockGuard(ctx);
+    await offerStats(ctx);
     console.log('\nAll offers extras API checks passed');
   } finally {
     setClockForTests(null);
