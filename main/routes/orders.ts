@@ -33,7 +33,13 @@ import {
 } from '../services/tax';
 import { applyPayableRounding } from '../services/tax-engine';
 import { calculateOrderTotals, recomputeOrderTotals } from '../services/orders';
-import { lineDiscount, priceLine, type PricedLine } from '../services/order-pricing';
+import {
+  lineDiscount,
+  priceLine,
+  repriceOrder,
+  resolveOrderLevelDiscountAmount,
+  type PricedLine,
+} from '../services/order-pricing';
 import {
   buildAppliedCharges,
   ChargeValidationError,
@@ -1054,40 +1060,6 @@ interface EditableOrderRow extends EngineChargeOrderRow {
   discount_type: string | null;
   discount_value: number | null;
   delivery_charge: number | null;
-}
-
-function resolveOrderLevelDiscountAmount(
-  order: {
-    subtotal?: number | null;
-    discount_amount?: number | null;
-    discount_type?: string | null;
-    discount_value?: number | null;
-  },
-  subtotal: number,
-  decimals: number,
-): number {
-  if (subtotal <= 0) return 0;
-  const existingDiscountAmount = Number(order.discount_amount || 0);
-  const configuredValue = Number(order.discount_value || 0);
-  if (order.discount_type === 'percentage') {
-    if (configuredValue > 0) {
-      return Math.min(subtotal, Number(((subtotal * configuredValue) / 100).toFixed(decimals)));
-    }
-    const previousSubtotal = Number(order.subtotal || 0);
-    if (existingDiscountAmount > 0 && previousSubtotal > 0) {
-      return Math.min(
-        subtotal,
-        Number((existingDiscountAmount * (subtotal / previousSubtotal)).toFixed(decimals)),
-      );
-    }
-    return 0;
-  }
-  const flatDiscount =
-    order.discount_type === 'amount' && configuredValue > 0
-      ? configuredValue
-      : existingDiscountAmount;
-  if (flatDiscount <= 0) return 0;
-  return Math.min(subtotal, Number(flatDiscount.toFixed(decimals)));
 }
 
 interface OrderItemRow {
@@ -6052,84 +6024,7 @@ router.patch(
           itemId,
         );
 
-        // Recalculate order totals
-        const orderTotals = calculateOrderTotals(db, orderId);
-        const { subtotal } = orderTotals;
-        // BUG #13 FIX: Preserve order-level discount (scale percentage proportionally)
-        const currency = getTenantCurrency();
-        const decimals = getCurrencyFractionDigits(currency);
-        const newDiscountAmount = resolveOrderLevelDiscountAmount(currentOrder, subtotal, decimals);
-
-        const tenantInfo = {
-          country: getSettingValue('country') || '',
-          business_type: getSettingValue('business_type') || 'restaurant',
-          state_code: getSettingValue('state_code') || '',
-          currency: getTenantCurrency(),
-          taxes_enabled: getSettingValue('taxes_enabled') === 'true',
-        };
-        const customer = currentOrder.customer_id
-          ? (db
-              .prepare('SELECT * FROM customers WHERE id = ?')
-              .get(currentOrder.customer_id) as any)
-          : null;
-        // BUG #5 FIX: Correct round-off formula; BUG #24 FIX: include delivery_charge (was missing, causing total mismatch with bill generation)
-        const engineCharges = resolveEngineCharges(order, subtotal, newDiscountAmount);
-        const { taxRollup, total, roundOff } = recomputeOrderTotals({
-          tenantInfo,
-          chargeContext: currentOrder,
-          customer,
-          totals: orderTotals,
-          discountAmount: newDiscountAmount,
-          taxScaling: 'when-discounted',
-          appliedCharges: engineCharges ? engineCharges.appliedCharges : null,
-          chargeColumnOverrides: engineCharges?.chargeColumnOverrides,
-        });
-
-        const syncedServiceCharge = engineCharges
-          ? engineCharges.columns.service_charge
-          : order.service_charge || 0;
-        const syncedPackagingCharge = engineCharges
-          ? engineCharges.columns.packaging_charge
-          : order.packaging_charge || 0;
-        const syncedChargesJson = engineCharges
-          ? engineCharges.chargesJson
-          : (order.charges_breakdown ?? null);
-
-        db.prepare(`
-        UPDATE orders SET subtotal = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?, discount_amount = ?, total = ?,
-          service_charge = ?, packaging_charge = ?, charges_breakdown = ?, round_off = ?, updated_at = ? WHERE id = ?
-      `).run(
-          subtotal,
-          taxRollup.taxAmount,
-          JSON.stringify(taxRollup.breakdowns),
-          taxRollup.snapshotJson,
-          newDiscountAmount,
-          total,
-          syncedServiceCharge,
-          syncedPackagingCharge,
-          syncedChargesJson,
-          roundOff,
-          now(),
-          orderId,
-        );
-
-        syncUnpaidBillsForOrder(
-          db,
-          orderId,
-          {
-            subtotal,
-            taxAmount: taxRollup.taxAmount,
-            taxBreakdown: JSON.stringify(taxRollup.breakdowns),
-            taxSnapshot: taxRollup.snapshotJson,
-            discountAmount: newDiscountAmount,
-            deliveryCharge: order.delivery_charge || 0,
-            packagingCharge: syncedPackagingCharge,
-            serviceCharge: syncedServiceCharge,
-            chargesBreakdown: syncedChargesJson,
-            total,
-          },
-          tenantInfo.country,
-        );
+        repriceOrder(db, orderId, { at: now() });
 
         recordOrderAudit(db, {
           orderId,
