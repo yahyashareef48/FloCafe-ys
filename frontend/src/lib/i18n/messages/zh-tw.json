@@ -273,7 +273,12 @@
     "pairFailed": "無法配對顯示螢幕",
     "tokenLimit": "配對新螢幕前，請先撤銷未使用的顯示螢幕",
     "unpairedTitle": "此顯示螢幕尚未配對",
-    "unpairedHint": "請向經理索取新的配對連結。"
+    "unpairedHint": "請向經理索取新的配對連結。",
+    "offersTitle": "今日優惠",
+    "offersAllDay": "全天",
+    "offersNow": "進行中",
+    "showOffersLabel": "顯示今日優惠",
+    "showOffersHint": "列出今天進行中或即將開始的自動優惠。僅在優惠開啟時顯示。"
   },
   "dashboard": {
     "aov": "客單價",

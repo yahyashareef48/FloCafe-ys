@@ -273,7 +273,12 @@
     "pairFailed": "Layar tidak dapat dihubungkan",
     "tokenLimit": "Cabut layar yang tidak terpakai sebelum menghubungkan yang lain",
     "unpairedTitle": "Layar ini belum terhubung",
-    "unpairedHint": "Minta tautan penghubungan baru kepada manajer."
+    "unpairedHint": "Minta tautan penghubungan baru kepada manajer.",
+    "offersTitle": "Promo hari ini",
+    "offersAllDay": "Sepanjang hari",
+    "offersNow": "Sekarang",
+    "showOffersLabel": "Tampilkan promo hari ini",
+    "showOffersHint": "Menampilkan promo otomatis yang sedang berjalan atau akan datang hari ini. Hanya tampil saat promo diaktifkan."
   },
   "dashboard": {
     "aov": "Rata-rata Nilai Pesanan",

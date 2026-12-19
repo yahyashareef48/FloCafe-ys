@@ -559,6 +559,26 @@ export function CustomerDisplayCard() {
         {t('showUpdatedLabel')}
       </label>
 
+      <label className="mt-3 flex items-start gap-2 text-sm text-foreground">
+        <input
+          type="checkbox"
+          checked={config.show_offers === true}
+          onChange={(e) => {
+            const checked = e.target.checked;
+            setConfig((prev) => {
+              const next = { ...prev };
+              delete next.show_offers;
+              return checked ? { ...next, show_offers: true } : next;
+            });
+          }}
+          className="mt-0.5 text-brand"
+        />
+        <span>
+          {t('showOffersLabel')}
+          <span className="block text-xs text-muted-foreground">{t('showOffersHint')}</span>
+        </span>
+      </label>
+
       <div className="flex justify-end mt-5 pt-4 border-t border-border">
         <button
           type="button"

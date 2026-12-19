@@ -273,7 +273,12 @@
     "pairFailed": "Hindi ma-pair ang display",
     "tokenLimit": "Bawiin muna ang hindi ginagamit na display bago mag-pair ng iba",
     "unpairedTitle": "Hindi naka-pair ang display na ito",
-    "unpairedHint": "Humingi ng bagong pairing link sa manager."
+    "unpairedHint": "Humingi ng bagong pairing link sa manager.",
+    "offersTitle": "Mga alok ngayong araw",
+    "offersAllDay": "Buong araw",
+    "offersNow": "Ngayon",
+    "showOffersLabel": "Ipakita ang mga alok ngayong araw",
+    "showOffersHint": "Inililista ang mga awtomatikong alok na tumatakbo o darating pa ngayong araw. Lumalabas lang kapag naka-on ang mga alok."
   },
   "dashboard": {
     "aov": "Average na Halaga ng Order",

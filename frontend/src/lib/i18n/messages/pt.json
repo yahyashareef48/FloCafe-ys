@@ -273,7 +273,12 @@
     "pairFailed": "Não foi possível emparelhar o ecrã",
     "tokenLimit": "Revogue um ecrã não utilizado antes de emparelhar outro",
     "unpairedTitle": "Este ecrã não está emparelhado",
-    "unpairedHint": "Peça uma nova ligação de emparelhamento a um responsável."
+    "unpairedHint": "Peça uma nova ligação de emparelhamento a um responsável.",
+    "offersTitle": "Ofertas de hoje",
+    "offersAllDay": "O dia todo",
+    "offersNow": "Agora",
+    "showOffersLabel": "Mostrar as ofertas de hoje",
+    "showOffersHint": "Lista as ofertas automáticas ativas ou que ainda começam hoje. Só aparece com as ofertas ativadas."
   },
   "dashboard": {
     "aov": "Valor Médio do Pedido",

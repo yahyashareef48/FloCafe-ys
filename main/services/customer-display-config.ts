@@ -5,6 +5,8 @@ export interface CustomerDisplayConfig {
   statuses: Array<(typeof CUSTOMER_DISPLAY_STATUSES)[number]>;
   refresh_seconds: number;
   show_updated: boolean;
+  /** Today's offers panel; stored only when on, so absent means off. */
+  show_offers?: true;
 }
 
 export const CUSTOMER_DISPLAY_DEFAULTS: CustomerDisplayConfig = {
@@ -16,7 +18,7 @@ export const CUSTOMER_DISPLAY_DEFAULTS: CustomerDisplayConfig = {
 /** Returns the normalized config, or null when the payload is malformed. */
 export function parseCustomerDisplayConfig(value: unknown): CustomerDisplayConfig | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const { statuses, refresh_seconds, show_updated } = value as Record<string, unknown>;
+  const { statuses, refresh_seconds, show_updated, show_offers } = value as Record<string, unknown>;
   if (
     !Array.isArray(statuses) ||
     statuses.length === 0 ||
@@ -33,10 +35,12 @@ export function parseCustomerDisplayConfig(value: unknown): CustomerDisplayConfi
     return null;
   }
   if (typeof show_updated !== 'boolean') return null;
+  if (show_offers !== undefined && typeof show_offers !== 'boolean') return null;
   return {
     statuses: CUSTOMER_DISPLAY_STATUSES.filter((status) => statuses.includes(status)),
     refresh_seconds,
     show_updated,
+    ...(show_offers ? { show_offers: true as const } : {}),
   };
 }
 

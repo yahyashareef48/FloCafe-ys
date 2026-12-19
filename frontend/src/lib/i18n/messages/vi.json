@@ -273,7 +273,12 @@
     "pairFailed": "Không thể ghép nối màn hình",
     "tokenLimit": "Hãy thu hồi một màn hình không dùng trước khi ghép nối màn hình khác",
     "unpairedTitle": "Màn hình này chưa được ghép nối",
-    "unpairedHint": "Hãy nhờ quản lý cấp liên kết ghép nối mới."
+    "unpairedHint": "Hãy nhờ quản lý cấp liên kết ghép nối mới.",
+    "offersTitle": "Ưu đãi hôm nay",
+    "offersAllDay": "Cả ngày",
+    "offersNow": "Đang diễn ra",
+    "showOffersLabel": "Hiển thị ưu đãi hôm nay",
+    "showOffersHint": "Liệt kê các ưu đãi tự động đang chạy hoặc sắp diễn ra hôm nay. Chỉ hiện khi ưu đãi đang bật."
   },
   "dashboard": {
     "aov": "Giá trị đơn hàng trung bình",

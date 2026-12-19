@@ -273,7 +273,12 @@
     "pairFailed": "ディスプレイをペアリングできませんでした",
     "tokenLimit": "別のディスプレイをペアリングする前に、未使用のものを無効にしてください",
     "unpairedTitle": "このディスプレイはペアリングされていません",
-    "unpairedHint": "マネージャーに新しいペアリングリンクを依頼してください。"
+    "unpairedHint": "マネージャーに新しいペアリングリンクを依頼してください。",
+    "offersTitle": "本日のオファー",
+    "offersAllDay": "終日",
+    "offersNow": "実施中",
+    "showOffersLabel": "本日のオファーを表示",
+    "showOffersHint": "本日実施中または開始予定の自動オファーを表示します。オファーが有効なときのみ表示されます。"
   },
   "dashboard": {
     "aov": "平均注文額",

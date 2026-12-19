@@ -273,7 +273,12 @@
     "pairFailed": "Anzeige konnte nicht gekoppelt werden",
     "tokenLimit": "Widerrufen Sie eine ungenutzte Anzeige, bevor Sie eine weitere koppeln",
     "unpairedTitle": "Diese Anzeige ist nicht gekoppelt",
-    "unpairedHint": "Fragen Sie eine Führungskraft nach einem neuen Kopplungslink."
+    "unpairedHint": "Fragen Sie eine Führungskraft nach einem neuen Kopplungslink.",
+    "offersTitle": "Heutige Angebote",
+    "offersAllDay": "Ganztägig",
+    "offersNow": "Jetzt",
+    "showOffersLabel": "Heutige Angebote anzeigen",
+    "showOffersHint": "Listet automatische Angebote, die heute laufen oder noch beginnen. Nur sichtbar, solange Angebote aktiviert sind."
   },
   "dashboard": {
     "aov": "Durchschnittlicher Bestellwert",

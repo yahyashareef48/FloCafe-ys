@@ -15,7 +15,10 @@ import {
   type BoardOrder,
   type CustomerDisplayConfig,
   type CustomerDisplayFeed,
+  type DisplayOffer,
 } from '@/lib/customer-display';
+import { storeLocalNow, useOffersStore } from '@/store/offers';
+import { todaysDisplayOffers } from '../../../../shared/customer-display-offers';
 import {
   clearStoredDisplayToken,
   consumeDisplayTokenFromUrl,
@@ -527,6 +530,53 @@ function OrderBoardSection({
   );
 }
 
+function TodaysOffersPanel({ offers }: { offers: DisplayOffer[] }) {
+  const t = useTranslations('customerDisplay');
+  return (
+    <section
+      aria-labelledby="customer-display-offers-title"
+      data-testid="customer-display-offers"
+      className="mx-auto mt-4 w-full min-w-0 shrink-0 rounded-3xl border border-amber-900/70 bg-amber-950/50 px-5 py-4 md:mt-6 md:px-6"
+    >
+      <h2
+        id="customer-display-offers-title"
+        className="text-[clamp(1.25rem,1vw,2.5rem)] font-extrabold uppercase tracking-wide text-amber-100"
+      >
+        {t('offersTitle')}
+      </h2>
+      <ul className="mt-3 flex max-h-[25vh] min-w-0 flex-wrap gap-2 overflow-y-auto md:gap-3">
+        {offers.map((offer) => (
+          <li
+            key={offer.id}
+            className={`flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl px-4 py-2 text-[clamp(1rem,0.8vw,2rem)] ${offer.live ? 'bg-amber-500/25 text-white' : 'bg-slate-900/80 text-slate-300'}`}
+          >
+            <span className="min-w-0 break-words font-semibold">{offer.name}</span>
+            {offer.windows.length === 0 ? (
+              <span className="shrink-0 text-amber-200/70">{t('offersAllDay')}</span>
+            ) : (
+              <span dir="ltr" className="shrink-0 tabular-nums text-amber-200/70">
+                {offer.windows.map((window) => `${window.start}–${window.end}`).join(', ')}
+              </span>
+            )}
+            {offer.live && (
+              <span className="shrink-0 rounded-full bg-amber-400 px-2 py-0.5 text-xs font-bold uppercase text-slate-950">
+                {t('offersNow')}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Signed-in boards have no feed, so they list offers from the POS's cached active offers. */
+function signedInDisplayOffers(): DisplayOffer[] {
+  const active = useOffersStore.getState().active;
+  if (!active?.enabled) return [];
+  return todaysDisplayOffers(active.definitions, storeLocalNow(active));
+}
+
 function toBoardOrder(order: Order): BoardOrder {
   return {
     id: order.id,
@@ -552,6 +602,7 @@ export default function CustomerDisplayPage() {
   const [error, setError] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [config, setConfig] = useState<CustomerDisplayConfig>(CUSTOMER_DISPLAY_DEFAULTS);
+  const [offers, setOffers] = useState<DisplayOffer[]>([]);
   const feedSessionRef = useRef(0);
   const feedRequestRef = useRef(0);
   const feedInFlightRef = useRef<{
@@ -676,6 +727,7 @@ export default function CustomerDisplayPage() {
         const mergedOrders = [...mergedById.values()];
         configRef.current = firstFeed.config;
         setConfig(firstFeed.config);
+        setOffers(firstFeed.offers ?? []);
         setBusinessName(firstFeed.business_name);
         acceptOrders(mergedOrders);
         setError(false);
@@ -764,6 +816,7 @@ export default function CustomerDisplayPage() {
           .map(toBoardOrder);
         configRef.current = activeConfig;
         setConfig(activeConfig);
+        setOffers(activeConfig.show_offers ? signedInDisplayOffers() : []);
         acceptOrders(nextOrders);
         setError(false);
         setLastUpdated(new Date());
@@ -865,6 +918,11 @@ export default function CustomerDisplayPage() {
     };
   }, [pairedToken, unpaired, userId, tenantId, fetchOrders, fetchPairedFeed]);
 
+  useEffect(() => {
+    if (pairedToken !== null || !config.show_offers) return;
+    return useOffersStore.getState().startActiveRefresh();
+  }, [pairedToken, config.show_offers]);
+
   const preparing = useMemo(
     () => orders.filter((order) => order.status === 'pending' || order.status === 'preparing'),
     [orders],
@@ -951,6 +1009,7 @@ export default function CustomerDisplayPage() {
           )}
         </div>
       )}
+      {!loading && offers.length > 0 && <TodaysOffersPanel offers={offers} />}
     </main>
   );
 }

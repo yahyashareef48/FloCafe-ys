@@ -598,6 +598,15 @@ the board state atomically per poll cycle. When the feed answers `401` (the toke
 in-flight requests abort immediately, the board clears the stored token and orders, and shows an
 unpaired screen.
 
+The card's "Show today's offers" option (`show_offers` in the config, off by default) adds a
+Today's offers strip under the columns while offers are enabled. It lists today's automatic offers
+that are running or still to come, by name and store-local `HH:MM` window, live ones first and
+marked "Now"; customer-targeted and delivery/online-only offers are left out. A paired board takes
+the list from the feed's `offers`. A signed-in board builds the same list with
+`shared/customer-display-offers.ts` from the cached `GET /api/offers/active` definitions, which it
+refreshes while the option is on; a role that cannot read that route sees no strip. The strip is
+hidden when the list is empty.
+
 ## Tech stack
 
 | Layer | Technology |

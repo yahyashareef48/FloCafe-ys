@@ -273,7 +273,12 @@
     "pairFailed": "Impossible d'associer l'écran",
     "tokenLimit": "Révoquez un écran inutilisé avant d'en associer un autre",
     "unpairedTitle": "Cet écran n'est pas associé",
-    "unpairedHint": "Demandez un nouveau lien d'association à un responsable."
+    "unpairedHint": "Demandez un nouveau lien d'association à un responsable.",
+    "offersTitle": "Offres du jour",
+    "offersAllDay": "Toute la journée",
+    "offersNow": "En cours",
+    "showOffersLabel": "Afficher les offres du jour",
+    "showOffersHint": "Liste les offres automatiques en cours ou à venir aujourd'hui. Visible uniquement lorsque les offres sont activées."
   },
   "dashboard": {
     "aov": "Panier moyen",

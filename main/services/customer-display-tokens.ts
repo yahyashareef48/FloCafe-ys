@@ -5,6 +5,15 @@ import {
   readStoredCustomerDisplayConfig,
   type CustomerDisplayConfig,
 } from './customer-display-config';
+import { currentTime } from './clock';
+import {
+  loadActiveOfferDefinitions,
+  offerCurrencyDecimals,
+  offersEnabled,
+  storeTimezone,
+} from './order-offers';
+import { localInstantInTimezone } from '../../shared/offer-schedule';
+import { todaysDisplayOffers, type DisplayOffer } from '../../shared/customer-display-offers';
 
 const TOKEN_PREFIX = 'cdt_';
 const MAX_LABEL_LENGTH = 60;
@@ -25,6 +34,8 @@ export interface CustomerDisplayFeed {
   orders: Array<{ id: number; number: string; status: string }>;
   next_cursor: string | null;
   has_more: boolean;
+  /** Present only while the display's offers panel and offers are both on. */
+  offers?: DisplayOffer[];
 }
 
 export interface CustomerDisplayFeedOptions {
@@ -216,5 +227,13 @@ export function buildDisplayFeed(options?: CustomerDisplayFeedOptions): Customer
     orders,
     next_cursor,
     has_more: hasMore,
+    ...(config.show_offers && offersEnabled()
+      ? {
+          offers: todaysDisplayOffers(
+            loadActiveOfferDefinitions(db, offerCurrencyDecimals()),
+            localInstantInTimezone(currentTime(), storeTimezone()),
+          ),
+        }
+      : {}),
   };
 }

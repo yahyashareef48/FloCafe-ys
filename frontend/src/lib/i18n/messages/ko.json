@@ -273,7 +273,12 @@
     "pairFailed": "디스플레이를 페어링하지 못했습니다",
     "tokenLimit": "다른 디스플레이를 페어링하기 전에 사용하지 않는 디스플레이를 해제하세요",
     "unpairedTitle": "이 디스플레이는 페어링되지 않았습니다",
-    "unpairedHint": "관리자에게 새 페어링 링크를 요청하세요."
+    "unpairedHint": "관리자에게 새 페어링 링크를 요청하세요.",
+    "offersTitle": "오늘의 오퍼",
+    "offersAllDay": "종일",
+    "offersNow": "진행 중",
+    "showOffersLabel": "오늘의 오퍼 표시",
+    "showOffersHint": "오늘 진행 중이거나 예정된 자동 오퍼를 표시합니다. 오퍼가 켜져 있을 때만 표시됩니다."
   },
   "dashboard": {
     "aov": "객단가",

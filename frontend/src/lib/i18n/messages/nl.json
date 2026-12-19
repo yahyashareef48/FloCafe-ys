@@ -273,7 +273,12 @@
     "pairFailed": "Scherm kon niet worden gekoppeld",
     "tokenLimit": "Trek een ongebruikt scherm in voordat u een ander koppelt",
     "unpairedTitle": "Dit scherm is niet gekoppeld",
-    "unpairedHint": "Vraag een leidinggevende om een nieuwe koppelingslink."
+    "unpairedHint": "Vraag een leidinggevende om een nieuwe koppelingslink.",
+    "offersTitle": "Aanbiedingen van vandaag",
+    "offersAllDay": "Hele dag",
+    "offersNow": "Nu",
+    "showOffersLabel": "Aanbiedingen van vandaag tonen",
+    "showOffersHint": "Toont automatische aanbiedingen die vandaag lopen of nog beginnen. Alleen zichtbaar als aanbiedingen aan staan."
   },
   "dashboard": {
     "aov": "Gemiddelde bestelwaarde",

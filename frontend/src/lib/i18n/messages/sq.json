@@ -273,7 +273,12 @@
     "pairFailed": "Ekrani nuk u çiftua dot",
     "tokenLimit": "Anuloni një ekran të papërdorur para se të çiftoni një tjetër",
     "unpairedTitle": "Ky ekran nuk është i çiftuar",
-    "unpairedHint": "Kërkoni një lidhje të re çiftimi nga menaxheri."
+    "unpairedHint": "Kërkoni një lidhje të re çiftimi nga menaxheri.",
+    "offersTitle": "Ofertat e sotme",
+    "offersAllDay": "Gjithë ditën",
+    "offersNow": "Tani",
+    "showOffersLabel": "Shfaq ofertat e sotme",
+    "showOffersHint": "Liston ofertat automatike që janë aktive ose që vijnë sot. Shfaqet vetëm kur ofertat janë të aktivizuara."
   },
   "dashboard": {
     "aov": "Vlera mesatare e porosisë",

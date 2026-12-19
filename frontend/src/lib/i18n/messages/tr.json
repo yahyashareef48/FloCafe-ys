@@ -273,7 +273,12 @@
     "pairFailed": "Ekran eşleştirilemedi",
     "tokenLimit": "Başka bir ekran eşleştirmeden önce kullanılmayan bir ekranı iptal edin",
     "unpairedTitle": "Bu ekran eşleştirilmemiş",
-    "unpairedHint": "Bir yöneticiden yeni eşleştirme bağlantısı isteyin."
+    "unpairedHint": "Bir yöneticiden yeni eşleştirme bağlantısı isteyin.",
+    "offersTitle": "Bugünün kampanyaları",
+    "offersAllDay": "Tüm gün",
+    "offersNow": "Şimdi",
+    "showOffersLabel": "Bugünün kampanyalarını göster",
+    "showOffersHint": "Bugün geçerli olan veya başlayacak otomatik kampanyaları listeler. Yalnızca kampanyalar açıkken görünür."
   },
   "dashboard": {
     "aov": "Ortalama Sipariş Tutarı",

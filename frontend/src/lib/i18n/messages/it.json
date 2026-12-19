@@ -273,7 +273,12 @@
     "pairFailed": "Impossibile associare il display",
     "tokenLimit": "Revoca un display inutilizzato prima di associarne un altro",
     "unpairedTitle": "Questo display non è associato",
-    "unpairedHint": "Chiedi un nuovo link di associazione a un responsabile."
+    "unpairedHint": "Chiedi un nuovo link di associazione a un responsabile.",
+    "offersTitle": "Offerte di oggi",
+    "offersAllDay": "Tutto il giorno",
+    "offersNow": "Ora",
+    "showOffersLabel": "Mostra le offerte di oggi",
+    "showOffersHint": "Elenca le offerte automatiche in corso o in arrivo oggi. Visibile solo quando le offerte sono attive."
   },
   "dashboard": {
     "aov": "Valore medio ordine",

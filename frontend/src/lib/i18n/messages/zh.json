@@ -273,7 +273,12 @@
     "pairFailed": "无法配对显示屏",
     "tokenLimit": "配对新显示屏前，请先撤销未使用的显示屏",
     "unpairedTitle": "此显示屏未配对",
-    "unpairedHint": "请向经理索取新的配对链接。"
+    "unpairedHint": "请向经理索取新的配对链接。",
+    "offersTitle": "今日优惠",
+    "offersAllDay": "全天",
+    "offersNow": "进行中",
+    "showOffersLabel": "显示今日优惠",
+    "showOffersHint": "列出今天进行中或即将开始的自动优惠。仅在优惠开启时显示。"
   },
   "dashboard": {
     "aov": "客单价",
