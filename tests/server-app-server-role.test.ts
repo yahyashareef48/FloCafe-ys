@@ -401,6 +401,19 @@ async function main() {
     assert.equal(activeOffers.body.enabled, false, 'Offers are off until the owner turns them on');
     assert.deepEqual(activeOffers.body.definitions, []);
 
+    const couponForward = await postJson(
+      baseUrl,
+      `/api/orders/${moveOrderId}/coupons`,
+      { code: 'WELCOME10' },
+      liveServerLogin.body.access_token,
+    );
+    assert.equal(couponForward.status, 403, 'Server App forwards coupon entry to the main API');
+    assert.equal(
+      couponForward.body.permission,
+      'orders.coupon.apply',
+      'the main API coupon route answers, and waiters lack orders.coupon.apply by default',
+    );
+
     // Protected forwarded routes must rate-limit LAN clients before auth or downstream work.
     const customerResponses = await Promise.all(
       Array.from({ length: 151 }, () => postJson(baseUrl, '/api/customers', {})),
