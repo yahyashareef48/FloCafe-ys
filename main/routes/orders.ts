@@ -5768,21 +5768,7 @@ router.patch(
           }
         }
 
-        const orderTotals = calculateOrderTotals(db, orderId);
-        const { subtotal } = orderTotals;
-        const newDiscountAmount = resolveOrderLevelDiscountAmount(currentOrder, subtotal, decimals);
-        const engineCharges = resolveEngineCharges(currentOrder, subtotal, newDiscountAmount);
-        const { taxRollup, total, roundOff } = recomputeOrderTotals({
-          tenantInfo,
-          chargeContext: currentOrder,
-          customer,
-          totals: orderTotals,
-          discountAmount: newDiscountAmount,
-          taxScaling: 'when-discounted',
-          appliedCharges: engineCharges ? engineCharges.appliedCharges : null,
-          chargeColumnOverrides: engineCharges?.chargeColumnOverrides,
-        });
-
+        const { total } = repriceOrder(db, orderId, { at: now() });
         const { total: payableTotal } = applyPayableRounding(
           total,
           getActiveCountryPack(tenantInfo.country),
@@ -5797,50 +5783,6 @@ router.patch(
             { statusCode: 409 },
           );
         }
-
-        const serviceCharge = engineCharges
-          ? engineCharges.columns.service_charge
-          : currentOrder.service_charge || 0;
-        const packagingCharge = engineCharges
-          ? engineCharges.columns.packaging_charge
-          : currentOrder.packaging_charge || 0;
-        const chargesJson = engineCharges
-          ? engineCharges.chargesJson
-          : (currentOrder.charges_breakdown ?? null);
-        db.prepare(`
-          UPDATE orders SET subtotal = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?, discount_amount = ?, total = ?,
-            service_charge = ?, packaging_charge = ?, charges_breakdown = ?, round_off = ?, updated_at = ? WHERE id = ?
-        `).run(
-          subtotal,
-          taxRollup.taxAmount,
-          JSON.stringify(taxRollup.breakdowns),
-          taxRollup.snapshotJson,
-          newDiscountAmount,
-          total,
-          serviceCharge,
-          packagingCharge,
-          chargesJson,
-          roundOff,
-          now(),
-          orderId,
-        );
-        syncUnpaidBillsForOrder(
-          db,
-          orderId,
-          {
-            subtotal,
-            taxAmount: taxRollup.taxAmount,
-            taxBreakdown: JSON.stringify(taxRollup.breakdowns),
-            taxSnapshot: taxRollup.snapshotJson,
-            discountAmount: newDiscountAmount,
-            deliveryCharge: currentOrder.delivery_charge || 0,
-            packagingCharge,
-            serviceCharge,
-            chargesBreakdown: chargesJson,
-            total,
-          },
-          tenantInfo.country,
-        );
 
         recordOrderAudit(db, {
           orderId,
