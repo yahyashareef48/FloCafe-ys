@@ -547,6 +547,19 @@ export function offerLineKey(position: number): string {
   return String(position).padStart(12, '0');
 }
 
+/**
+ * Scales a frozen line's allocations down to `capMinor`, so its offer plus the manual discount
+ * never takes the line below its levy floor; the engine only bounds lines it prices itself.
+ */
+function capAllocations(allocations: OfferAllocation[], capMinor: number): OfferAllocation[] {
+  const minors = allocations.map((allocation) => allocation.amountMinor);
+  if (minors.reduce((sum, minor) => sum + minor, 0) <= capMinor) return allocations;
+  const shares = splitMinor(Math.max(0, capMinor), minors);
+  return allocations
+    .map((allocation, index) => ({ ...allocation, amountMinor: shares[index] }))
+    .filter((allocation) => allocation.amountMinor > 0);
+}
+
 /** Runs the engine over priced lines; null when the input cannot be evaluated. */
 export function evaluateOfferPricing(
   lines: readonly OfferPricingLine[],
@@ -578,7 +591,10 @@ export function evaluateOfferPricing(
       at: line.at ?? NO_INSTANT,
     };
     if (line.frozenAllocations) {
-      input.frozenAllocations = line.frozenAllocations.filter((entry) => known.has(entry.offerId));
+      input.frozenAllocations = capAllocations(
+        line.frozenAllocations.filter((entry) => known.has(entry.offerId)),
+        gross - input.minNetMinor,
+      );
     }
     return input;
   });
@@ -1023,15 +1039,21 @@ export function applyOrderOffers(
     VALUES (?, ?, ?, ?, ?, ?, ?)
   `);
   const deleteAllocations = db.prepare('DELETE FROM order_item_offers WHERE order_item_id = ?');
+  const heldMinor = (itemId: number) =>
+    (stored.get(itemId) ?? [])
+      .filter((allocation) => definitions.has(allocation.offerId))
+      .reduce((sum, allocation) => sum + allocation.amountMinor, 0);
   let offerTotal = 0;
   active.forEach((row, index) => {
     const evaluated = result.lines[index];
-    if (frozen(row)) {
-      offerTotal += Number(row.offer_discount_amount || 0);
+    const held = Number(row.offer_discount_amount || 0);
+    const offer = Number((evaluated.offerDiscountMinor / factor).toFixed(decimals));
+    // A frozen line is only rewritten when the engine capped its held allocations to the line.
+    if (frozen(row) && evaluated.offerDiscountMinor >= heldMinor(row.id)) {
+      offerTotal += held;
       return;
     }
-    const offer = Number((evaluated.offerDiscountMinor / factor).toFixed(decimals));
-    if (Math.abs(offer - Number(row.offer_discount_amount || 0)) > 1e-9) {
+    if (Math.abs(offer - held) > 1e-9) {
       rewriteLineOffer(db, row, offer, addons.get(row.id) ?? [], options);
     }
     offerTotal += offer;

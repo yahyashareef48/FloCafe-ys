@@ -1149,6 +1149,7 @@ interface OrderItemRow {
   offer_discount_amount?: number | null;
   manual_discount_amount?: number | null;
   offer_priced_at?: string | null;
+  tax_snapshot?: string | null;
   special_instructions: string | null;
   inventory_deducted_quantity: number;
   inventory_product_id: string | null;
@@ -4194,17 +4195,23 @@ const handleItemDiscount = asyncHandler(async (req: Request, res: Response) => {
         0,
       );
       const freshItemBaseTotal = currentItem.unit_price * currentItem.quantity + addonTotal;
+      const lineOffer = Number(currentItem.offer_discount_amount || 0);
+      // A manual item discount applies to what the line costs after its offer.
+      const postOfferTotal = Math.max(0, freshItemBaseTotal - lineOffer);
 
       let manualDiscount: number;
       if (discount_type === 'percentage') {
-        manualDiscount = (freshItemBaseTotal * discount_value) / 100;
+        manualDiscount = (postOfferTotal * discount_value) / 100;
       } else {
-        manualDiscount = Math.min(discount_value, freshItemBaseTotal);
+        manualDiscount = Math.min(discount_value, postOfferTotal);
       }
-      const discount = lineDiscount(
-        Number(manualDiscount.toFixed(decimals)),
-        Number(currentItem.offer_discount_amount || 0),
+      const manual = Number(manualDiscount.toFixed(decimals));
+      // The offer gives way so the line keeps its fixed levy; repricing caps its allocations to match.
+      const keptOffer = Math.min(
+        lineOffer,
+        Math.max(0, freshItemBaseTotal - manual - inclusiveFixedLevy(currentItem.tax_snapshot)),
       );
+      const discount = lineDiscount(manual, Number(keptOffer.toFixed(decimals)));
 
       // Recalculate item subtotal after discount
       const newSubtotal = Math.max(0, freshItemBaseTotal - discount.discount_amount);
@@ -4245,11 +4252,12 @@ const handleItemDiscount = asyncHandler(async (req: Request, res: Response) => {
 
       // Update item with recalculated tax
       db.prepare(`
-        UPDATE order_items SET discount_amount = ?, manual_discount_amount = ?,
+        UPDATE order_items SET discount_amount = ?, offer_discount_amount = ?, manual_discount_amount = ?,
           subtotal = ?, tax_amount = ?, tax_breakdown = ?, tax_snapshot = ?, tax_type = ?,
           total = ?, updated_at = ? WHERE id = ?
       `).run(
         discount.discount_amount,
+        discount.offer_discount_amount,
         discount.manual_discount_amount,
         newSubtotal,
         newTaxAmount,
@@ -4693,10 +4701,11 @@ function getAppliedItemDiscountDetails(
   return null;
 }
 
+/** The manual discount an edited line keeps, sized on the line's total after its offer. */
 function resolveEditedManualDiscount(
   db: ReturnType<typeof getDatabase>,
   oldItem: OrderItemRow,
-  itemBaseTotal: number,
+  postOfferTotal: number,
   newQuantity: number,
   oldQuantity: number,
   decimals: number,
@@ -4707,18 +4716,18 @@ function resolveEditedManualDiscount(
   const details = getAppliedItemDiscountDetails(db, oldItem.id);
   if (details?.discount_type === 'percentage') {
     return Math.min(
-      itemBaseTotal,
-      Number(((itemBaseTotal * details.discount_value) / 100).toFixed(decimals)),
+      postOfferTotal,
+      Number(((postOfferTotal * details.discount_value) / 100).toFixed(decimals)),
     );
   }
   if (details?.discount_type === 'amount') {
     if (extraLineOnly) return 0;
-    return Math.min(itemBaseTotal, Number(details.discount_value.toFixed(decimals)));
+    return Math.min(postOfferTotal, Number(details.discount_value.toFixed(decimals)));
   }
   if (extraLineOnly) return 0;
   const scaled =
     oldQuantity > 0 ? (existingDiscount * newQuantity) / oldQuantity : existingDiscount;
-  return Math.min(itemBaseTotal, Number(scaled.toFixed(decimals)));
+  return Math.min(postOfferTotal, Number(scaled.toFixed(decimals)));
 }
 
 // Cancel or void an order item (frontend calls this)
@@ -5231,7 +5240,7 @@ router.patch(
             resolveEditedManualDiscount(
               db,
               oldItem,
-              itemBaseTotal,
+              Math.max(0, itemBaseTotal - keptOffers.offer),
               newQuantity,
               oldQuantity,
               decimals,
@@ -5424,7 +5433,7 @@ router.patch(
             newItem.manual_discount_amount = resolveEditedManualDiscount(
               db,
               oldItem,
-              itemBaseTotal,
+              Math.max(0, itemBaseTotal - Number(newItem.offer_discount_amount || 0)),
               Number(newItem.quantity),
               oldQuantity,
               decimals,
@@ -6261,7 +6270,14 @@ function changeLineQuantityInPlace(
   const baseTotal = (Number(item.unit_price) + addonPerUnit) * newQuantity;
   const keptOffers = scaledLineOffers(db, item.id, ratio);
   const discount = lineDiscount(
-    resolveEditedManualDiscount(db, item, baseTotal, newQuantity, oldQuantity, decimals),
+    resolveEditedManualDiscount(
+      db,
+      item,
+      Math.max(0, baseTotal - keptOffers.offer),
+      newQuantity,
+      oldQuantity,
+      decimals,
+    ),
     keptOffers.offer,
   );
   const subtotal = Math.max(0, Number((baseTotal - discount.discount_amount).toFixed(decimals)));

@@ -1370,6 +1370,104 @@ function allowFullItemDiscounts(db: any) {
   ).run(now());
 }
 
+async function manualOnPostOfferLine(ctx: Ctx) {
+  console.log('\n15. A manual item discount applies to the line after its offer');
+  const { db } = ctx;
+  allowFullItemDiscounts(db);
+  clockAt('16:40');
+  const order = await createdOrder(ctx, [coffee(1)]);
+  const line = order.items[0];
+  const discounted = await ctx.call('PATCH', `/api/orders/${order.id}/items/${line.id}/discount`, {
+    discount_type: 'percentage',
+    discount_value: 50,
+  });
+  assert.equal(discounted.status, 200, JSON.stringify(discounted.data));
+  const row = itemRow(db, line.id);
+  assert.deepEqual(
+    [row.offer_discount_amount, row.manual_discount_amount, row.subtotal],
+    [20, 40, 40],
+    '50% of the 80 left after a 20% offer is 40, not 50',
+  );
+
+  const paidPart = await createdOrder(ctx, [coffee(1), tea(1)]);
+  const bill = await ctx.call('POST', '/api/bills/generate', { order_id: paidPart.id });
+  const pay = await ctx.call('POST', `/api/bills/${bill.data.bill.id}/payment`, {
+    method: 'cash',
+    amount: 10,
+  });
+  assert.equal(pay.status, 200, JSON.stringify(pay.data));
+  const frozenLine = paidPart.items.find((item: any) => item.product_id === 'prod-coffee');
+  const full = await ctx.call(
+    'PATCH',
+    `/api/orders/${paidPart.id}/items/${frozenLine.id}/discount`,
+    { discount_type: 'percentage', discount_value: 100 },
+  );
+  assert.equal(full.status, 200, JSON.stringify(full.data));
+  const frozenRow = itemRow(db, frozenLine.id);
+  assert.ok(
+    frozenRow.discount_amount <= 100,
+    `offer plus manual (${frozenRow.discount_amount}) never exceeds the line`,
+  );
+  assert.equal(
+    orderRow(db, paidPart.id).offer_discount_amount,
+    frozenRow.offer_discount_amount,
+    'the order reports the offer the line keeps',
+  );
+  assert.equal(
+    db.prepare('SELECT offer_discount_amount FROM bills WHERE id = ?').get(bill.data.bill.id)
+      .offer_discount_amount,
+    frozenRow.offer_discount_amount,
+  );
+}
+
+async function frozenLevyCap(ctx: Ctx) {
+  console.log('\n16. A frozen line keeps offer plus manual above its levy');
+  const { db } = ctx;
+  allowFullItemDiscounts(db);
+  clockAt('19:40');
+  const half = await createOffer(ctx, {
+    kind: 'item_discount',
+    name: 'Half levy item',
+    targets: { productIds: ['prod-tax-levy'] },
+    params: { mode: 'percent', value: 50 },
+  });
+  const order = await createdOrder(ctx, [{ product_id: 'prod-tax-levy', quantity: 1 }, tea(1)]);
+  const levyLine = order.items.find((item: any) => item.product_id === 'prod-tax-levy');
+  assert.equal(itemRow(db, levyLine.id).offer_discount_amount, 5);
+  const bill = await ctx.call('POST', '/api/bills/generate', { order_id: order.id });
+  const pay = await ctx.call('POST', `/api/bills/${bill.data.bill.id}/payment`, {
+    method: 'cash',
+    amount: 1,
+  });
+  assert.equal(pay.status, 200, JSON.stringify(pay.data));
+  const full = await ctx.call('PATCH', `/api/orders/${order.id}/items/${levyLine.id}/discount`, {
+    discount_type: 'percentage',
+    discount_value: 100,
+  });
+  assert.equal(full.status, 200, JSON.stringify(full.data));
+  const row = itemRow(db, levyLine.id);
+  assert.deepEqual(
+    [row.offer_discount_amount, row.manual_discount_amount, row.subtotal],
+    [0, 5, 5],
+    'the held offer is capped so the line still carries its 5 levy',
+  );
+  assert.equal(orderRow(db, order.id).offer_discount_amount, 0, 'the order follows the cap');
+  assert.equal(
+    db.prepare('SELECT offer_discount_amount FROM bills WHERE id = ?').get(bill.data.bill.id)
+      .offer_discount_amount,
+    0,
+    'the bill follows the cap',
+  );
+  assert.equal(
+    db
+      .prepare('SELECT COUNT(*) AS n FROM order_item_offers WHERE order_item_id = ?')
+      .get(levyLine.id).n,
+    0,
+    'the capped allocation row goes with it',
+  );
+  await pauseOffer(ctx, half);
+}
+
 async function reservedTableCustomer(ctx: Ctx) {
   console.log('\n18. The quote prices a reserved table for its guest, as the order does');
   const { db } = ctx;
@@ -1503,6 +1601,8 @@ async function main() {
     assert.equal((await ctx.call('POST', `/api/offers/${offerId}/resume`)).status, 200);
     await previewMatchesCollected(ctx);
     await retriesReplayFirst(ctx);
+    await manualOnPostOfferLine(ctx);
+    await frozenLevyCap(ctx);
     await pauseOffer(ctx, offerId);
     await reservedTableCustomer(ctx);
     await salesWipe(ctx);
