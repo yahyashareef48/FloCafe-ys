@@ -408,6 +408,40 @@ export function startServerApp(): Promise<void> {
     app.post('/api/orders/:id/items', serverAppApiRateLimit, requireServerAppAuth, (req, res) =>
       forwardToMainApi(req, res, `/orders/${encodeURIComponent(String(req.params.id))}/items`),
     );
+    app.post('/api/orders/:id/offers', serverAppApiRateLimit, requireServerAppAuth, (req, res) =>
+      forwardToMainApi(req, res, `/orders/${encodeURIComponent(String(req.params.id))}/offers`),
+    );
+    app.delete(
+      '/api/orders/:id/offers/:offerId',
+      serverAppApiRateLimit,
+      requireServerAppAuth,
+      (req, res) =>
+        forwardToMainApi(
+          req,
+          res,
+          `/orders/${encodeURIComponent(String(req.params.id))}/offers/${encodeURIComponent(String(req.params.offerId))}`,
+        ),
+    );
+    app.post('/api/orders/:id/coupons', serverAppApiRateLimit, requireServerAppAuth, (req, res) =>
+      forwardToMainApi(req, res, `/orders/${encodeURIComponent(String(req.params.id))}/coupons`),
+    );
+    app.delete(
+      '/api/orders/:id/coupons/:code',
+      serverAppApiRateLimit,
+      requireServerAppAuth,
+      (req, res) =>
+        forwardToMainApi(
+          req,
+          res,
+          `/orders/${encodeURIComponent(String(req.params.id))}/coupons/${encodeURIComponent(String(req.params.code))}`,
+        ),
+    );
+    app.get('/api/offers/active', serverAppApiRateLimit, requireServerAppAuth, (req, res) =>
+      forwardToMainApi(req, res, '/offers/active'),
+    );
+    app.post('/api/offers/quote', serverAppApiRateLimit, requireServerAppAuth, (req, res) =>
+      forwardToMainApi(req, res, '/offers/quote'),
+    );
     app.get('/api/customers-search', serverAppApiRateLimit, requireServerAppAuth, (req, res) =>
       forwardToMainApi(req, res, '/customers-search'),
     );

@@ -392,6 +392,15 @@ async function main() {
     assert.equal(serverMove.body.sourceTable.status, 'available');
     assert.equal(serverMove.body.targetTable.status, 'occupied');
 
+    const activeOffers = await getJson(
+      baseUrl,
+      '/api/offers/active',
+      liveServerLogin.body.access_token,
+    );
+    assert.equal(activeOffers.status, 200, 'Server App forwards the active offers list');
+    assert.equal(activeOffers.body.enabled, false, 'Offers are off until the owner turns them on');
+    assert.deepEqual(activeOffers.body.definitions, []);
+
     // Protected forwarded routes must rate-limit LAN clients before auth or downstream work.
     const customerResponses = await Promise.all(
       Array.from({ length: 151 }, () => postJson(baseUrl, '/api/customers', {})),
