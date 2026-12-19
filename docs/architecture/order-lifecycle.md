@@ -112,8 +112,8 @@ instant of the line it replaces. Adjustment rows leave it empty.
 
 ## Offers
 
-Offers are automatic or staff-applied savings: happy-hour item discounts, buy-X-get-Y, combos,
-basket thresholds, and charge waivers. The pure engine is
+Offers are automatic, staff-applied, or coupon-code savings: happy-hour item discounts,
+buy-X-get-Y, combos, basket thresholds, charge waivers, and cashback boosts. The pure engine is
 [`shared/offers.ts`](../../shared/offers.ts), with time windows in
 [`shared/offer-schedule.ts`](../../shared/offer-schedule.ts); the order side is
 [`main/services/order-offers.ts`](../../main/services/order-offers.ts), which `repriceOrder` calls
@@ -135,14 +135,16 @@ request contract is under [offers on orders](../reference/api.md#offers-on-order
   refunds, cashback, and exports follow the items. `orders.offer_discount_amount` is the order's
   total. `orders.discount_amount` and `bills.discount_amount` stay the manual discount.
 - **Orders lock in their offers.** `orders.offers_snapshot_json` keeps the definition revision of
-  every offer applied to the order, plus the staff's `manual_offer_ids` and `suppressed_offer_ids`.
+  every offer applied to the order, plus the staff's `manual_offer_ids` and `suppressed_offer_ids`,
+  the `coupon_codes` it holds, the chosen `payment_method`, each line's `cashback_boosts`, and the
+  `usage` it counted when it was paid.
   A reprice evaluates the snapshot first and then any other active offer, so editing, pausing, or
   archiving an offer changes only orders it has not applied to yet, and turning offers off keeps
   what an order already locked in.
 - **Paid lines freeze.** Once any bill of the order has taken money, existing lines keep their
   stored allocations and only lines added afterwards are priced. A paid order edit prices with the
-  snapshot's offers only. Staff cannot apply or remove offers on an order that has taken money or
-  been split (`409`).
+  snapshot's offers only. Staff cannot apply or remove offers or coupon codes on an order that has
+  taken money or been split (`409`).
 - **What offers skip.** A line with an owner price override gets no offer and keeps its manual
   discount. Online-platform orders get no offer unless the offer opts in. A manual item discount is
   taken first: the offer never takes a line below its manual discount plus any inclusive fixed levy.
@@ -155,6 +157,58 @@ request contract is under [offers on orders](../reference/api.md#offers-on-order
   preset with `requires_approval`, and a removal by staff without `orders.offer.remove` while
   `offers_remove_requires_pin` is on, need a manager PIN, which is re-checked inside the write
   transaction.
+- **Coupon codes.** A coupon offer (`activation: 'coupon'`) applies only to an order that holds one
+  of its codes from `offer_coupons`. A code is checked when it is entered, at the store-local date:
+  it must exist and be switched on, its offer must be active, the date must fall within
+  `valid_from` to `valid_to`, and a code with `max_uses` must have `uses_count` plus the open orders
+  that already hold it below `max_uses`. A code that passes goes into the snapshot's `coupon_codes`
+  and is not checked again; one whose offer then does not apply is taken off. A use is counted once,
+  in the transaction that marks the order's first bill `paid`, and given back when every bill of
+  the order that took money is fully refunded. Counting never takes `uses_count` above `max_uses`:
+  a use that would, which only a direct database edit can cause, is left uncounted and audited, and
+  the payment goes through.
+- **Customer offers.** An offer's `customer` conditions read the order's customer, and a walk-in
+  order matches none of them: `customerIds`, any of `tags` (`customers.tags`, ignoring case),
+  `birthdayWithinDays` (the line's local date within that many days of `customers.birthday`,
+  `MM-DD`), `firstOrder`, and `everyNthVisit`. A visit is an order with a `paid` bill for the
+  customer (the bill's customer, else the order's), not counting the order being priced, so a
+  first-order offer applies until the customer's first order is paid. Visits are counted only when
+  an offer being evaluated has a visit condition.
+- **Daily caps.** `limits.maxApplicationsPerDay` caps an offer's applications, in the unit of
+  `maxApplicationsPerOrder`, across one business day. The applications and the units on the lines
+  carrying the offer are added to `offer_daily_usage` under the business date of the payment that
+  marks the order's first bill `paid`, and taken back with a full refund under the same rule as
+  coupon uses. When an order is priced, a capped offer can take the day's cap less what paid orders
+  have counted, and never fewer than the order already holds. Open orders reserve nothing, so two
+  orders open at once can both take the last application. Rows more than seven days older than the
+  business date being counted are deleted.
+- **Cashback boosts.** A `cashback_boost` offer adds its `extraPercent` to the cashback rate of the
+  lines it targets: a line earns at its product's cashback percent, or the global one, plus its
+  boosts. When several boosts target a line, `chooseCashback` in the engine picks them under
+  `offers_resolution`.
+  Boosts are kept per line in the snapshot's `cashback_boosts` and freeze with the line once the
+  order takes money; like all cashback, they earn nothing while loyalty is off or without a customer.
+- **Payment-method offers.** An offer with `paymentMethods` applies only when the order is priced
+  for one of those tenders. The tender is chosen before payment with
+  `PUT /api/bills/:id/payment-method`, which stores it as the snapshot's `payment_method` and
+  reprices the order, and only while the bill is unpaid, unsplit, and has taken no money. While an
+  order holds an applied payment-method offer and a tender, a payment must settle the whole balance
+  at once with that tender: another tender in any payment line is `409` with
+  `code: 'offer_payment_method_mismatch'`, a part payment is `409` with
+  `code: 'offer_payment_partial'`, and nothing is recorded. Clearing the tender (`method: null`)
+  reprices the order without the offer.
+- **Clock guard.** While offers are on, pricing records the latest clock reading in the
+  `offers_clock_guard_last_seen` setting. A request whose clock reads more than ten minutes behind
+  it, as when a device clock is wound back into a happy hour, trips the guard: offers with a time
+  window, a date range, or a birthday condition are held back from pricing and quotes, lines that
+  have already frozen keep their savings, `GET /api/offers/active` reports `clock_guard: true` and
+  leaves those offers out, and the first order priced during the trip records an
+  `offer_clock_guard` audit row with both readings. The guard clears when the clock passes the
+  recorded reading again, or when someone with `settings.manage` saves the offer settings, which
+  restarts it from the current time.
+- **Stats.** `GET /api/offers/stats` reports, per offer, the orders, units, saving, and net sales of
+  its line savings on bills paid in a business-date range; the fields are in the
+  [API reference](../reference/api.md#offers).
 - **Prepaid confirmation.** The cart quotes with `POST /api/offers/quote` and sends the quote's
   `order_total_before_manual_minor` as `expected_total_minor`. Order creation prices the cart again
   at its own instant and refuses a different total with `409 offers_changed` and a fresh quote, so
@@ -162,7 +216,9 @@ request contract is under [offers on orders](../reference/api.md#offers-on-order
   `offers_changed_lines` for the lines whose offers changed since the cart showed them.
 - **Audit.** When the set of offers on an order changes, `order_audit_log` records order-level
   `offer_applied`, `offer_manual_applied`, or `offer_removed` rows with the offer, its revision and
-  amount, the actor, and the approving manager when a PIN was used.
+  amount, the actor, and the approving manager when a PIN was used. It also records
+  `coupon_applied` and `coupon_removed` with the code, `coupon_cap_exceeded` for a use left
+  uncounted, `offer_payment_method_set` with the bill and tender, and `offer_clock_guard`.
 - **Bills.** `bills.offer_discount_amount` is the saving of the lines a bill holds: all active lines
   for a whole bill, and each line's saving per unit times its units for a split check. Cancelled and
   voided lines lose their `order_item_offers` rows; refunded lines keep them, and void and refund
@@ -407,6 +463,7 @@ npm run test:integration-discount             # discount edge cases
 npm run test:integration-tax                  # tax extraction and rounding
 npm run test:held-orders                      # held-cart API and store
 npm run test:offers-api                       # offers on every order path, lock-in, freeze, approvals
+npm run test:offers-extras-api                # coupons, customer offers, daily caps, boosts, tenders, clock guard, stats
 npm run test:cash-sessions                    # shift gate
 npm run test:refunds                          # refund window and approvals
 ```

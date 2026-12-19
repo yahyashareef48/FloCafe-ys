@@ -162,28 +162,44 @@ has no offers locked in, no pricing path changes. When offers run:
 - **Savings live on lines.** Every offer saving is stored per line (`order_items.offer_discount_amount`
   and `order_item_offers`). `orders.discount_amount` and `bills.discount_amount` hold only the manual
   discount.
+- **Coupon uses.** A code's use is counted once, when the order's first bill is paid, and given
+  back only when every bill of the order that took money is fully refunded. `uses_count` never
+  goes above `max_uses`: a new order cannot enter a capped code whose counted uses plus the open
+  orders holding it reach `max_uses`, and an order keeps a code it already holds.
+- **After a data wipe.** The sales wipe deletes orders, bills, and customers, so with either wipe
+  switch on, offers that read a customer's history (`firstOrder`, `everyNthVisit`) count visits
+  from zero again. Coupon codes keep their `uses_count` and `offer_daily_usage` is kept, so a used
+  single-use code stays used and a daily cap still holds after a shift-close wipe on the same
+  business day.
 
 **Reason:** A customer pays for each line what the till showed when it was rung up. A happy hour
 ending, or an owner editing an offer during service, must not reprice an order in progress, and
 money already taken must not be recomputed under it. Line-level savings keep tax, split checks,
-refunds, cashback, and the daily export correct.
+refunds, cashback, and the daily export correct. Counting a coupon use at payment means an
+abandoned or cancelled order never spends a code, and a full refund returns it.
 
 **Enforced by:** `applyOrderOffers` and `extraUnitsNeedOwnLine` in
 [`main/services/order-offers.ts`](../../main/services/order-offers.ts), called from `repriceOrder` in
 [`main/services/order-pricing.ts`](../../main/services/order-pricing.ts); the order routes in
 [`main/routes/orders.ts`](../../main/routes/orders.ts) stamp `offer_priced_at` and pass the request
-instant.
+instant; `checkCoupon` in [`main/services/offer-coupons.ts`](../../main/services/offer-coupons.ts)
+and `countOrderOfferUsage` and `releaseOrderOfferUsage` in
+[`main/services/offer-usage.ts`](../../main/services/offer-usage.ts) hold the coupon rule;
+`WIPED_TABLES` in [`main/services/sales-wipe.ts`](../../main/services/sales-wipe.ts) lists what the
+wipe deletes.
 
 **How to verify:**
 
 ```sh
 npm run test:offers-api
+npm run test:offers-extras-api
 npm run test:offers-engine
 npm run test:pricing-paths-characterization
+npm run test:sales-wipe
 ```
 
-**Change policy:** changing when a line is priced, what an order keeps when an offer changes, or
-when lines freeze needs an explicit product decision.
+**Change policy:** changing when a line is priced, what an order keeps when an offer changes, when
+lines freeze, or when a coupon use is counted or given back needs an explicit product decision.
 
 ---
 

@@ -262,7 +262,7 @@ Migration 121, `add_offers`, adds the offer tables and columns:
 | `offer_revisions` | Every saved definition, keyed by `offer_id` and `revision`. |
 | `order_item_offers` | Which offer discounted which order line, with `amount`, `free_qty`, and the offer's name and revision. Rows are deleted with their `order_items` or `orders` row. |
 | `offer_coupons` | Coupon codes, unique ignoring case, with `max_uses`, a lifetime `uses_count`, validity dates, and a `batch_id`. |
-| `offer_daily_usage` | Units and applications per offer per `business_date`. |
+| `offer_daily_usage` | Units and applications per offer per `business_date`, added when an order's first bill is paid; rows more than seven days older than the date being counted are deleted. |
 | New columns | `order_items.offer_discount_amount`, `order_items.manual_discount_amount`, `order_items.offer_priced_at`, `orders.offers_snapshot_json`, `orders.offer_discount_amount`, `bills.offer_discount_amount`, `held_orders.offer_selections_json`, `customers.birthday`, `customers.tags`, and `cash_closures.discounts_json`. |
 
 The migration copies each existing line's `discount_amount` into `manual_discount_amount`, because

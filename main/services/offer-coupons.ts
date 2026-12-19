@@ -183,7 +183,8 @@ function batchCode(prefix: string): string {
 
 /**
  * Adds one code (`{ code, max_uses?, valid_from?, valid_to? }`) or a batch of single-use codes
- * (`{ batch: { count, prefix?, max_uses? } }`) to an offer. Returns only the codes it created.
+ * (`{ batch: { count, prefix?, max_uses?, valid_from?, valid_to? } }`) to an offer. Returns only the
+ * codes it created.
  */
 export function createCoupons(
   db: Database,
