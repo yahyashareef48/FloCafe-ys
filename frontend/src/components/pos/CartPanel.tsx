@@ -38,6 +38,10 @@ import { calculateAppliedCharges } from '@/lib/charges';
 import { chargesForOrderType, useChargesStore } from '@/store/charges';
 import { getCurrencyFractionDigits } from '@countries';
 import { isTerminalItemStatus } from '../../../../shared/order-item-status';
+import type { CartOffersState } from '@/hooks/useCartOffers';
+import type { CartLineOffers } from '@/lib/cart-offers';
+import { CartOfferBadge } from '@/components/offers/pos/CartOfferBadge';
+import { CartOffersPanel } from '@/components/offers/pos/CartOffersPanel';
 
 interface Props {
   tables: Table[];
@@ -49,6 +53,8 @@ interface Props {
   onModalOpenChange?: (open: boolean) => void;
   variant?: 'sidebar' | 'drawer';
   existingOrder?: Order | null;
+  /** Null while offers are off: the cart then renders exactly as it did before offers. */
+  offers?: CartOffersState | null;
 }
 
 const orderTypeIcons = {
@@ -57,6 +63,32 @@ const orderTypeIcons = {
   delivery: Truck,
   online: Globe,
 };
+
+/** The unit price, struck through with the offer price beside it when an offer covers the line. */
+function CartLineUnitPrice({
+  unitPrice,
+  quantity,
+  offers,
+}: {
+  unitPrice: number;
+  quantity: number;
+  offers: CartLineOffers | undefined;
+}) {
+  const fmt = useFormatCurrency();
+  const saving = offers?.discount ?? 0;
+  if (saving <= 0) return <>{fmt(unitPrice)}</>;
+  return (
+    <>
+      <span className="line-through">{fmt(unitPrice)}</span>{' '}
+      <span
+        data-testid="cart-item-offer-price"
+        className="font-medium text-emerald-600 dark:text-emerald-400"
+      >
+        {fmt(Math.max(0, unitPrice - saving / (Number(quantity) || 1)))}
+      </span>
+    </>
+  );
+}
 
 function ItemQuantityControl({
   item,
@@ -166,6 +198,7 @@ export default function CartPanel({
   onModalOpenChange,
   variant = 'sidebar',
   existingOrder,
+  offers = null,
 }: Props) {
   const cart = useCartStore();
   const heldOrders = useHeldOrdersStore();
@@ -212,11 +245,12 @@ export default function CartPanel({
   }, [loadCharges]);
 
   // Preview only: the backend recomputes and persists the authoritative amounts.
+  const offerDiscount = offers?.view?.offerDiscount ?? 0;
   const applicableCharges = chargesForOrderType(charges, cart.orderType);
   const appliedCharges = calculateAppliedCharges({
     definitions: applicableCharges,
     orderType: cart.orderType,
-    subtotal: cart.subtotal(),
+    subtotal: Math.max(0, cart.subtotal() - offerDiscount),
     discountAmount: 0,
     waivedIds: cart.waivedChargeIds,
     optedInIds: cart.optedInChargeIds,
@@ -251,6 +285,7 @@ export default function CartPanel({
         cart.orderNotes,
         [...cart.waivedChargeIds],
         [...cart.optedInChargeIds],
+        offers ? cart.offerSelections : undefined,
       );
       cart.clearCart();
       toast.success(t('orderHeldFor', { table: tableName }));
@@ -526,7 +561,7 @@ export default function CartPanel({
           </div>
         ) : (
           <div className="space-y-3">
-            {cart.items.map((item) => (
+            {cart.items.map((item, index) => (
               <div
                 key={item.id}
                 data-testid="cart-item"
@@ -564,14 +599,24 @@ export default function CartPanel({
                     </p>
                   )}
                 </div>
+                {(offers?.view?.lines[index]?.discount ?? 0) > 0 && (
+                  <div className="mt-1">
+                    <CartOfferBadge
+                      offers={offers?.view?.lines[index]?.offers ?? []}
+                      saving={offers?.view?.lines[index]?.discount ?? 0}
+                    />
+                  </div>
+                )}
                 <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm text-muted-foreground">
-                    {fmt(
-                      cartLineUnitPrice(
+                    <CartLineUnitPrice
+                      unitPrice={cartLineUnitPrice(
                         item,
                         cart.orderType === 'online' && cart.onlinePlatform.trim().length > 0,
-                      ),
-                    )}
+                      )}
+                      quantity={item.quantity}
+                      offers={offers?.view?.lines[index]}
+                    />
                     {item.price_override && (
                       <span className="ms-1.5 text-xs text-amber-600 dark:text-amber-400">
                         {tOrders('priceOverriddenMenu', {
@@ -624,6 +669,7 @@ export default function CartPanel({
           <span className="font-semibold text-foreground">{t('subtotal')}</span>
           <span className="font-bold text-brand">{fmt(cart.subtotal())}</span>
         </div>
+        {offers && <CartOffersPanel offers={offers} />}
         {(appliedCharges.length > 0 || addableCharges.length > 0) && (
           <div className="mb-4 space-y-1" data-testid="cart-charges">
             {appliedCharges.map((charge) => {

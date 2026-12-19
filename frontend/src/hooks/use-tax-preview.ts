@@ -6,6 +6,7 @@ import { normalizeOverridePrice } from '@/lib/cart-price';
 import type { CartItem } from '@/lib/types';
 import type { AppliedCharge } from '@/lib/charges';
 import type { CartOrderType } from '@/store/cart';
+import type { OfferSelectionsPayload } from '@/lib/offer-selections';
 
 export interface TaxPreview {
   subtotal: number;
@@ -55,6 +56,8 @@ export function useTaxPreview(
   packagingCharge?: number,
   discount?: TaxPreviewDiscount | null,
   chargeContext?: TaxPreviewChargeContext,
+  /** Sent only while offers are on, so the preview prices the same offers the order will get. */
+  offerSelections?: OfferSelectionsPayload,
 ): { tax: TaxPreview | null; loading: boolean; error: string | null } {
   const isEmpty = !items || items.length === 0;
   const requestPayload = {
@@ -92,6 +95,7 @@ export function useTaxPreview(
           opted_in_charge_ids: chargeContext.optedInChargeIds,
         }
       : {}),
+    ...(offerSelections ? { offer_selections: offerSelections } : {}),
   };
   const requestKey = JSON.stringify(requestPayload);
   const [tax, setTax] = useState<{ requestKey: string; summary: TaxPreview } | null>(null);

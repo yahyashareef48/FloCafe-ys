@@ -45,6 +45,9 @@ import {
 } from '@/lib/discount-settings';
 import { ApproverSelect } from '@/components/ApproverSelect';
 import { useManagerApprovers } from '@/hooks/useManagerApprovers';
+import type { CartOffersState } from '@/hooks/useCartOffers';
+import { offerSelectionsPayload } from '@/lib/offer-selections';
+import { OffersDiscountRow, YouSavedRow } from '@/components/offers/pos/OfferSavingsRows';
 
 interface LoyaltySettings {
   loyalty_enabled: boolean;
@@ -70,6 +73,10 @@ interface Props {
   initialCardTransactionIdRequired?: boolean;
   initialDiscount?: PrepaidDiscount | null;
   discountCommitted?: boolean;
+  /** The cart's offers; null while offers are off. */
+  offers?: CartOffersState | null;
+  /** Set after `409 offers_changed`: the new total the cashier must confirm again. */
+  offersChangedTotal?: number | null;
   onClose: () => void;
   onConfirm: (
     payments: PrepaidPayment[],
@@ -116,6 +123,8 @@ export default function PrepaidCheckoutModal({
   initialCardTransactionIdRequired,
   initialDiscount = null,
   discountCommitted = false,
+  offers = null,
+  offersChangedTotal = null,
   onClose,
   onConfirm,
 }: Props) {
@@ -124,6 +133,7 @@ export default function PrepaidCheckoutModal({
   const t = useTranslations('pos');
   const padOnlyAmounts = usePadOnlyAmountEntry();
   const tCommon = useTranslations('common');
+  const tOffers = useTranslations('offers');
   const currencyFmt = useFormatCurrency();
   const fmtNum = useFormatNumber();
   const unitAdapter = useCurrencyUnitAdapter();
@@ -222,13 +232,18 @@ export default function PrepaidCheckoutModal({
       ? normalizeFixedDiscountValue(rawDiscountValue, unitAdapter.maxDecimals)
       : null;
   const hasInvalidFixedDiscount = normalizedFixedDiscountValue === 0;
-  const { tax, loading: taxLoading } = useTaxPreview(
+  const { tax, loading: previewLoading } = useTaxPreview(
     cart.items,
     cart.customerId,
     undefined,
     previewDiscount,
     chargeContext,
+    offers ? offerSelectionsPayload(cart.offerSelections) : undefined,
   );
+  // The prepaid guard needs the quote's total, so checkout waits for it while offers are on.
+  const taxLoading = previewLoading || Boolean(offers?.estimating);
+  const offerView = offers?.view ?? null;
+  const offerDiscount = offerView?.offerDiscount ?? 0;
 
   useEffect(() => {
     void loadCharges();
@@ -734,10 +749,29 @@ export default function PrepaidCheckoutModal({
           className="mt-3 space-y-1 text-sm tabular-nums md:mt-2"
           data-testid="prepaid-checkout-summary"
         >
+          {offersChangedTotal !== null && (
+            <div
+              role="alert"
+              data-testid="prepaid-offers-changed"
+              className="mb-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100"
+            >
+              <p className="font-semibold">{tOffers('offersChangedTitle')}</p>
+              <p className="text-xs">
+                {tOffers('offersChangedBody', { total: currencyFmt(offersChangedTotal) })}
+              </p>
+            </div>
+          )}
           <div className="flex justify-between text-foreground">
             <span>{t('itemCount', { count: cart.itemCount() })}</span>
-            <span>{currencyFmt(preview.subtotal)}</span>
+            <span>
+              {currencyFmt(
+                offerDiscount > 0 && offerView
+                  ? offerView.lines.reduce((sum, line) => sum + line.gross, 0)
+                  : preview.subtotal,
+              )}
+            </span>
           </div>
+          <OffersDiscountRow amount={offerDiscount} offers={offerView?.applied} />
           {preview.discountAmount > 0 && (
             <div className="flex justify-between font-medium text-emerald-600">
               <span>{t('discount')}</span>
@@ -829,6 +863,7 @@ export default function PrepaidCheckoutModal({
             </span>
             <span className="text-xl leading-none">{currencyFmt(remaining)}</span>
           </div>
+          <YouSavedRow offerDiscount={offerDiscount} otherDiscount={preview.discountAmount} />
         </div>
       )}
     </>

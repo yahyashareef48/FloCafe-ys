@@ -4,6 +4,11 @@ import { useState, useEffect } from 'react';
 import { X, ShoppingCart, Users, Printer, Loader2, ArrowRightLeft, Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import TaxBreakdown from '@/components/pos/TaxBreakdown';
+import {
+  OffersDiscountRow,
+  YouSavedRow,
+  grossSubtotal,
+} from '@/components/offers/pos/OfferSavingsRows';
 import api from '@/lib/api';
 import { useTranslations } from 'use-intl';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
@@ -348,8 +353,13 @@ export default function TableCheckoutModal({
           <div className="p-5 border-t border-border space-y-3">
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">{t('subtotal')}</span>
-              <span>{fmt(Number(order.subtotal))}</span>
+              <span>{fmt(grossSubtotal(order.subtotal, order.offer_discount_amount))}</span>
             </div>
+            <OffersDiscountRow
+              amount={order.offer_discount_amount}
+              offers={order.offers}
+              className="text-sm"
+            />
             <TaxBreakdown
               taxAmount={Number(order.tax_amount)}
               taxBreakdown={order.tax_breakdown}
@@ -359,6 +369,10 @@ export default function TableCheckoutModal({
               <span>{t('total')}</span>
               <span className="text-brand">{fmt(Number(order.total))}</span>
             </div>
+            <YouSavedRow
+              offerDiscount={order.offer_discount_amount}
+              otherDiscount={order.discount_amount}
+            />
             {order.bill &&
               order.bill.payment_status !== 'paid' &&
               Number(order.bill.balance) > 0 && (

@@ -53,7 +53,27 @@ interface OffersState {
   startActiveRefresh: () => () => void;
 }
 
-const ACTIVE_REFRESH_MS = 60_000;
+export const ACTIVE_REFRESH_MS = 60_000;
+
+/** Parses `GET /api/offers/active`, keeping the server clock offset measured around the request. */
+export function toActiveOffersCache(
+  data: Partial<ActiveOffersResponse> | null | undefined,
+  sentAt: number,
+  receivedAt: number,
+): ActiveOffersCache {
+  const serverMs = Date.parse(data?.server_now ?? '');
+  return {
+    enabled: !!data?.enabled,
+    server_now: data?.server_now ?? new Date(receivedAt).toISOString(),
+    timezone: typeof data?.timezone === 'string' && data.timezone ? data.timezone : 'UTC',
+    resolution: data?.resolution === 'priority' ? 'priority' : 'best_for_customer',
+    definitions: data?.enabled && Array.isArray(data?.definitions) ? data.definitions : [],
+    serverOffsetMs: Number.isFinite(serverMs)
+      ? serverMs - Math.round((sentAt + receivedAt) / 2)
+      : 0,
+    fetchedAt: receivedAt,
+  };
+}
 
 function upsert(rows: OfferRow[], row: OfferRow): OfferRow[] {
   const index = rows.findIndex((candidate) => candidate.id === row.id);
@@ -174,23 +194,7 @@ export const useOffersStore = create<OffersState>((set, get) => {
       try {
         const { data } = await api.get('/offers/active');
         if (requestId !== latestActiveRequest) return;
-        const receivedAt = Date.now();
-        const serverMs = Date.parse(data?.server_now);
-        const serverOffsetMs = Number.isFinite(serverMs)
-          ? serverMs - Math.round((sentAt + receivedAt) / 2)
-          : 0;
-        set({
-          active: {
-            enabled: !!data?.enabled,
-            server_now: data?.server_now ?? new Date(receivedAt).toISOString(),
-            timezone: typeof data?.timezone === 'string' && data.timezone ? data.timezone : 'UTC',
-            resolution: data?.resolution === 'priority' ? 'priority' : 'best_for_customer',
-            definitions: data?.enabled && Array.isArray(data?.definitions) ? data.definitions : [],
-            serverOffsetMs,
-            fetchedAt: receivedAt,
-          },
-          activeError: null,
-        });
+        set({ active: toActiveOffersCache(data, sentAt, Date.now()), activeError: null });
       } catch {
         if (requestId !== latestActiveRequest) return;
         // The cart shows no offer estimate; the backend still prices every order.

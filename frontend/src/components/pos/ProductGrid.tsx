@@ -31,6 +31,8 @@ import {
 } from '@/lib/pos-sort';
 import CollapsiblePosChoices from './CollapsiblePosChoices';
 import ProductCardLayoutMenu from './ProductCardLayoutMenu';
+import { ProductOfferBadge } from '@/components/offers/pos/ProductOfferBadge';
+import type { ProductOfferBadge as OfferBadge } from '@/lib/cart-offers';
 
 // A card is a button, which the default sensor refuses to drag from. A touch needs a short hold so
 // a swipe across the cards is not taken as a drag.
@@ -353,6 +355,8 @@ interface Props {
   itemSort?: PosItemSort;
   /** Cashier-POS opt-in: per-device cards-per-row, text size, and picture controls. */
   editableLayout?: boolean;
+  /** Live automatic item offers by product id; absent while offers are off. */
+  offerBadges?: ReadonlyMap<string, OfferBadge>;
 }
 
 export default function ProductGrid({
@@ -376,6 +380,7 @@ export default function ProductGrid({
   categorySort = 'saved',
   itemSort = 'saved',
   editableLayout = false,
+  offerBadges,
 }: Props) {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const cart = useCartStore();
@@ -492,8 +497,21 @@ export default function ProductGrid({
     setPosCustomOrder(moveWithinOrder(fullOrder, visible, source.initialIndex, source.index));
   };
 
+  const renderPrice = (product: Product, offer: OfferBadge | undefined) =>
+    offer ? (
+      <>
+        <span className="me-1 text-xs font-normal text-muted-foreground line-through">
+          {fmt(Number(product.price))}
+        </span>
+        <span data-testid="pos-product-offer-price">{fmt(offer.offerPrice)}</span>
+      </>
+    ) : (
+      fmt(Number(product.price))
+    );
+
   const renderCard = (product: Product) => {
     const inCartQty = cartQuantities.get(product.id) || 0;
+    const offer = offerBadges?.get(String(product.id));
     const stockBadge = !product.track_inventory
       ? null
       : product.stock_quantity <= 0
@@ -558,6 +576,7 @@ export default function ProductGrid({
               </span>
             )}
           </span>
+          {offer && <ProductOfferBadge badge={offer} formatPrice={fmt} />}
           {product.tags && product.tags.length > 0 && <TagBadge tag={product.tags[0]} />}
           {productNeedsCustomizer(product) && (
             <SlidersHorizontal
@@ -572,7 +591,7 @@ export default function ProductGrid({
             </span>
           )}
           <span className="shrink-0 text-brand font-bold" style={scaledFont(1)}>
-            {fmt(Number(product.price))}
+            {renderPrice(product, offer)}
           </span>
         </button>
       );
@@ -631,6 +650,11 @@ export default function ProductGrid({
                 <TagBadge tag={product.tags[0]} />
               </span>
             )}
+            {offer && (
+              <span className="absolute bottom-1.5 start-1.5 z-10 max-w-[70%]">
+                <ProductOfferBadge badge={offer} formatPrice={fmt} />
+              </span>
+            )}
           </div>
         )}
 
@@ -660,9 +684,10 @@ export default function ProductGrid({
             className="text-brand font-bold"
             style={editableLayout ? scaledFont(1, 10) : undefined}
           >
-            {fmt(Number(product.price))}
+            {renderPrice(product, offer)}
           </p>
           <div className="flex items-center gap-1 shrink-0">
+            {!showProductImages && offer && <ProductOfferBadge badge={offer} formatPrice={fmt} />}
             {!showProductImages && product.tags && product.tags.length > 0 && (
               <TagBadge tag={product.tags[0]} />
             )}

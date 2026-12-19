@@ -1,6 +1,11 @@
 import { create } from 'zustand';
 import type { CartItem } from '@/lib/types';
 import api from '@/lib/api';
+import {
+  hasOfferSelections,
+  parseOfferSelections,
+  type OfferSelections,
+} from '../lib/offer-selections';
 
 const HELD_ORDERS_ENDPOINT = '/held-orders';
 
@@ -14,6 +19,8 @@ export interface HeldOrder {
   /** Charge choices saved with the cart; a hold written by an older build has none. */
   waivedChargeIds?: string[];
   optedInChargeIds?: string[];
+  /** Offer choices only; amounts are recomputed when the cart is resumed. */
+  offerSelections?: OfferSelections;
   heldAt: string;
 }
 
@@ -28,6 +35,7 @@ interface HeldOrdersState {
     orderNotes?: string,
     waivedChargeIds?: string[],
     optedInChargeIds?: string[],
+    offerSelections?: OfferSelections,
   ) => Promise<void>;
   restoreOrder: (tableId: string) => Promise<HeldOrder | null>;
   removeHeldOrder: (tableId: string, expectedHeldOrderId?: string) => Promise<boolean>;
@@ -87,6 +95,7 @@ export const createHeldOrdersStore = (apiClient: HeldOrdersApiClient = api) => c
               ...order,
               waivedChargeIds: Array.isArray(order.waivedChargeIds) ? order.waivedChargeIds : [],
               optedInChargeIds: Array.isArray(order.optedInChargeIds) ? order.optedInChargeIds : [],
+              offerSelections: parseOfferSelections(order.offerSelections),
             };
           }
           set((state) => {
@@ -114,10 +123,14 @@ export const createHeldOrdersStore = (apiClient: HeldOrdersApiClient = api) => c
       orderNotes = '',
       waivedChargeIds: string[] = [],
       optedInChargeIds: string[] = [],
+      offerSelections?: OfferSelections,
     ) => {
+      const selections =
+        offerSelections && hasOfferSelections(offerSelections) ? offerSelections : undefined;
       try {
         const { data } = await apiClient.post<HeldOrderPostResponse>(HELD_ORDERS_ENDPOINT, {
           tableId, items, customerId, guestCount, orderNotes, waivedChargeIds, optedInChargeIds,
+          ...(selections ? { offerSelections: selections } : {}),
         });
         markTableMutation(tableId);
         set((state) => ({
@@ -132,6 +145,7 @@ export const createHeldOrdersStore = (apiClient: HeldOrdersApiClient = api) => c
               orderNotes,
               waivedChargeIds: [...waivedChargeIds],
               optedInChargeIds: [...optedInChargeIds],
+              ...(selections ? { offerSelections: parseOfferSelections(selections) } : {}),
               heldAt: new Date().toISOString(),
             },
           },

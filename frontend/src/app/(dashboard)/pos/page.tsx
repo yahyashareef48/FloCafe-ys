@@ -1,10 +1,23 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import api from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
 import { useCartStore } from '@/store/cart';
 import { useHeldOrdersStore } from '@/store/held-orders';
+import { storeLocalNow, useOffersStore } from '@/store/offers';
+import { useCartOffers } from '@/hooks/useCartOffers';
+import {
+  offersChangedQuote,
+  productOfferBadges,
+  shownOfferIdsByLine,
+  type OfferQuote,
+} from '@/lib/cart-offers';
+import {
+  hasOfferSelections,
+  offerSelectionsPayload,
+  offersChangedLineNames,
+} from '@/lib/offer-selections';
 import { usePosSettingsStore } from '@/store/pos-settings';
 import { useSidebar } from '@/components/ui/sidebar';
 import toast from 'react-hot-toast';
@@ -293,6 +306,7 @@ export default function POSPage() {
   const [cartPanelModalOpen, setCartPanelModalOpen] = useState(false);
   const [showPrepaidCheckout, setShowPrepaidCheckout] = useState(false);
   const [prepaidModalAttempt, setPrepaidModalAttempt] = useState<PrepaidAttempt | null>(null);
+  const [offersChangedTotal, setOffersChangedTotal] = useState<number | null>(null);
   const [cardTransactionIdRequired, setCardTransactionIdRequired] = useState(false);
   const [showKeyboardShortcutsModal, setShowKeyboardShortcutsModal] = useState(false);
   const [pendingOrder, setPendingOrder] = useState<Order | null>(null);
@@ -318,6 +332,62 @@ export default function POSPage() {
   const [sentTicketId, setSentTicketId] = useState<string | null>(null);
   const delivery = useSupportTicketStatus(sentTicketId);
   const activeUserId = user?.id == null ? null : String(user.id);
+  const tOffers = useTranslations('offers');
+
+  const offersActive = useOffersStore((s) => s.active);
+  useEffect(() => useOffersStore.getState().startActiveRefresh(), []);
+  const offersEnabled = offersActive?.enabled === true;
+  const tenantCurrency = currentTenant?.currency || '';
+  const cartOffers = useCartOffers({
+    input: {
+      items: cart.items,
+      orderType: cart.orderType,
+      onlinePlatform: cart.onlinePlatform,
+      customerId: cart.customerId,
+      waivedChargeIds: Array.from(cart.waivedChargeIds),
+      optedInChargeIds: Array.from(cart.optedInChargeIds),
+      selections: cart.offerSelections,
+    },
+    active: offersActive,
+    categories,
+    currency: tenantCurrency,
+    fetchQuote: async (body) => (await api.post<OfferQuote>('/offers/quote', body)).data,
+  });
+  const offerBadges = useMemo(
+    () =>
+      offersActive?.enabled
+        ? productOfferBadges(products, {
+            active: offersActive,
+            categories,
+            currency: tenantCurrency,
+            at: storeLocalNow(offersActive),
+            orderType: cart.orderType,
+            onlinePlatform: cart.onlinePlatform,
+          })
+        : undefined,
+    [offersActive, products, categories, tenantCurrency, cart.orderType, cart.onlinePlatform],
+  );
+  // Selections only: they identify the sale, so they belong in retry fingerprints.
+  const offerSelectionFields = () =>
+    offersEnabled ? { offer_selections: offerSelectionsPayload(cart.offerSelections) } : {};
+  // What the request adds: the offers each line showed and any manager approval.
+  const offerRequestFields = () =>
+    offersEnabled
+      ? {
+          offer_selections: offerSelectionsPayload(cart.offerSelections, {
+            shownOfferIdsByLine: shownOfferIdsByLine(cartOffers?.view ?? null),
+            approval: cart.offerApproval,
+          }),
+        }
+      : {};
+  const notifyOffersChanged = (data: unknown) => {
+    const names = offersChangedLineNames(data);
+    if (names.length === 0) return;
+    toast(tOffers('offersChangedNotice', { items: names.join(', ') }), {
+      icon: 'ℹ️',
+      duration: 8000,
+    });
+  };
   const prepaidAttemptRef = useRef<PrepaidAttempt | null>(null);
   const prepaidAttemptKeyRef = useRef<string | null>(null);
   const postpaidAttemptRef = useRef<PostpaidAttempt | null>(null);
@@ -1242,6 +1312,7 @@ export default function POSPage() {
       items: orderItems,
       waived_charge_ids: Array.from(cart.waivedChargeIds),
       opted_in_charge_ids: Array.from(cart.optedInChargeIds),
+      ...(offersEnabled && hasOfferSelections(cart.offerSelections) ? offerSelectionFields() : {}),
     });
 
   const handlePlaceOrder = async () => {
@@ -1321,7 +1392,7 @@ export default function POSPage() {
         failureStage = 'append_items';
         const { data } = await api.post(
           `/orders/${pendingOrder.id}/items`,
-          { items: newItems, special_instructions: specialInstructions },
+          { items: newItems, special_instructions: specialInstructions, ...offerRequestFields() },
           {
             headers: {
               'Idempotency-Key': itemAttempt.idempotencyKey,
@@ -1330,6 +1401,7 @@ export default function POSPage() {
           },
         );
         toast.success(t('itemsAddedToOrder', { number: pendingOrder.order_number }));
+        notifyOffersChanged(data);
         const updatedOrder = data.order as Order;
         const existingItemIds = new Set((pendingOrder.items || []).map((item) => Number(item.id)));
         const appendedItems = (updatedOrder.items || []).filter(
@@ -1381,6 +1453,7 @@ export default function POSPage() {
           waived_charge_ids: Array.from(cart.waivedChargeIds),
           opted_in_charge_ids: Array.from(cart.optedInChargeIds),
           items: cart.items.map(cartItemToOrderItem),
+          ...offerSelectionFields(),
         };
         const orderFingerprint = JSON.stringify(orderPayload);
         const priorOrderAttempt = readPostpaidAttempt();
@@ -1433,12 +1506,16 @@ export default function POSPage() {
         }
         const { data } = attemptWithOperationId.order
           ? { data: { order: attemptWithOperationId.order } }
-          : await api.post('/orders', orderPayload, {
-              headers: {
-                'Idempotency-Key': attemptWithOperationId.idempotencyKey,
-                ...operationHeaders(operationId),
+          : await api.post(
+              '/orders',
+              { ...orderPayload, ...offerRequestFields() },
+              {
+                headers: {
+                  'Idempotency-Key': attemptWithOperationId.idempotencyKey,
+                  ...operationHeaders(operationId),
+                },
               },
-            });
+            );
         const confirmedAttempt = { ...attemptWithOperationId, order: data.order as Order };
         if (!attemptWithOperationId.order && !savePostpaidAttempt(confirmedAttempt)) {
           console.error('The confirmed order could not be copied into retry storage');
@@ -1451,6 +1528,7 @@ export default function POSPage() {
             });
         }
         toast.success(t('orderPlaced', { number: data.order.order_number }));
+        notifyOffersChanged(data);
         orderForKot = data.order as Order;
         if (!clearPostpaidAttempt()) {
           if (operationId)
@@ -1551,7 +1629,10 @@ export default function POSPage() {
     discount: PrepaidDiscount | null,
   ) => {
     const isPrepaidCheckout = shouldTakePaymentNow;
+    const expectedTotalMinor =
+      cartOffers?.view?.source === 'quote' ? cartOffers.view.orderTotalBeforeManualMinor : null;
     setShowPrepaidCheckout(false);
+    setOffersChangedTotal(null);
     setSubmitting(true);
     const orderItems = cart.items.map(cartItemToOrderItem);
     let paymentLines = payments
@@ -1734,6 +1815,8 @@ export default function POSPage() {
             waived_charge_ids: Array.from(cart.waivedChargeIds),
             opted_in_charge_ids: Array.from(cart.optedInChargeIds),
             items: orderItems,
+            ...offerRequestFields(),
+            ...(expectedTotalMinor !== null ? { expected_total_minor: expectedTotalMinor } : {}),
           },
           {
             headers: {
@@ -1744,6 +1827,7 @@ export default function POSPage() {
         );
         orderData = data;
         committedOrder = data.order as Order;
+        notifyOffersChanged(data);
         requirePrepaidAttemptSaved({ ...attempt, order: data.order });
       }
       if (!orderData) throw new Error('Order result unavailable');
@@ -1986,6 +2070,16 @@ export default function POSPage() {
 
       await printBillForTenant(paidBill, isPrepaidCheckout);
     } catch (error) {
+      const changedQuote =
+        !committedOrder && failureOperation === 'order.create' ? offersChangedQuote(error) : null;
+      if (changedQuote) {
+        // Nothing was created or charged: show the new total and ask for a fresh confirmation.
+        cartOffers?.acceptQuote(changedQuote);
+        setOffersChangedTotal(Number(changedQuote.total) || 0);
+        setPrepaidModalAttempt(attempt);
+        setShowPrepaidCheckout(true);
+        return;
+      }
       if (error instanceof OrderAttemptStorageError && committedOrder) {
         if (
           failureOperation === 'payment.create' &&
@@ -2149,6 +2243,7 @@ export default function POSPage() {
           held.id,
           held.waivedChargeIds,
           held.optedInChargeIds,
+          held.offerSelections,
         );
       } else {
         await heldOrders.fetchHeldOrders();
@@ -2177,6 +2272,7 @@ export default function POSPage() {
         cart.orderNotes,
         [...cart.waivedChargeIds],
         [...cart.optedInChargeIds],
+        offersEnabled ? cart.offerSelections : undefined,
       );
       cart.clearCart();
       setShowTablePicker(false);
@@ -2228,6 +2324,7 @@ export default function POSPage() {
         {
           items,
           special_instructions: specialInstructions,
+          ...offerRequestFields(),
         },
         {
           headers: {
@@ -2261,6 +2358,7 @@ export default function POSPage() {
       }
       addItemsAttemptRef.current = null;
       toast.success(t('itemsAddedToOrder', { number: order.order_number }));
+      notifyOffersChanged(data);
       const updatedOrder = data.order as Order;
       const existingItemIds = new Set((order.items || []).map((item) => Number(item.id)));
       const appendedItems = (updatedOrder.items || []).filter(
@@ -2313,6 +2411,7 @@ export default function POSPage() {
     onEditItem: setEditingCartItem,
     onModalOpenChange: setCartPanelModalOpen,
     existingOrder: pendingOrder,
+    offers: cartOffers,
   };
 
   const itemCount = cart.itemCount();
@@ -2385,6 +2484,7 @@ export default function POSPage() {
               cart.orderNotes,
               [...cart.waivedChargeIds],
               [...cart.optedInChargeIds],
+              offersEnabled ? cart.offerSelections : undefined,
             )
             .then(() => {
               cart.clearCart();
@@ -2673,6 +2773,7 @@ export default function POSPage() {
             itemSort={itemSort}
             collapseCategories
             editableLayout
+            offerBadges={offerBadges}
           />
         </div>
 
@@ -2860,7 +2961,12 @@ export default function POSPage() {
           initialCardTransactionIdRequired={cardTransactionIdRequired}
           initialDiscount={prepaidModalAttempt?.discount ?? null}
           discountCommitted={Boolean(prepaidModalAttempt?.bill)}
-          onClose={() => setShowPrepaidCheckout(false)}
+          offers={cartOffers}
+          offersChangedTotal={offersChangedTotal}
+          onClose={() => {
+            setShowPrepaidCheckout(false);
+            setOffersChangedTotal(null);
+          }}
           onConfirm={handlePrepaidCheckout}
         />
       )}

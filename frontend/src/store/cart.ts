@@ -2,6 +2,11 @@ import { create } from 'zustand';
 import type { Customer, Product, Addon, CartItem, ProductVariant } from '@/lib/types';
 import { generateCartItemId, normalizeCartItems } from '@/lib/cart-identity';
 import { cartLineUnitPrice, normalizeOverridePrice } from '@/lib/cart-price';
+import {
+  EMPTY_OFFER_SELECTIONS,
+  type OfferApproval,
+  type OfferSelections,
+} from '../lib/offer-selections';
 
 export { generateCartItemId, normalizeCartItems } from '@/lib/cart-identity';
 
@@ -57,6 +62,7 @@ interface CartState {
     heldOrderId?: string,
     waivedChargeIds?: string[],
     optedInChargeIds?: string[],
+    offerSelections?: OfferSelections,
   ) => void;
   setOrderType: (type: CartState['orderType']) => void;
   setTableId: (id: string | null) => void;
@@ -77,6 +83,16 @@ interface CartState {
   toggleWaiveCharge: (chargeId: string) => void;
   toggleOptedInCharge: (chargeId: string) => void;
   resetCharges: () => void;
+  /** Offer choices for this cart; amounts are always recomputed, never stored. */
+  offerSelections: OfferSelections;
+  /** Manager approval for PIN-gated offer choices. Memory only: never held or persisted. */
+  offerApproval: OfferApproval | null;
+  toggleManualOffer: (offerId: string) => void;
+  suppressOffer: (offerId: string) => void;
+  restoreOffer: (offerId: string) => void;
+  addCouponCode: (code: string) => void;
+  removeCouponCode: (code: string) => void;
+  setOfferApproval: (approval: OfferApproval | null) => void;
 
   subtotal: () => number;
   itemCount: () => number;
@@ -100,6 +116,58 @@ export const useCartStore = create<CartState>((set, get) => ({
   orderNotes: '',
   waivedChargeIds: new Set<string>(),
   optedInChargeIds: new Set<string>(),
+  offerSelections: EMPTY_OFFER_SELECTIONS,
+  offerApproval: null,
+
+  toggleManualOffer: (offerId) =>
+    set((state) => {
+      const ids = state.offerSelections.manualOfferIds;
+      return {
+        offerSelections: {
+          ...state.offerSelections,
+          manualOfferIds: ids.includes(offerId)
+            ? ids.filter((id) => id !== offerId)
+            : [...ids, offerId],
+        },
+      };
+    }),
+  suppressOffer: (offerId) =>
+    set((state) =>
+      state.offerSelections.suppressedOfferIds.includes(offerId)
+        ? state
+        : {
+            offerSelections: {
+              ...state.offerSelections,
+              suppressedOfferIds: [...state.offerSelections.suppressedOfferIds, offerId],
+            },
+          },
+    ),
+  restoreOffer: (offerId) =>
+    set((state) => ({
+      offerSelections: {
+        ...state.offerSelections,
+        suppressedOfferIds: state.offerSelections.suppressedOfferIds.filter((id) => id !== offerId),
+      },
+    })),
+  addCouponCode: (code) =>
+    set((state) =>
+      state.offerSelections.couponCodes.includes(code)
+        ? state
+        : {
+            offerSelections: {
+              ...state.offerSelections,
+              couponCodes: [...state.offerSelections.couponCodes, code],
+            },
+          },
+    ),
+  removeCouponCode: (code) =>
+    set((state) => ({
+      offerSelections: {
+        ...state.offerSelections,
+        couponCodes: state.offerSelections.couponCodes.filter((entry) => entry !== code),
+      },
+    })),
+  setOfferApproval: (approval) => set({ offerApproval: approval }),
 
   // Waivers are explicit state, never inferred from a zero amount: a waived
   // charge and a fee configured at 0 must stay distinguishable.
@@ -263,6 +331,8 @@ export const useCartStore = create<CartState>((set, get) => ({
       orderNotes: '',
       waivedChargeIds: new Set<string>(),
       optedInChargeIds: new Set<string>(),
+      offerSelections: EMPTY_OFFER_SELECTIONS,
+      offerApproval: null,
     });
   },
 
@@ -275,6 +345,7 @@ export const useCartStore = create<CartState>((set, get) => ({
     heldOrderId,
     waivedChargeIds,
     optedInChargeIds,
+    offerSelections,
   ) => {
     set({
       items: normalizeCartItems(items),
@@ -287,6 +358,14 @@ export const useCartStore = create<CartState>((set, get) => ({
       // Independent Sets: a resumed cart must not alias the arrays it came from.
       waivedChargeIds: new Set(waivedChargeIds ?? []),
       optedInChargeIds: new Set(optedInChargeIds ?? []),
+      offerSelections: offerSelections
+        ? {
+            manualOfferIds: [...offerSelections.manualOfferIds],
+            suppressedOfferIds: [...offerSelections.suppressedOfferIds],
+            couponCodes: [...offerSelections.couponCodes],
+          }
+        : EMPTY_OFFER_SELECTIONS,
+      offerApproval: null,
     });
   },
 

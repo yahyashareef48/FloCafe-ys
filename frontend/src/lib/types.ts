@@ -236,6 +236,20 @@ export interface Order {
   bill?: Bill;
   bills?: Bill[];
   whatsapp_receipt_status?: 'sent' | 'partial' | 'pending' | 'failed' | null;
+  offer_discount_amount?: number | null;
+  offers?: OrderAppliedOffer[] | null;
+  offer_selections?: {
+    manual_offer_ids?: string[];
+    suppressed_offer_ids?: string[];
+    coupon_codes?: string[];
+  } | null;
+}
+
+export interface OrderAppliedOffer {
+  offer_id: string;
+  name: string;
+  kind?: string;
+  amount: number;
 }
 
 export interface OrderItem {
@@ -261,6 +275,9 @@ export interface OrderItem {
   price_overridden?: number | boolean;
   original_unit_price?: number | null;
   price_override_reason?: string | null;
+  offer_discount_amount?: number | null;
+  manual_discount_amount?: number | null;
+  offers?: { offer_id: string; name: string; amount: number; free_qty?: number }[] | null;
 }
 
 export interface Bill {
@@ -295,6 +312,7 @@ export interface Bill {
     | null;
   split_group_id?: string | null;
   split_label?: string | null;
+  offer_discount_amount?: number | null;
   /** Itemised unified engine charges; null on bills created before the engine. */
   charges_breakdown?: string | null;
   tax_breakdown?: { title: string; rate: number; amount: number }[] | null;

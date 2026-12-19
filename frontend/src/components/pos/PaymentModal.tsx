@@ -64,6 +64,11 @@ import { parseAppliedCharges, type AppliedCharge } from '@/lib/charges';
 import { useChargesStore, chargesForOrderType } from '@/store/charges';
 import { classifyOrderRequestFailure, type OperationFailureMetadata } from '@/lib/order-attempt';
 import { ApproverSelect } from '@/components/ApproverSelect';
+import {
+  OffersDiscountRow,
+  YouSavedRow,
+  grossSubtotal,
+} from '@/components/offers/pos/OfferSavingsRows';
 import { useManagerApprovers } from '@/hooks/useManagerApprovers';
 
 interface Props {
@@ -1635,8 +1640,15 @@ export default function PaymentModal({
               <div className="border-t border-white/10 pt-3 space-y-1.5 text-xs">
                 <div className="flex justify-between text-slate-300">
                   <span>{t('subtotal')}</span>
-                  <span>{currencyFmt(Number(bill.subtotal))}</span>
+                  <span>
+                    {currencyFmt(grossSubtotal(bill.subtotal, bill.offer_discount_amount))}
+                  </span>
                 </div>
+                <OffersDiscountRow
+                  amount={bill.offer_discount_amount}
+                  offers={bill.order?.offers}
+                  inverse
+                />
                 {Number(bill.discount_amount) > 0 && (
                   <div className="flex justify-between text-emerald-400 font-medium">
                     <span>{t('discount')}</span>
@@ -1747,6 +1759,12 @@ export default function PaymentModal({
                   <span>{t('total')}</span>
                   <span>{currencyFmt(Number(bill.total))}</span>
                 </div>
+                <YouSavedRow
+                  offerDiscount={bill.offer_discount_amount}
+                  otherDiscount={bill.discount_amount}
+                  inverse
+                  className="mt-1 text-xs"
+                />
               </div>
             </div>
 
