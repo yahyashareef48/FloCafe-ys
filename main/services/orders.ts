@@ -116,8 +116,6 @@ export type RecomputeOrderTotalsInput = {
    * nothing is dropped from what the customer owes.
    */
   appliedCharges?: AppliedCharge[] | null;
-  /** Standard columns resolved from current definitions and retained snapshots. */
-  chargeColumnOverrides?: { service_charge?: number; packaging_charge?: number };
 };
 
 export interface RecomputedOrderTotals {
@@ -158,14 +156,12 @@ export function recomputeOrderTotals(input: RecomputeOrderTotalsInput): Recomput
   const otherCharges = chargeColumns ? chargeColumns.other_charges : 0;
   const effectiveChargeContext: ChargeTaxContext = {
     ...chargeContext,
-    packaging_charge:
-      input.chargeColumnOverrides?.packaging_charge ??
-      (engineOwns('packaging_charge')
-        ? chargeColumns!.packaging_charge
-        : chargeContext.packaging_charge),
-    service_charge:
-      input.chargeColumnOverrides?.service_charge ??
-      (engineOwns('service_charge') ? chargeColumns!.service_charge : chargeContext.service_charge),
+    packaging_charge: engineOwns('packaging_charge')
+      ? chargeColumns!.packaging_charge
+      : chargeContext.packaging_charge,
+    service_charge: engineOwns('service_charge')
+      ? chargeColumns!.service_charge
+      : chargeContext.service_charge,
   };
   const subtotal = totals.subtotal;
   const subtotalDec = new Decimal(subtotal);
