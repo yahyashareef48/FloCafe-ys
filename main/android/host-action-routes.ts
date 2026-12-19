@@ -35,6 +35,7 @@ import {
 } from '../printers/thermal';
 import { getCurrencySymbol } from '../countries';
 import { graphemeSegments } from '../../shared/print/width';
+import { localInstantInTimezone } from '../../shared/offer-schedule';
 import { callNative } from './native-bridge';
 
 /** Folder for manual backups; the shell then offers to copy the file anywhere the operator picks. */
@@ -294,6 +295,21 @@ export function androidFormatProbe() {
           timeZone: 'Asia/Kolkata',
           hour: 'numeric',
         }).formatToParts(date).length,
+    ],
+    [
+      'Intl.DateTimeFormat offer local instant',
+      () =>
+        `${
+          new Intl.DateTimeFormat('en-US', {
+            timeZone: 'Asia/Kolkata',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            hourCycle: 'h23',
+          }).formatToParts(date).length
+        } ${localInstantInTimezone(date, 'Asia/Kolkata').minuteOfDay}`,
     ],
     ['Intl.DisplayNames region', () => new Intl.DisplayNames(['en'], { type: 'region' }).of('IN')],
     ['Intl.supportedValuesOf timeZone', () => Intl.supportedValuesOf('timeZone').length],

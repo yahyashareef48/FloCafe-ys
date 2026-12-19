@@ -170,6 +170,39 @@ async function run(child: ChildProcess, output: () => string): Promise<void> {
     'log file lives under the Android userData',
   );
 
+  console.log('\n--- Offers load from the compiled Android entry ---');
+  const liveDb = new Database(path.join(userData, 'flo.db'));
+  liveDb
+    .prepare(
+      `INSERT INTO users (id, name, email, password, role, is_active)
+       VALUES ('android-offers-owner', 'Offers Owner', 'offers-owner@android.test', ?, 'owner', 1)`,
+    )
+    .run(bcrypt.hashSync('offers-pass', 4));
+  liveDb.close();
+  const login = await fetch(`http://127.0.0.1:${ports.api}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'offers-owner@android.test', password: 'offers-pass' }),
+  });
+  assertEqualOrThrow(login.status, 200, 'an owner signs in on the Android runtime');
+  const { access_token: accessToken } = (await login.json()) as { access_token: string };
+  const activeOffers = await fetch(`http://127.0.0.1:${ports.api}/api/offers/active`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  assertEqualOrThrow(activeOffers.status, 200, 'GET /api/offers/active answers on Android');
+  const offersBody = (await activeOffers.json()) as {
+    enabled: boolean;
+    server_now: string;
+    timezone: string;
+    definitions: unknown[];
+  };
+  assertEqualOrThrow(offersBody.enabled, false, 'offers are off by default on Android');
+  assertEqualOrThrow(offersBody.definitions.length, 0, 'no definitions are sent while off');
+  assertOrThrow(
+    !Number.isNaN(Date.parse(offersBody.server_now)) && offersBody.timezone.length > 0,
+    `the active list carries the server clock and store timezone (${JSON.stringify(offersBody)})`,
+  );
+
   console.log('\n--- Host actions run over the native bridge only ---');
   const appInfo = await hostAction('/app-info');
   assertEqualOrThrow(appInfo.result?.platform, 'android', 'app info reports android');
