@@ -63,6 +63,7 @@ import { OrdersMasterList } from '@/components/orders/OrdersMasterList';
 import { OrderDetailPanel } from '@/components/orders/OrderDetailPanel';
 import EditOrderItemModal from '@/components/orders/EditOrderItemModal';
 import { PriceOverrideModal } from '@/components/orders/PriceOverrideModal';
+import { offersChangedLineNames } from '@/lib/offer-selections';
 import { useOrdersLayoutPreference } from '@/hooks/useOrdersLayout';
 import { useManagerApprovers } from '@/hooks/useManagerApprovers';
 import { ApproverSelect } from '@/components/ApproverSelect';
@@ -164,6 +165,7 @@ export default function OrdersPage() {
     usePosSettingsStore();
   const tOrders = useTranslations('orders');
   const tPos = useTranslations('pos');
+  const tOffers = useTranslations('offers');
   const tCommon = useTranslations('common');
   const tNav = useTranslations('nav');
   const tWhatsappSend = useTranslations('whatsapp.send');
@@ -341,6 +343,7 @@ export default function OrdersPage() {
   const canCancelItems = tenantCan(currentTenant, 'orders.item.cancel');
   const canEditItems = tenantCan(currentTenant, 'orders.item.edit');
   const canOverridePrice = tenantCan(currentTenant, 'orders.item.price_override');
+  const canDiscountItems = tenantCan(currentTenant, 'orders.discount.apply');
   const canRestoreItems = tenantCan(currentTenant, 'orders.item.restore');
   const canRefund = tenantCan(currentTenant, 'refunds.initiate');
 
@@ -1471,7 +1474,7 @@ export default function OrdersPage() {
       });
       addItemsAttemptRef.current = attempt;
       requestSubmitted = true;
-      await api.post(
+      const { data: appendData } = await api.post(
         `/orders/${addItemsOrder.id}/items`,
         {
           items,
@@ -1497,6 +1500,13 @@ export default function OrdersPage() {
           phase: 'retry_cleanup',
           correlationId: attempt.operationId,
         });
+      const changedOfferLines = offersChangedLineNames(appendData);
+      if (changedOfferLines.length > 0) {
+        toast(tOffers('offersChangedNotice', { items: changedOfferLines.join(', ') }), {
+          icon: 'ℹ️',
+          duration: 8000,
+        });
+      }
       openAddItemsModal(null);
       fetchOrders(undefined, { refreshLoadedPages: true });
     } catch (error) {
@@ -1860,6 +1870,7 @@ export default function OrdersPage() {
               onEditItem={(order, item) => setEditItemTarget({ order, item })}
               canOverridePrice={canOverridePrice}
               onOverridePrice={(order, item) => setPriceOverrideTarget({ order, item })}
+              canDiscountItems={canDiscountItems}
               canRestoreItems={canRestoreItems}
               canRefund={canRefund}
               isWhatsAppReady={isWhatsAppReady}

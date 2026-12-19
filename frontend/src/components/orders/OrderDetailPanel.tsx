@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -39,6 +39,7 @@ import {
   Bike,
   Pencil,
   Tag,
+  Percent,
 } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import type { Order, OrderItem, Bill, Customer } from '@/lib/types';
@@ -58,6 +59,15 @@ import {
   ORDER_TYPE_KEYS,
 } from './OrderCard';
 import { canEditOrder } from '@/lib/order-edit';
+import { useOffersStore } from '@/store/offers';
+import { CartOfferBadge } from '@/components/offers/pos/CartOfferBadge';
+import { OrderOffersActions } from '@/components/offers/pos/OrderOffersActions';
+import { ItemDiscountDialog } from '@/components/orders/ItemDiscountDialog';
+import {
+  OffersDiscountRow,
+  YouSavedRow,
+  grossSubtotal,
+} from '@/components/offers/pos/OfferSavingsRows';
 
 /** Callbacks the Orders page already owns; the panel composes them and never
  * reimplements billing, checkout, cancel or refund behaviour. */
@@ -71,6 +81,8 @@ export interface OrderDetailPanelProps {
   onEditItem?: (order: Order, item: OrderItem) => void;
   canOverridePrice?: boolean;
   onOverridePrice?: (order: Order, item: OrderItem) => void;
+  /** Per-line discount permission; the button also needs offers turned on. */
+  canDiscountItems?: boolean;
   canRestoreItems: boolean;
   canRefund: boolean;
   isWhatsAppReady: boolean;
@@ -136,6 +148,7 @@ function OrderDetailContent({
   onEditItem,
   canOverridePrice = false,
   onOverridePrice,
+  canDiscountItems = false,
   canRestoreItems,
   canRefund,
   isWhatsAppReady,
@@ -179,8 +192,14 @@ function OrderDetailContent({
   const tPos = useTranslations('pos');
   const tReceipt = useTranslations('receipt');
   const tWhatsappStatus = useTranslations('whatsapp.status');
+  const tOffers = useTranslations('offers');
   const fmt = useFormatCurrency();
   const { formatTime, formatDateTime } = useFormatDate();
+  const offersEnabled = useOffersStore((s) => Boolean(s.active?.enabled));
+  const startOffersRefresh = useOffersStore((s) => s.startActiveRefresh);
+  useEffect(() => startOffersRefresh(), [startOffersRefresh]);
+  const offersLive = offersEnabled && Boolean(onItemEditResolved);
+  const [discountItem, setDiscountItem] = useState<OrderItem | null>(null);
 
   const [showOrderNotes, setShowOrderNotes] = useState(false);
   const [showVoidedItems, setShowVoidedItems] = useState(false);
@@ -254,6 +273,7 @@ function OrderDetailContent({
 
   const subtotal = bill ? Number(bill.subtotal) : Number(order.subtotal);
   const discount = bill ? Number(bill.discount_amount) : Number(order.discount_amount);
+  const offerDiscount = Number(bill?.offer_discount_amount ?? order.offer_discount_amount) || 0;
   const tax = bill ? Number(bill.tax_amount) : Number(order.tax_amount);
   const total = bill ? Number(bill.total) : Number(order.total);
   const deliveryCharge = bill
@@ -662,6 +682,22 @@ function OrderDetailContent({
                           <Tag size={14} />
                         </button>
                       )}
+                    {canDiscountItems &&
+                      offersLive &&
+                      !isPaid &&
+                      !['completed', 'cancelled'].includes(order.status) &&
+                      !['cancelled', 'voided', 'void_adjustment'].includes(item.status) &&
+                      !itemEditBlocked(item.id) && (
+                        <button
+                          type="button"
+                          onClick={() => setDiscountItem(item)}
+                          data-testid={`order-item-discount-${item.id}`}
+                          className="size-8 flex items-center justify-center text-muted-foreground hover:text-foreground active:scale-95 rounded-md hover:bg-muted transition-colors touch-manipulation"
+                          title={tOffers('itemDiscount')}
+                        >
+                          <Percent size={14} />
+                        </button>
+                      )}
                     {canCancelItems &&
                       !isPaid &&
                       !['completed', 'cancelled'].includes(order.status) &&
@@ -692,6 +728,15 @@ function OrderDetailContent({
                       )}
                   </div>
                 </div>
+                {Number(item.offer_discount_amount) > 0 && (
+                  <div className="ps-6 mt-0.5">
+                    <CartOfferBadge
+                      offers={item.offers}
+                      saving={item.offer_discount_amount}
+                      testId="order-item-offer"
+                    />
+                  </div>
+                )}
                 {Boolean(item.price_overridden) && (
                   <div className="ps-6 mt-0.5 text-xs text-amber-600 dark:text-amber-400">
                     {tOrders('priceOverriddenMenu', {
@@ -766,8 +811,14 @@ function OrderDetailContent({
           <div className="border-t border-dashed border-border pt-3 space-y-1">
             <div className="flex justify-between text-muted-foreground">
               <span>{tCommon('subtotal')}</span>
-              <span className="font-medium text-foreground">{fmt(subtotal)}</span>
+              <span className="font-medium text-foreground">
+                {fmt(grossSubtotal(subtotal, offerDiscount))}
+              </span>
             </div>
+            <OffersDiscountRow amount={offerDiscount} offers={offersLive ? null : order.offers} />
+            {offersLive && onItemEditResolved && (
+              <OrderOffersActions order={order} onChanged={onItemEditResolved} />
+            )}
             {discount > 0 && (
               <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
                 <span>{tCommon('discount')}</span>
@@ -806,6 +857,7 @@ function OrderDetailContent({
               <span>{tCommon('total')}</span>
               <span>{fmt(total)}</span>
             </div>
+            <YouSavedRow offerDiscount={offerDiscount} otherDiscount={discount} />
           </div>
 
           {bill && payStatus === 'partial' && (
@@ -1009,6 +1061,14 @@ function OrderDetailContent({
           </Button>
         )}
       </div>
+      {discountItem && (
+        <ItemDiscountDialog
+          orderId={order.id}
+          item={discountItem}
+          onClose={() => setDiscountItem(null)}
+          onSaved={() => onItemEditResolved?.(order.id)}
+        />
+      )}
     </div>
   );
 }

@@ -27,6 +27,7 @@ import { showPrintWarningsToast } from '@/lib/printer/warnings-toast';
 import type { Addon, Order, OrderItem, Product, ProductVariant, Staff } from '@/lib/types';
 import { useAuthStore } from '@/store/auth';
 import { usePosSettingsStore } from '@/store/pos-settings';
+import { OffersDiscountRow } from '@/components/offers/pos/OfferSavingsRows';
 
 interface EditOrderModalProps {
   order: Order;
@@ -45,6 +46,9 @@ interface EditResult {
   version: string;
   order_total: number;
   bill_total: number | null;
+  /** Offer savings in the repriced order, when the server reports them. */
+  offer_discount_amount?: number | null;
+  offers?: { name: string; amount: number }[] | null;
   paid_amount: number;
   payments_must_match_total: boolean;
   payments: PaymentLine[];
@@ -884,6 +888,13 @@ export default function EditOrderModal({ order, onClose, onSaved }: EditOrderMod
                   )}
                 </span>
               </div>
+              {!previewing && (
+                <OffersDiscountRow
+                  amount={preview?.offer_discount_amount}
+                  offers={preview?.offers}
+                  className="text-xs"
+                />
+              )}
               {tookMoney && (
                 <div className="flex justify-between text-muted-foreground">
                   <span>{t('editOrderPaid')}</span>

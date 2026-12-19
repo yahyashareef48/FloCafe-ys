@@ -161,7 +161,8 @@ export type OperationName =
   | 'order.discount'
   | 'bill.discount'
   | 'bill.generate'
-  | 'bill.charge.update';
+  | 'bill.charge.update'
+  | 'order.offer';
 type FailureDefinition = {
   stage: string;
   classification: OperationFailureMetadata['classification'];
@@ -400,8 +401,40 @@ const STRUCTURED_FAILURES: Record<
       },
     },
   },
+  'order.offer': {
+    validation: {
+      'offer.rejected': {
+        stage: 'validation',
+        classification: 'expected_rejection',
+        outcomes: ['not_applied'],
+      },
+    },
+    persistence: {
+      'persistence.failed': {
+        stage: 'persistence',
+        classification: 'unexpected_failure',
+        outcomes: ['not_applied'],
+      },
+    },
+    completion: {
+      'operation.completion_failed': {
+        stage: 'completion',
+        classification: 'unexpected_failure',
+        outcomes: ['applied'],
+      },
+    },
+  },
 };
 
+const OFFER_DISPLAY_CODES = [
+  'offer_unavailable',
+  'offer_not_manual',
+  'approval_required',
+  'approval_invalid',
+  'not_permitted',
+  'order_locked',
+  'coupon_rejected',
+] as const;
 const DISCOUNT_DISPLAY_CODES = [
   'invalid_type',
   'invalid_value',
@@ -577,13 +610,17 @@ export function classifyOrderRequestFailure(
     payload.reason_code === 'payment.invalid' && expected.operation === 'payment.create';
   const isChargeRejection =
     payload.reason_code === 'bill.charge_rejected' && expected.operation === 'bill.charge.update';
+  const isOfferRejection =
+    payload.reason_code === 'offer.rejected' && expected.operation === 'order.offer';
   const allowedDisplayCodes: readonly string[] = isDiscountRejection
     ? DISCOUNT_DISPLAY_CODES
     : isPaymentRejection
       ? PAYMENT_DISPLAY_CODES
       : isChargeRejection
         ? CHARGE_DISPLAY_CODES
-        : [];
+        : isOfferRejection
+          ? OFFER_DISPLAY_CODES
+          : [];
   if (
     !definition ||
     payload.stage !== definition.stage ||
@@ -614,4 +651,76 @@ export function classifyOrderRequestFailure(
     detail,
     trusted: true,
   };
+}
+
+export type OfferFailureMessageKey =
+  | 'offerUnavailable'
+  | 'pinInvalid'
+  | 'managerPinNeeded'
+  | 'offerNotPermitted'
+  | 'orderLocked'
+  | 'couponRejected'
+  | 'offerChangeFailed'
+  | 'offerOutcomeUnknown';
+
+const OFFER_DISPLAY_MESSAGES: Record<(typeof OFFER_DISPLAY_CODES)[number], OfferFailureMessageKey> =
+  {
+    offer_unavailable: 'offerUnavailable',
+    offer_not_manual: 'offerUnavailable',
+    approval_required: 'managerPinNeeded',
+    approval_invalid: 'pinInvalid',
+    not_permitted: 'offerNotPermitted',
+    order_locked: 'orderLocked',
+    coupon_rejected: 'couponRejected',
+  };
+
+/**
+ * Maps an `order.offer` failure (apply, remove, coupon) to an `offers.*` message key.
+ * Also reads the plain `{ code: 'coupon_rejected', reason }` and manager-PIN responses.
+ */
+export function classifyOrderOfferFailure(
+  error: unknown,
+  correlationId: string | null,
+): { key: OfferFailureMessageKey; couponReason: string | null; changed: boolean } {
+  const failure = classifyOrderRequestFailure(error, {
+    operation: 'order.offer',
+    correlationId: correlationId || '',
+  });
+  const data = (error as { response?: { data?: unknown } } | null)?.response?.data;
+  const body = plainRecord(data) ? data : {};
+  const couponReason =
+    body.code === 'coupon_rejected' && typeof body.reason === 'string' ? body.reason : null;
+  if (couponReason) return { key: 'couponRejected', couponReason, changed: false };
+  if (failure.trusted) {
+    if (failure.outcome === 'applied') {
+      return { key: 'offerOutcomeUnknown', couponReason: null, changed: true };
+    }
+    const mapped = failure.displayCode
+      ? OFFER_DISPLAY_MESSAGES[failure.displayCode as keyof typeof OFFER_DISPLAY_MESSAGES]
+      : undefined;
+    return {
+      key:
+        mapped ?? (failure.outcome === 'not_applied' ? 'offerChangeFailed' : 'offerOutcomeUnknown'),
+      couponReason: null,
+      changed: failure.outcome !== 'not_applied',
+    };
+  }
+  if (failure.status === 403 && body.requiresApproval === true) {
+    return { key: 'managerPinNeeded', couponReason: null, changed: false };
+  }
+  if (failure.status === 401 || failure.status === 403) {
+    const pinError = typeof body.error === 'string' && /pin/i.test(body.error);
+    return {
+      key: pinError ? 'pinInvalid' : 'offerNotPermitted',
+      couponReason: null,
+      changed: false,
+    };
+  }
+  if (failure.status === 404)
+    return { key: 'offerUnavailable', couponReason: null, changed: false };
+  if (failure.status === 409) return { key: 'orderLocked', couponReason: null, changed: false };
+  if (failure.status !== null && failure.status < 500) {
+    return { key: 'offerChangeFailed', couponReason: null, changed: false };
+  }
+  return { key: 'offerOutcomeUnknown', couponReason: null, changed: true };
 }

@@ -48,6 +48,12 @@ import { parseDbTimestamp } from '@/lib/utils';
 import { formatItemHeading } from '@/lib/printer/item-heading';
 import { isTerminalItemStatus } from '../../../../shared/order-item-status';
 import PendingOrderItemEdits from './PendingOrderItemEdits';
+import { CartOfferBadge } from '@/components/offers/pos/CartOfferBadge';
+import {
+  OffersDiscountRow,
+  YouSavedRow,
+  grossSubtotal,
+} from '@/components/offers/pos/OfferSavingsRows';
 import { canEditOrder } from '@/lib/order-edit';
 
 type OrdersKey = keyof AppConfig['Messages']['orders'];
@@ -291,6 +297,7 @@ export function OrderCard({
 
   const subtotal = bill ? Number(bill.subtotal) : Number(order.subtotal);
   const discount = bill ? Number(bill.discount_amount) : Number(order.discount_amount);
+  const offerDiscount = Number(bill?.offer_discount_amount ?? order.offer_discount_amount) || 0;
   const tax = bill ? Number(bill.tax_amount) : Number(order.tax_amount);
   const total = bill ? Number(bill.total) : Number(order.total);
   const deliveryCharge = bill
@@ -796,6 +803,15 @@ export function OrderCard({
                   </div>
                 </div>
 
+                {Number(item.offer_discount_amount) > 0 && (
+                  <div className="ps-6 mt-0.5">
+                    <CartOfferBadge
+                      offers={item.offers}
+                      saving={item.offer_discount_amount}
+                      testId="order-item-offer"
+                    />
+                  </div>
+                )}
                 {/* Add-ons subline */}
                 {Boolean(item.price_overridden) && (
                   <div className="ps-6 mt-0.5 text-xs text-amber-600 dark:text-amber-400">
@@ -903,8 +919,11 @@ export function OrderCard({
         <div className="space-y-1 text-xs">
           <div className="flex justify-between text-muted-foreground">
             <span>{tCommon('subtotal')}</span>
-            <span className="font-medium text-foreground">{fmt(subtotal)}</span>
+            <span className="font-medium text-foreground">
+              {fmt(grossSubtotal(subtotal, offerDiscount))}
+            </span>
           </div>
+          <OffersDiscountRow amount={offerDiscount} offers={order.offers} />
 
           {discount > 0 && (
             <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
@@ -950,6 +969,7 @@ export function OrderCard({
             <span>{tCommon('total')}</span>
             <span>{fmt(total)}</span>
           </div>
+          <YouSavedRow offerDiscount={offerDiscount} otherDiscount={discount} className="text-xs" />
         </div>
 
         {/* Partial payment balance pill */}
