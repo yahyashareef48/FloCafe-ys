@@ -73,6 +73,7 @@ import { WhatsAppEnableCard } from '@/components/settings/WhatsAppEnableCard';
 import { TaxConfigurationPanel } from '@/components/settings/TaxConfigurationPanel';
 import { PaymentMethodsSettings } from '@/components/settings/PaymentMethodsSettings';
 import { ChargesSettingsCard } from '@/components/settings/ChargesSettingsCard';
+import { OffersSettingsCard } from '@/components/settings/OffersSettingsCard';
 import {
   GeneralSettingsTab,
   type BusinessForm,
@@ -5441,6 +5442,8 @@ export default function SettingsPage() {
                   )}
                 </div>
               </div>
+
+              <OffersSettingsCard canManage={isAdmin} />
             </SettingsTabShell>
           </TabsContent>
 
