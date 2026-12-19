@@ -509,6 +509,106 @@ async function runTests() {
     );
   }
 
+  console.log(
+    '\nTest: a tax-exclusive offer line prints before tax and before its offer, whole and split',
+  );
+  {
+    const orderId = Number(
+      db
+        .prepare(
+          "INSERT INTO orders (order_number, user_id, subtotal, tax_amount, total, offer_discount_amount) VALUES ('ORD-PRINT-TAXED-OFFER', 'user-1', 96, 6.72, 102.72, 24)",
+        )
+        .run().lastInsertRowid,
+    );
+    const itemId = Number(
+      db
+        .prepare(`INSERT INTO order_items (order_id, product_id, product_name, quantity, unit_price, subtotal, tax_amount,
+            tax_type, discount_amount, offer_discount_amount, manual_discount_amount, total, status)
+          VALUES (?, 'p-coffee', 'E2E Coffee', 2, 60, 96, 6.72, 'exclusive', 24, 24, 0, 102.72, 'served')`)
+        .run(orderId).lastInsertRowid,
+    );
+    db.prepare(`INSERT INTO order_item_offers (order_item_id, order_id, offer_id, offer_revision, offer_name, amount, free_qty)
+      VALUES (?, ?, 'happy', 1, 'Happy hour 20%', 24, 0)`).run(itemId, orderId);
+    const wholeBillId = Number(
+      db
+        .prepare(
+          "INSERT INTO bills (bill_number, order_id, subtotal, tax_amount, total, offer_discount_amount) VALUES ('INV-PRINT-TAXED-OFFER', ?, 96, 6.72, 102.72, 24)",
+        )
+        .run(orderId).lastInsertRowid,
+    );
+    const splitIds = ['A', 'B'].map((suffix) =>
+      Number(
+        db
+          .prepare(
+            "INSERT INTO bills (bill_number, order_id, subtotal, tax_amount, total, offer_discount_amount, split_group_id) VALUES (?, ?, 48, 3.36, 51.36, 12, 'taxed-offer-split')",
+          )
+          .run(`INV-PRINT-TAXED-OFFER-${suffix}`, orderId).lastInsertRowid,
+      ),
+    );
+    for (const billId of splitIds) {
+      db.prepare('INSERT INTO bill_items (bill_id, order_item_id, quantity) VALUES (?, ?, 1)').run(
+        billId,
+        itemId,
+      );
+    }
+
+    const { buildBillDocument } = require('../shared/print/document');
+    const {
+      buildBillPrintContext,
+      buildBillPrintData,
+    } = require('../main/printers/document-classic');
+    const { loadFrontendPrintModules } = require('./helpers/receipt-column-measure');
+    const fe = loadFrontendPrintModules();
+    const business = { country: 'IN', currency: 'INR', offers_enabled: true };
+    const itemRow = (document: any) =>
+      document.blocks.find((block: any) => block.kind === 'item-table')?.rows?.[0];
+    const printedRows = (bill: any) => ({
+      backend: itemRow(
+        buildBillDocument(
+          buildBillPrintData(bill.order, bill, business, false),
+          buildBillPrintContext({ columns: 42, language: 'en', business }),
+        ),
+      ),
+      frontend: itemRow(
+        fe.printDocument.buildFrontendBillDocument(
+          bill,
+          { currency: 'INR', country: 'IN' },
+          { languages: ['en'], showSavings: true },
+        ),
+      ),
+    });
+
+    const whole = await request(app)
+      .get(`/api/bills/${wholeBillId}`)
+      .set('Authorization', authHeader);
+    assert(whole.status === 200, `whole bill returns 200 (got ${whole.status})`);
+    for (const [path, row] of Object.entries(printedRows(whole.body.bill))) {
+      assert(
+        row?.amount === 120,
+        `${path}: whole bill line prints 120.00 before tax and offer (got ${row?.amount})`,
+      );
+      assert(
+        row?.discounts?.[0]?.amount === 24,
+        `${path}: whole bill offer line prints -24.00 (got ${row?.discounts?.[0]?.amount})`,
+      );
+    }
+
+    const split = await request(app)
+      .get(`/api/bills/${splitIds[0]}`)
+      .set('Authorization', authHeader);
+    assert(split.status === 200, `split check returns 200 (got ${split.status})`);
+    for (const [path, row] of Object.entries(printedRows(split.body.bill))) {
+      assert(
+        row?.amount === 60,
+        `${path}: split check line prints its share before tax and offer, 60.00 (got ${row?.amount})`,
+      );
+      assert(
+        row?.discounts?.[0]?.amount === 12,
+        `${path}: split check offer line prints its share, -12.00 (got ${row?.discounts?.[0]?.amount})`,
+      );
+    }
+  }
+
   console.log('\n' + '='.repeat(50));
   console.log(`${passed}/${total} passed, ${failed} failed`);
 

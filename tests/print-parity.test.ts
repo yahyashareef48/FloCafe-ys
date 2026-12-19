@@ -199,6 +199,56 @@ export function withOfferSavings<T extends { order: any; bill: any }>(fixtures: 
   return { ...fixtures, order, bill };
 }
 
+/**
+ * One line taxed at 7%: 2 x E2E Coffee at 60 with a "Happy hour 20%" offer of 24,
+ * so the line's subtotal is 96. Exclusive tax adds 6.72 on top (total 102.72);
+ * inclusive tax is already inside the 96 (total 96).
+ */
+export function buildTaxedOfferFixtures(taxType: 'exclusive' | 'inclusive') {
+  const { business, tenant } = buildParityFixtures();
+  const tax = taxType === 'exclusive' ? 6.72 : 6.28;
+  const total = taxType === 'exclusive' ? 102.72 : 96;
+  const order: any = {
+    order_number: `ORD-PARITY-${taxType.toUpperCase()}`,
+    created_at: '2026-08-21 18:42:00',
+    table_id: 4,
+    table: { name: '4' },
+    customer: { name: 'Asha Kumar', phone: '+91 98765 43210' },
+    subtotal: 96,
+    tax_amount: tax,
+    total,
+    offer_discount_amount: 24,
+    items: [
+      {
+        product_name: 'E2E Coffee',
+        quantity: 2,
+        unit_price: 60,
+        subtotal: 96,
+        tax_amount: tax,
+        tax_type: taxType,
+        tax_breakdown: [{ title: 'VAT', rate: 7, amount: tax }],
+        total,
+        offer_discount_amount: 24,
+        manual_discount_amount: 0,
+        offers: [{ offer_id: 'happy-hour', name: 'Happy hour 20%', amount: 24, free_qty: 0 }],
+        addons: [],
+        special_instructions: '',
+      },
+    ],
+  };
+  const bill: any = {
+    bill_number: `INV-PARITY-${taxType.toUpperCase()}`,
+    subtotal: 96,
+    discount_amount: 0,
+    tax_amount: tax,
+    total,
+    offer_discount_amount: 24,
+    payment_details: [{ method: 'cash', amount: total }],
+    order,
+  };
+  return { order, bill, business, tenant };
+}
+
 type Warnings = import('../frontend/src/lib/printer/warnings').PrintWarning[];
 
 /** Digit-normalizing content probe: immune to grouping/locale separator styles. */
@@ -1319,6 +1369,78 @@ function run(): void {
     }
   }
 
+  /** Every bill receipt path, offers on or off: backend thermal, WebUSB, browser and the tax bill. */
+  const renderReceiptPaths = (
+    pathOrder: any,
+    pathBill: any,
+    offersOn: boolean,
+  ): Array<[string, string]> => {
+    const biz = { ...business, offers_enabled: offersOn };
+    const rendered: Array<[string, string]> = [];
+    for (const cols of WIDTH_LADDER) {
+      for (const template of ['classic', 'compact'] as const) {
+        rendered.push([
+          `backend/${template}@${cols}`,
+          escPosToText(
+            formatReceipt(
+              pathOrder,
+              pathBill,
+              biz,
+              template,
+              cols,
+              true,
+              false,
+              'full',
+              [],
+              false,
+              'en',
+            ),
+          ),
+        ]);
+      }
+    }
+    const feOpts = {
+      paperWidth: 80 as const,
+      useUnicode: true,
+      languages: ['en'],
+      showSavings: offersOn,
+    };
+    rendered.push(
+      [
+        'webusb/classic',
+        new TextDecoder().decode(
+          fe.receiptEncoder.buildClassicReceiptBytes(pathBill, tenant as any, feOpts, []),
+        ),
+      ],
+      [
+        'webusb/compact',
+        new TextDecoder().decode(
+          fe.receiptEncoder.buildCompactReceiptBytes(pathBill, tenant as any, feOpts, []),
+        ),
+      ],
+      [
+        'browser/html',
+        fe.webPrint.generateBillHtml(pathBill, tenant as any, {
+          paperSize: 'thermal80',
+          businessName: business.name,
+          languages: ['en'],
+          showSavings: offersOn,
+        }),
+      ],
+      [
+        'tax-bill',
+        new TextDecoder().decode(
+          fe.taxBillEncoder.buildTaxBillBytes(
+            pathBill,
+            tenant as any,
+            { paperWidth: 80, rawEscPos: true, language: 'en', showSavings: offersOn } as any,
+          ),
+        ),
+      ],
+    );
+    return rendered;
+  };
+
   // ------------------------------------------------------------------
   // 2f. Offer savings — with offers on, every receipt path prints each
   //     line's discount under it and a "You saved" row; with offers off the
@@ -1329,72 +1451,8 @@ function run(): void {
     const offerFixtures = withOfferSavings({ order, bill });
     const offerBill = offerFixtures.bill;
     const offerOrder = offerFixtures.order;
-    const renderAll = (offersOn: boolean): Array<[string, string]> => {
-      const biz = { ...business, offers_enabled: offersOn };
-      const rendered: Array<[string, string]> = [];
-      for (const cols of WIDTH_LADDER) {
-        for (const template of ['classic', 'compact'] as const) {
-          rendered.push([
-            `backend/${template}@${cols}`,
-            escPosToText(
-              formatReceipt(
-                offerOrder,
-                offerBill,
-                biz,
-                template,
-                cols,
-                true,
-                false,
-                'full',
-                [],
-                false,
-                'en',
-              ),
-            ),
-          ]);
-        }
-      }
-      const feOpts = {
-        paperWidth: 80 as const,
-        useUnicode: true,
-        languages: ['en'],
-        showSavings: offersOn,
-      };
-      rendered.push(
-        [
-          'webusb/classic',
-          new TextDecoder().decode(
-            fe.receiptEncoder.buildClassicReceiptBytes(offerBill, tenant as any, feOpts, []),
-          ),
-        ],
-        [
-          'webusb/compact',
-          new TextDecoder().decode(
-            fe.receiptEncoder.buildCompactReceiptBytes(offerBill, tenant as any, feOpts, []),
-          ),
-        ],
-        [
-          'browser/html',
-          fe.webPrint.generateBillHtml(offerBill, tenant as any, {
-            paperSize: 'thermal80',
-            businessName: business.name,
-            languages: ['en'],
-            showSavings: offersOn,
-          }),
-        ],
-        [
-          'tax-bill',
-          new TextDecoder().decode(
-            fe.taxBillEncoder.buildTaxBillBytes(
-              offerBill,
-              tenant as any,
-              { paperWidth: 80, rawEscPos: true, language: 'en', showSavings: offersOn } as any,
-            ),
-          ),
-        ],
-      );
-      return rendered;
-    };
+    const renderAll = (offersOn: boolean): Array<[string, string]> =>
+      renderReceiptPaths(offerOrder, offerBill, offersOn);
     const YOU_SAVED = printLabel('en', 'print.youSaved');
     const itemDiscountRow = (rows: string[]): string | undefined =>
       rows.find(
@@ -1510,6 +1568,100 @@ function run(): void {
         'kot: no offer or savings rows on the kitchen ticket',
       );
     }
+  }
+
+  // ------------------------------------------------------------------
+  // 2g. Taxed offer line — with offers on, a line with discount lines prints
+  //     before tax and before its discounts, so the line, its discount lines
+  //     and the Subtotal agree whether tax sits on top of the price or inside it.
+  // ------------------------------------------------------------------
+  section('Taxed offer line across receipt paths');
+  {
+    const YOU_SAVED = printLabel('en', 'print.youSaved');
+    const coffeeRow = (rows: string[]): string =>
+      rows.find((row) => row.includes('E2E Coffee')) ?? '';
+    const documentLineAmount = (
+      fixtures: { order: any; bill: any },
+      offersOn: boolean,
+    ): unknown => {
+      const document = buildBillDocument(
+        buildBillPrintData(
+          fixtures.order,
+          fixtures.bill,
+          { ...business, offers_enabled: offersOn },
+          false,
+        ),
+        buildBillPrintContext({ columns: 42, language: 'en', business }),
+      );
+      const items = document.blocks.find((block) => block.kind === 'item-table') as any;
+      return items?.rows?.[0]?.amount;
+    };
+
+    const exclusive = buildTaxedOfferFixtures('exclusive');
+    for (const [renderer, text] of renderReceiptPaths(exclusive.order, exclusive.bill, true)) {
+      const rows = contentRows(text);
+      const line = coffeeRow(rows);
+      warn(
+        /120[.,]00/.test(line) && !/126[.,]72/.test(line),
+        `${renderer}: tax-exclusive offer line prints 120.00 before tax and offer (got "${line.trim()}")`,
+      );
+      warn(
+        /-\D{0,6}24[.,]00/.test(rows.find((row) => row.includes('Happy hour 20%')) ?? ''),
+        `${renderer}: tax-exclusive offer line reads "Happy hour 20% -24.00"`,
+      );
+      const subtotalRow = labeledRow(rows, /sub\s*total/i);
+      warn(
+        subtotalRow === undefined || /96[.,]00/.test(subtotalRow),
+        `${renderer}: tax-exclusive Subtotal is 96.00`,
+      );
+      warn(
+        rows.some((row) => /tax|vat/i.test(row) && /6[.,]72/.test(row)),
+        `${renderer}: tax-exclusive tax row is 6.72`,
+      );
+      const totalPrinted =
+        renderer === 'tax-bill'
+          ? digitsOf(text).includes('10272')
+          : rowAmountPresent(rows, /total/i, 10272, /sub\s*total|tax/i);
+      warn(totalPrinted, `${renderer}: tax-exclusive grand total is 102.72`);
+      warn(
+        rowAmountPresent(rows, new RegExp(YOU_SAVED, 'i'), 2400),
+        `${renderer}: tax-exclusive "${YOU_SAVED}" is 24.00`,
+      );
+    }
+    for (const [renderer, text] of renderReceiptPaths(exclusive.order, exclusive.bill, false)) {
+      const line = coffeeRow(contentRows(text));
+      warn(
+        /102[.,]72/.test(line) && !text.includes('Happy hour'),
+        `${renderer}: offers off, the tax-exclusive line prints its total as before (got "${line.trim()}")`,
+      );
+    }
+    warn(
+      documentLineAmount(exclusive, true) === 120,
+      `document: tax-exclusive offer line amount is 120 (got ${documentLineAmount(exclusive, true)})`,
+    );
+    warn(
+      documentLineAmount(exclusive, false) === 102.72,
+      `document: offers off, the tax-exclusive line amount stays 102.72 (got ${documentLineAmount(exclusive, false)})`,
+    );
+
+    const inclusive = buildTaxedOfferFixtures('inclusive');
+    for (const [renderer, text] of renderReceiptPaths(inclusive.order, inclusive.bill, true)) {
+      const rows = contentRows(text);
+      const line = coffeeRow(rows);
+      warn(
+        /120[.,]00/.test(line),
+        `${renderer}: tax-inclusive offer line prints its total plus the offer, 120.00 (got "${line.trim()}")`,
+      );
+      const totalPrinted =
+        renderer === 'tax-bill'
+          ? digitsOf(text).includes('9600')
+          : rowAmountPresent(rows, /total/i, 9600, /sub\s*total|tax/i);
+      warn(totalPrinted, `${renderer}: tax-inclusive grand total is 96.00`);
+    }
+    warn(
+      documentLineAmount(inclusive, true) === 120,
+      `document: tax-inclusive offer line amount is 120 (got ${documentLineAmount(inclusive, true)})`,
+    );
   }
 
   // ------------------------------------------------------------------

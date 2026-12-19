@@ -111,6 +111,8 @@ export interface OrderItemSnapshot {
   readonly unitPrice: number;
   /** Line total after its discounts. */
   readonly total: number;
+  /** Line amount after its discounts and before tax added on top; tax-inclusive lines carry their tax. */
+  readonly subtotal?: number;
   readonly addons: readonly ItemAddonSnapshot[];
   readonly specialInstructions: string;
   /** The line's discounts, already scaled to this bill; together they explain `total`. */
@@ -580,6 +582,30 @@ export function itemDiscountSnapshots(
   return discounts;
 }
 
+/** A raw order-item payload's `subtotal`, when it carries a numeric one. */
+export function itemSubtotalSnapshot(
+  item: { readonly subtotal?: unknown } | null | undefined,
+): number | undefined {
+  return optionalPaymentAmount(item?.subtotal);
+}
+
+/**
+ * The amount an item row prints. A row with discount lines prints before tax and before
+ * its discounts, so the row, its discount lines and the Subtotal agree; any other row
+ * prints its total.
+ */
+export function itemRowAmount(
+  item: Pick<OrderItemSnapshot, 'total' | 'subtotal'>,
+  discounts: readonly Pick<ItemDiscountSnapshot, 'amount'>[],
+): number {
+  if (discounts.length === 0) return item.total;
+  const discountTotal = discounts.reduce(
+    (sum, discount) => sum + toFiniteNumber(discount.amount),
+    0,
+  );
+  return roundAmount((item.subtotal ?? item.total) + discountTotal);
+}
+
 /**
  * The receipt's "You saved" amount: the bill's offer savings (or, without one, the
  * item offer lines), plus manual item discounts, plus the manual bill discount.
@@ -754,16 +780,12 @@ export function buildBillDocument(printData: PrintData, printContext: PrintConte
         const discounts = showSavings
           ? (item.discounts ?? []).filter((discount) => toFiniteNumber(discount.amount) > 0)
           : [];
-        const discountTotal = discounts.reduce(
-          (sum, discount) => sum + toFiniteNumber(discount.amount),
-          0,
-        );
         return Object.freeze({
           direction: base,
           name: directionalText(item.productName, base),
           quantity: item.quantity,
           unitPrice: item.unitPrice,
-          amount: discounts.length > 0 ? roundAmount(item.total + discountTotal) : item.total,
+          amount: itemRowAmount(item, discounts),
           addons: Object.freeze(
             item.addons.map((addon) =>
               Object.freeze({

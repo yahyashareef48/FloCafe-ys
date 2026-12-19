@@ -52,6 +52,7 @@ import {
   buildBillDocument,
   containsRtlScript,
   itemDiscountSnapshots,
+  itemSubtotalSnapshot,
   type ItemTableBlock,
   type PaymentSnapshot,
   type PrintContext,
@@ -143,6 +144,7 @@ export function buildBillPrintData(
         quantity: Number(item?.quantity) || 0,
         unitPrice: Number(item?.unit_price ?? item?.price ?? 0) || 0,
         total: Number(item?.total) || 0,
+        subtotal: itemSubtotalSnapshot(item),
         addons: (Array.isArray(item?.addons) ? item.addons : []).map((addon: any) => {
           const addonQuantity =
             (addon !== null &&

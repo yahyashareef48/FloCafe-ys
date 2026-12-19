@@ -16,7 +16,13 @@ import {
   resolveTenantCurrency,
 } from '@/lib/countries';
 import { formatDate } from './format-date';
-import { itemDiscountSnapshots, shouldShowCustomerNumber, youSavedAmount } from '@print/document';
+import {
+  itemDiscountSnapshots,
+  itemRowAmount,
+  itemSubtotalSnapshot,
+  shouldShowCustomerNumber,
+  youSavedAmount,
+} from '@print/document';
 import { formatTaxComponentLabel, resolveTaxComponents } from './tax-components';
 import {
   hasUnsupportedPrinterChars,
@@ -454,7 +460,7 @@ export function buildTaxBillBytes(
     const discounts = itemDiscounts[itemIndex];
     const line = formatItemHeading(item.product_name, item.variant_selection);
     const amount = formatAmount(
-      Number(item.total) + discounts.reduce((sum, discount) => sum + discount.amount, 0),
+      itemRowAmount({ total: Number(item.total), subtotal: itemSubtotalSnapshot(item) }, discounts),
       currency,
       amountLocale,
       trimDecimals,
