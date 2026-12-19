@@ -97,6 +97,8 @@ export interface OfferLimits {
   maxDiscountMinor?: number;
   /** Units for item_discount, groups for buy_x_get_y/multi_buy bundles/combo, else 1 per order. */
   maxApplicationsPerOrder?: number;
+  /** Same unit as `maxApplicationsPerOrder`, across every order of one business day. */
+  maxApplicationsPerDay?: number;
   minEligibleSubtotalMinor?: number;
 }
 
@@ -274,6 +276,9 @@ export interface AppliedOffer {
   kind: OfferKind;
   totalMinor: number;
   lineKeys: string[];
+  /** Applications this evaluation claimed, in `maxApplicationsPerOrder` units; 0 when the offer
+   *  is only carried on frozen lines. */
+  applications: number;
 }
 
 export interface OfferWaivedCharge {
@@ -500,6 +505,13 @@ function normalizeLimits(raw: unknown, field: string, maxMinor: number): OfferLi
     Number.MAX_SAFE_INTEGER,
   );
   if (maxApplications !== undefined) limits.maxApplicationsPerOrder = maxApplications;
+  const maxPerDay = readOptionalInt(
+    record.maxApplicationsPerDay,
+    `${field}.maxApplicationsPerDay`,
+    1,
+    Number.MAX_SAFE_INTEGER,
+  );
+  if (maxPerDay !== undefined) limits.maxApplicationsPerDay = maxPerDay;
   const minSubtotal = readOptionalInt(
     record.minEligibleSubtotalMinor,
     `${field}.minEligibleSubtotalMinor`,
@@ -1027,6 +1039,7 @@ interface State {
   disc: number[][];
   allocated: number[];
   allocations: Map<string, LineAllocation>[];
+  applications: Map<string, number>;
   reasons: Map<string, OfferNotAppliedReason>;
   suggestions: Map<string, OfferSuggestion>;
 }
@@ -1041,9 +1054,14 @@ function newState(lines: readonly WorkLine[]): State {
     disc: lines.map(() => new Array<number>(LOCKED + 1).fill(0)),
     allocated: lines.map(() => 0),
     allocations: lines.map(() => new Map<string, LineAllocation>()),
+    applications: new Map(),
     reasons: new Map(),
     suggestions: new Map(),
   };
+}
+
+function countApplications(state: State, offerId: string, applications: number): void {
+  state.applications.set(offerId, (state.applications.get(offerId) ?? 0) + applications);
 }
 
 function capacityLeft(state: State, line: WorkLine): number {
@@ -1329,7 +1347,10 @@ function runItemStage(engine: Engine, state: State, offers: ItemOffer[]): void {
       'item',
       live.every((entry) => entry.offer.combinable),
     );
-    live.forEach((entry) => applied.add(entry.offer.id));
+    live.forEach((entry) => {
+      applied.add(entry.offer.id);
+      countApplications(state, entry.offer.id, entry.pieces);
+    });
   }
   for (const offer of offers) {
     if (!applied.has(offer.id)) {
@@ -1922,6 +1943,7 @@ function runGreedyStage(engine: Engine, state: State, offers: GreedyOffer[], sta
     );
     const chosen = useful[0];
     for (const claim of chosen.claims) commitClaim(state, claim, stage, chosen.offer.combinable);
+    countApplications(state, chosen.offer.id, chosen.applications);
     if (chosen.suggestion) state.suggestions.set(chosen.offer.id, chosen.suggestion);
     remaining = remaining.filter((offer) => offer.id !== chosen.offer.id);
   }
@@ -2351,6 +2373,8 @@ export function evaluateOffers(input: EvaluateInput): EvaluateResult {
         kind: offer.kind,
         totalMinor: totals?.total ?? 0,
         lineKeys: [...new Set(orders)].sort((a, b) => a - b).map((order) => lines[order].key),
+        applications:
+          boosted || waiverOffers.has(offer.id) ? 1 : (state.applications.get(offer.id) ?? 0),
       });
     } else {
       notApplied.push({

@@ -138,6 +138,7 @@ test('happy hour: lines priced inside the window get 20%, later lines do not', (
       kind: 'item_discount',
       totalMinor: 180,
       lineKeys: ['c1'],
+      applications: 2,
     },
   ]);
 });
@@ -311,6 +312,46 @@ test('second pizza half price, and application caps', () => {
     context({ usageRemaining: { bogo: 0 } }),
   );
   assert.equal(reason(exhausted, 'bogo'), 'usage_exhausted');
+});
+
+test('applications are counted in the unit each kind caps by', () => {
+  const applications = (result: EvaluateResult) =>
+    Object.fromEntries(result.applied.map((entry) => [entry.offerId, entry.applications]));
+  assert.deepEqual(applications(run([bogo()], [burger('b', { qty: 5 })])), { bogo: 2 }, 'groups');
+  assert.deepEqual(
+    applications(run([happyHour()], [line('c', { productId: 'coffee', qty: 3 })])),
+    { happy: 3 },
+    'units',
+  );
+  const capped = run(
+    [happyHour()],
+    [line('c', { productId: 'coffee', qty: 3 })],
+    context({ usageRemaining: { happy: 2 } }),
+  );
+  assert.deepEqual(applications(capped), { happy: 2 }, 'a daily cap limits units');
+  assert.deepEqual(discounts(capped), { c: 400 }, '2 of 3 coffees at 20% of 1000');
+  const frozen = run(
+    [happyHour()],
+    [
+      line('c', {
+        productId: 'coffee',
+        frozenAllocations: [{ offerId: 'happy', revision: 1, amountMinor: 200 }],
+      }),
+    ],
+  );
+  assert.deepEqual(applications(frozen), { happy: 0 }, 'frozen lines claim nothing new');
+});
+
+test('maxApplicationsPerDay is a positive whole number', () => {
+  assert.equal(
+    happyHour({ limits: { maxApplicationsPerDay: 30 } }).limits.maxApplicationsPerDay,
+    30,
+  );
+  assert.throws(
+    () => happyHour({ limits: { maxApplicationsPerDay: 0 } }),
+    (error: unknown) =>
+      error instanceof OfferValidationError && error.field === 'limits.maxApplicationsPerDay',
+  );
 });
 
 // ── Multi-buy ───────────────────────────────────────────────────────────────
