@@ -2457,6 +2457,8 @@ export function syncUnpaidBillsForOrder(
     WHERE id = ?
   `);
 
+  // A check priced for one tender is settled in that tender, never closed at zero on its own.
+  const tenderPriced = requiredOfferPaymentMethod(db, orderId) !== null;
   bills.forEach((bill, index) => {
     const total = allocations.total[index];
     const balance = Math.max(0, total - Number(bill.paid_amount || 0));
@@ -2482,6 +2484,7 @@ export function syncUnpaidBillsForOrder(
     if (total <= 0 && balance <= 0) {
       if (
         bill.payment_status !== 'paid' &&
+        !tenderPriced &&
         checkKitchenDeliveryStatus(db, bill.order_id, undefined, 'unknown', bill.id).allowed
       ) {
         db.prepare(
@@ -2995,6 +2998,17 @@ function paymentMethodKey(method: unknown): string {
     .toLowerCase();
 }
 
+function offerTenderMismatch(offerMethod: string): Error {
+  return Object.assign(
+    paymentValidationError(
+      `This bill is priced for payment by ${offerMethod}`,
+      'payment_method_unavailable',
+      409,
+    ),
+    { code: 'offer_payment_method_mismatch' },
+  );
+}
+
 interface PreparedPayment {
   payment: PaymentInput;
   amountCents: number;
@@ -3262,7 +3276,13 @@ function preparePaymentBatch(
   if (replay) {
     return { bill, prepared: [], existingPayments, effectiveCustomerId, idempotentReplay: true };
   }
-  if (getSettingValue('card_transaction_id_required') === 'true') {
+  const remainingCents = Math.max(
+    0,
+    Math.round((Number(bill.total) - Number(bill.paid_amount || 0)) * minorFactor),
+  );
+  // Settling a zero balance charges nothing, so there is no card slip to reference.
+  const settlesZeroBalance = bill.payment_status === 'unpaid' && remainingCents <= 0;
+  if (getSettingValue('card_transaction_id_required') === 'true' && !settlesZeroBalance) {
     resolvedPayments.forEach((payment, index) => {
       if (
         payment.method === 'card' &&
@@ -3290,10 +3310,6 @@ function preparePaymentBatch(
   if (bill.payment_status === 'refunded' || bill.payment_status === 'partially_refunded') {
     throw paymentValidationError('Cannot accept payment on a refunded bill', 'bill_refunded', 409);
   }
-  const remainingCents = Math.max(
-    0,
-    Math.round((Number(bill.total) - Number(bill.paid_amount || 0)) * minorFactor),
-  );
   const hasPositiveAmount = resolvedPayments.some((p) => {
     if (p.amount === null || p.amount === undefined) return false;
     const num = Number(p.amount);
@@ -3308,6 +3324,13 @@ function preparePaymentBatch(
   if (remainingCents <= 0) {
     if (hasPositiveAmount) {
       throw paymentValidationError('Payment exceeds remaining balance', 'payment_exceeds_balance');
+    }
+    const offerMethod = requiredOfferPaymentMethod(db, bill.order_id);
+    if (
+      offerMethod &&
+      resolvedPayments.some((payment) => paymentMethodKey(payment.method) !== offerMethod)
+    ) {
+      throw offerTenderMismatch(offerMethod);
     }
     return { bill, prepared: [], existingPayments, effectiveCustomerId };
   }
@@ -3842,14 +3865,7 @@ function applyPaymentBatch(
         (line) => line.amountCents > 0 && paymentMethodKey(line.payment.method) !== offerMethod,
       )
     ) {
-      throw Object.assign(
-        paymentValidationError(
-          `This bill is priced for payment by ${offerMethod}`,
-          'payment_method_unavailable',
-          409,
-        ),
-        { code: 'offer_payment_method_mismatch' },
-      );
+      throw offerTenderMismatch(offerMethod);
     }
     if (paymentStatus !== 'paid') {
       throw Object.assign(

@@ -793,6 +793,95 @@ async function paymentMethodOffers(ctx: Ctx) {
     .get().n;
   assert.equal(methodAudit, 4);
   await pauseOffer(ctx, offerId);
+
+  console.log('   a bill a tender offer brings to zero settles only in that tender');
+  const freeCake = await createOffer(
+    ctx,
+    percentOff('Free cake by card', 'prod-cake', 100, { paymentMethods: ['card'] }),
+  );
+  const billStatus = (id: number) =>
+    db.prepare('SELECT payment_status, paid_amount FROM bills WHERE id = ?').get(id);
+  const zero = await createdOrder(ctx, [cake(1)]);
+  const zeroBill = (await call('POST', '/api/bills/generate', { order_id: zero.id })).data.bill
+    .id as number;
+  const zeroCard = await setMethod(zeroBill, 'card');
+  assert.equal(zeroCard.data.bill.total, 0, JSON.stringify(zeroCard.data));
+  assert.equal(zeroCard.data.bill.payment_status, 'unpaid', 'choosing the tender closes nothing');
+  const zeroCash = await call('POST', `/api/bills/${zeroBill}/payment`, {
+    method: 'cash',
+    amount: null,
+  });
+  assert.equal(zeroCash.status, 409, JSON.stringify(zeroCash.data));
+  assert.equal(zeroCash.data.code, 'offer_payment_method_mismatch');
+  const zeroCashBatch = await call('POST', `/api/bills/${zeroBill}/payments`, {
+    payments: [{ method: 'cash', amount: 0 }],
+  });
+  assert.equal(zeroCashBatch.status, 409, JSON.stringify(zeroCashBatch.data));
+  assert.equal(zeroCashBatch.data.code, 'offer_payment_method_mismatch');
+  assert.equal(billStatus(zeroBill).payment_status, 'unpaid', 'a refused tender settles nothing');
+  db.prepare(
+    "INSERT INTO settings (key, value, updated_at) VALUES ('card_transaction_id_required', 'true', ?) ON CONFLICT(key) DO UPDATE SET value = 'true'",
+  ).run(now());
+  const zeroSettled = await call('POST', `/api/bills/${zeroBill}/payments`, {
+    payments: [{ method: 'card', amount: 0 }],
+  });
+  db.prepare("DELETE FROM settings WHERE key = 'card_transaction_id_required'").run();
+  assert.equal(zeroSettled.status, 200, JSON.stringify(zeroSettled.data));
+  assert.equal(
+    zeroSettled.data.bill.payment_status,
+    'paid',
+    'nothing to charge needs no card slip',
+  );
+  assert.equal(Number(zeroSettled.data.bill.paid_amount || 0), 0);
+
+  const table = 'table-zero-tender';
+  seedTable(db, table, 91);
+  const shared = await createdOrder(ctx, [cake(1), cake(1), cake(1)], {
+    type: 'dine_in',
+    table_id: table,
+  });
+  const sharedBill = (await call('POST', '/api/bills/generate', { order_id: shared.id })).data.bill
+    .id as number;
+  assert.equal((await setMethod(sharedBill, 'card')).data.bill.total, 0);
+  const lines = db
+    .prepare('SELECT id FROM order_items WHERE order_id = ? ORDER BY id')
+    .all(shared.id) as { id: number }[];
+  const split = await call('POST', `/api/bills/${sharedBill}/split-check`, {
+    checks: [
+      { label: 'Guest 1', items: [{ order_item_id: lines[0].id, quantity: 1 }] },
+      {
+        label: 'Guest 2',
+        items: lines.slice(1).map((line) => ({ order_item_id: line.id, quantity: 1 })),
+      },
+    ],
+  });
+  assert.equal(split.status, 201, JSON.stringify(split.data));
+  const checks = split.data.bills.map((bill: { id: number }) => bill.id) as number[];
+  const repriced = await call('PATCH', `/api/orders/${shared.id}/items/${lines[2].id}/cancel`, {
+    reason: 'guest left',
+  });
+  assert.equal(repriced.status, 200, JSON.stringify(repriced.data));
+  for (const check of checks) {
+    assert.equal(
+      billStatus(check).payment_status,
+      'unpaid',
+      'repricing never closes a zero check priced for a tender',
+    );
+  }
+  const checkCash = await call('POST', `/api/bills/${checks[0]}/payment`, {
+    method: 'cash',
+    amount: null,
+  });
+  assert.equal(checkCash.data.code, 'offer_payment_method_mismatch');
+  for (const check of checks) {
+    const settled = await call('POST', `/api/bills/${check}/payment`, {
+      method: 'card',
+      amount: null,
+    });
+    assert.equal(settled.status, 200, JSON.stringify(settled.data));
+    assert.equal(settled.data.bill.payment_status, 'paid');
+  }
+  await pauseOffer(ctx, freeCake);
 }
 
 async function clockGuard(ctx: Ctx) {

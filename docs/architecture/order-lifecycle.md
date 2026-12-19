@@ -203,8 +203,11 @@ request contract is under [offers on orders](../reference/api.md#offers-on-order
   order holds an applied payment-method offer and a tender, a payment must settle the whole balance
   at once with that tender: another tender in any payment line is `409` with
   `code: 'offer_payment_method_mismatch'`, a part payment is `409` with
-  `code: 'offer_payment_partial'`, and nothing is recorded. Clearing the tender (`method: null`)
-  reprices the order without the offer.
+  `code: 'offer_payment_partial'`, and nothing is recorded. A bill such an offer brings to zero is
+  never closed on its own: repricing leaves it unpaid, and settling the zero balance must name that
+  tender (any other is `offer_payment_method_mismatch`). A zero-balance settle needs no card
+  transaction id, since nothing is charged. Clearing the tender (`method: null`) reprices the order
+  without the offer.
 - **Clock guard.** While offers are on, pricing records the latest clock reading in the
   `offers_clock_guard_last_seen` setting. A request whose clock reads more than ten minutes behind
   it, as when a device clock is wound back into a happy hour, trips the guard: offers with a time
