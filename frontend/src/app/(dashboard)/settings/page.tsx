@@ -6557,7 +6557,8 @@ export default function SettingsPage() {
                         onClick={handleCheckUpdates}
                         disabled={
                           updateStatus?.status === 'checking' ||
-                          updateStatus?.status === 'available' ||
+                          (updateStatus?.status === 'available' &&
+                            !updateStatus.android?.blockedReason) ||
                           updateStatus?.status === 'downloading' ||
                           updateStatus?.status === 'ready-to-install'
                         }
