@@ -344,6 +344,7 @@ export default function POSPage() {
       orderType: cart.orderType,
       onlinePlatform: cart.onlinePlatform,
       customerId: cart.customerId,
+      tableId: cart.tableId,
       waivedChargeIds: Array.from(cart.waivedChargeIds),
       optedInChargeIds: Array.from(cart.optedInChargeIds),
       selections: cart.offerSelections,

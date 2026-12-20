@@ -1048,6 +1048,7 @@ export default function ServerStandalonePage() {
       orderType: 'dine_in',
       onlinePlatform: '',
       customerId: customerMatch?.id ?? currentOrder?.customer?.id ?? null,
+      tableId: selectedTableId || null,
       waivedChargeIds: [],
       optedInChargeIds: [],
       selections: EMPTY_OFFER_SELECTIONS,

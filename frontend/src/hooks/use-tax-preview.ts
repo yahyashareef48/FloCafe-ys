@@ -59,7 +59,7 @@ export function useTaxPreview(
   discount?: TaxPreviewDiscount | null,
   chargeContext?: TaxPreviewChargeContext,
   /** Sent only while offers are on, so the preview prices the same offers the order will get. */
-  offerSelections?: OfferSelectionsPayload,
+  offers?: { selections: OfferSelectionsPayload; tableId: string | null },
 ): { tax: TaxPreview | null; loading: boolean; error: string | null } {
   const isEmpty = !items || items.length === 0;
   const requestPayload = {
@@ -97,7 +97,12 @@ export function useTaxPreview(
           opted_in_charge_ids: chargeContext.optedInChargeIds,
         }
       : {}),
-    ...(offerSelections ? { offer_selections: offerSelections } : {}),
+    ...(offers
+      ? {
+          offer_selections: offers.selections,
+          ...(offers.tableId ? { table_id: offers.tableId } : {}),
+        }
+      : {}),
   };
   const requestKey = JSON.stringify(requestPayload);
   const [tax, setTax] = useState<{ requestKey: string; summary: TaxPreview } | null>(null);

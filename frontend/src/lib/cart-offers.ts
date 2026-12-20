@@ -57,6 +57,8 @@ export interface OfferCartInput {
   orderType: CartOrderType;
   onlinePlatform: string;
   customerId: number | string | null;
+  /** A reserved dine-in table prices for its guest when no customer is picked. */
+  tableId?: number | string | null;
   waivedChargeIds: readonly string[];
   optedInChargeIds: readonly string[];
   selections: OfferSelections;
@@ -73,6 +75,7 @@ export function buildQuoteRequest(input: OfferCartInput) {
     type: input.orderType,
     online_platform: onlinePlatformOf(input.orderType, input.onlinePlatform),
     customer_id: input.customerId ?? null,
+    ...(input.tableId ? { table_id: input.tableId } : {}),
     items: input.items.map(cartItemToOrderItem),
     waived_charge_ids: [...input.waivedChargeIds],
     opted_in_charge_ids: [...input.optedInChargeIds],

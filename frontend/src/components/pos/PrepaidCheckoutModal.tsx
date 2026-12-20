@@ -240,7 +240,9 @@ export default function PrepaidCheckoutModal({
     undefined,
     previewDiscount,
     chargeContext,
-    offers ? offerSelectionsPayload(cart.offerSelections) : undefined,
+    offers
+      ? { selections: offerSelectionsPayload(cart.offerSelections), tableId: cart.tableId }
+      : undefined,
   );
   const taxLoading = previewLoading;
   const offerView = offers?.view ?? null;
