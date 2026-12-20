@@ -1171,6 +1171,12 @@ console.log(
           return selector ? selector(state) : state;
         },
       },
+      '@/store/offers': {
+        useOffersStore: (selector?: (s: Record<string, unknown>) => unknown) => {
+          const state = { active: null };
+          return selector ? selector(state) : state;
+        },
+      },
       '@/components/layout/Ltr': {
         Ltr: ({ children }: { children: unknown }) => children,
       },
