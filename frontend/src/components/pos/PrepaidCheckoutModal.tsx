@@ -82,6 +82,8 @@ interface Props {
     payments: PrepaidPayment[],
     walletAmount: number,
     discount: PrepaidDiscount | null,
+    /** The preview's `order_total_before_manual_minor`: the total this checkout collects from. */
+    expectedTotalMinor: number | null,
   ) => void;
 }
 
@@ -240,8 +242,7 @@ export default function PrepaidCheckoutModal({
     chargeContext,
     offers ? offerSelectionsPayload(cart.offerSelections) : undefined,
   );
-  // The prepaid guard needs the quote's total, so checkout waits for it while offers are on.
-  const taxLoading = previewLoading || Boolean(offers?.estimating);
+  const taxLoading = previewLoading;
   const offerView = offers?.view ?? null;
   const offerDiscount = offerView?.offerDiscount ?? 0;
 
@@ -619,7 +620,7 @@ export default function PrepaidCheckoutModal({
           }
         : null;
 
-    onConfirm(splitLines, walletAmt, finalDiscount);
+    onConfirm(splitLines, walletAmt, finalDiscount, tax?.order_total_before_manual_minor ?? null);
   };
 
   const modalRef = useRef<HTMLDivElement>(null);

@@ -1627,10 +1627,9 @@ export default function POSPage() {
     payments: PrepaidPayment[],
     walletAmount: number,
     discount: PrepaidDiscount | null,
+    expectedTotalMinor: number | null,
   ) => {
     const isPrepaidCheckout = shouldTakePaymentNow;
-    const expectedTotalMinor =
-      cartOffers?.view?.source === 'quote' ? cartOffers.view.orderTotalBeforeManualMinor : null;
     setShowPrepaidCheckout(false);
     setOffersChangedTotal(null);
     setSubmitting(true);

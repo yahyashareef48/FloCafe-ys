@@ -20,6 +20,8 @@ export interface TaxPreview {
   charges_breakdown?: AppliedCharge[];
   round_off: number;
   total: number;
+  /** While offers are on: the total order creation checks `expected_total_minor` against. */
+  order_total_before_manual_minor?: number;
 }
 
 export interface TaxPreviewChargeContext {
