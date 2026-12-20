@@ -556,3 +556,35 @@ npm run test:issue-248-csv
 **Change policy:** changing the `quote-v1` encoding rules or stripping unmarked apostrophes without
 existing-record proof requires an explicit product decision, because either change can silently
 rename catalog items or create duplicate categories and add-ons during CSV imports.
+
+---
+
+## The Android update check is the one exception to offline mode
+
+**Rule:** Offline mode is locked on for the Android app, and the update check is the single
+network call it allows. The check is on by default, the owner can turn it off with **Check for
+updates automatically** in Settings > Software Updates, and **Check for Updates** still works when
+it is off. A failed check, download, or install never blocks the POS: it shows only on the Software
+Updates tab, and orders, billing, the KDS, and printing carry on.
+
+**Reason:** an APK installed outside a store has no other way to learn that a fix exists, and a
+tablet left on an old build keeps its bugs. The store must still be able to sell with no internet,
+so the check can never be a precondition for anything else.
+
+**Enforced by:** `createAndroidAppUpdater()` in
+[`main/android/app-update.ts`](../../main/android/app-update.ts) reads
+`updates.auto_check_enabled` through `parseStoredAutoUpdateCheckEnabled()` in
+[`main/update-state.ts`](../../main/update-state.ts), which treats a missing value as on; turning
+it off cancels the scheduled check. Network errors become an `offline` status, and other check
+failures back off and retry instead of surfacing as POS errors. `isOfflineModeLocked()` keeps
+every other cloud feature off on Android.
+
+**How to verify:**
+
+```sh
+npm run test:android-app-update   # schedule, auto-check off, offline, and failure handling
+```
+
+**Change policy:** adding a second network feature to Android, or making an update check, download,
+or install able to stop the POS, needs an explicit product decision recorded here and in
+[the Android architecture page](../architecture/android.md#self-update).

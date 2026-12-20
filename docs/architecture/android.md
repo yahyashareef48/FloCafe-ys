@@ -108,7 +108,8 @@ Android platform host (`platformId() === 'android'`):
   `flo-data/backups`.
 - Offline mode is always on (`isOfflineModeLocked()`), so there is no FloPOS cloud registration or
   sync, Google Drive or WhatsApp; `PUT /api/settings/offline-mode` with `false` answers `409`.
-  Restore from a backup file the operator brings still works.
+  Restore from a backup file the operator brings still works. The one network call this mode allows
+  is the [update check](#self-update).
 
 Secrets the desktop app seals with Electron `safeStorage` (master PIN, JWT secret file, Google Drive
 tokens) are sealed with AES-256-GCM under the Keystore-wrapped key
@@ -128,7 +129,9 @@ once read.
 | Node to shell | `ready`, `failed` events | Startup result and the server ports |
 | Node to shell | `openExternal`, `pickFile`, `confirm` | Links, the restore file picker, the schema-mismatch confirmation |
 | Node to shell | `printerList`, `printerSend`, `rasterRender` | USB and Bluetooth printer discovery, raw ESC/POS jobs, raster units |
+| Node to shell | `update.deviceInfo`, `update.download`, `update.install`, `update.openInstallPermission`, `update.discard` | [Self-update](#self-update): device facts, fetching and checking an APK, handing it to the system installer, the install-permission screen, deleting a staged APK |
 | Shell to Node | `hostAction` | The renderer's database, settings, and diagnostics actions |
+| Shell to Node | `update.event` | Self-update download progress, a verified APK ready to install, failures, and install progress |
 | Shell to Node | `shutdown` | Drains the servers and closes the database |
 
 ## The `electronAPI` shim
@@ -144,12 +147,13 @@ channel limited to the trusted origin and the main frame. They make no network c
 | `backupDatabase`, `restoreBackup`, `pickRestoreFile`, `dbHealthCheck`, `dbApplySafeFixes`, `dbInitialize`, `getMasterPinStatus`, `getSettings`, `setSetting`, `getKdsInfo`, `getAppInfo`, `getLogTail`, `reportRendererError`, `openWhatsAppShare`, `getPrinters` | `hostAction` to [`main/android/host-action-routes.ts`](../../main/android/host-action-routes.ts), which calls the same [`main/host-actions.ts`](../../main/host-actions.ts) functions as Electron IPC. `backupDatabase` is refused on Android (see [No backups and no cloud](#no-backups-and-no-cloud)). |
 | `openKdsWindow` | Shows the KDS page in an in-page overlay |
 | `getPostHogBootstrap` | `{ enabled: false }` |
-| `getUpdateStatus`, `checkForUpdates`, `downloadUpdate`, `restartAndInstall`, `onUpdateStatus` | Report `store-managed`; Android updates by installing a new APK |
+| `getUpdateStatus`, `checkForUpdates`, `downloadUpdate`, `restartAndInstall`, `onUpdateStatus`, `getAutoUpdateCheck`, `setAutoUpdateCheck` | `hostAction` to the [self-updater](#self-update) through the `/update-*` routes. `onUpdateStatus` polls `/update-status` every 2 s and reports only changes. |
+| `openInstallPermission` | Android only: opens the system screen that lets the app install updates |
 | `windowReady`, `windowAction`, `getWindowState`, `onWindowStateChanged`, `setThemeEffective`, `getApplicationMenu`, `openApplicationMenu`, `onMenuAction` | Safe no-ops; the window is always full screen and has no menu |
 | `getStatus` | Absent. The renderer draws the desktop title bar when it exists. |
 | `rasterizePrintDocument`, `rasterizeKotDocument` | Absent. They serve the WebUSB path, and a WebView has no WebUSB. |
 | `saveHtmlAsPdf` | Absent. The renderer falls back to printing, and the Android print dialog offers "Save as PDF". |
-| `getBetaChannel`, `setBetaChannel`, `getAutoUpdateCheck`, `setAutoUpdateCheck` | Absent, so the update toggles report unsupported |
+| `getBetaChannel`, `setBetaChannel` | Absent. Android has one release channel, and Settings hides the beta toggle. |
 
 `tests/android-electron-api-shim.test.ts` pins this coverage against `main/preload.ts`.
 
@@ -162,6 +166,46 @@ both roles inject:
 - opens `window.open()` links to other hosts outside the app, and links to the shown server inside
   the overlay.
 - hands `<a download>` blobs (exports) to the system "save as" dialog.
+
+## Self-update
+
+The tablet updates itself from the repository's GitHub Releases. Node decides when to check and
+whether an install may start
+([`main/android/app-update.ts`](../../main/android/app-update.ts)); the shell downloads, checks,
+and installs the APK over the [native bridge](#the-native-bridge).
+
+- **Check.** Node fetches `android-update.json` from the latest release with a 15 s timeout. The
+  first check runs about 60 s after startup, then every 12 hours with up to an hour of random
+  spread. A failed check retries after 30 minutes, doubling up to 12 hours. An unreachable server
+  shows as offline in Settings > Software Updates; a failed check never appears anywhere else on
+  the POS. The **Check for updates automatically** switch (`updates.auto_check_enabled`, on by
+  default) stops the scheduled checks; **Check for Updates** still works.
+- **Manifest.** Node rejects the whole manifest unless every field is valid: schema `1`, package
+  `com.albaik.pos`, a whole-number `versionCode`, `https` URLs, a lowercase 64-character SHA-256,
+  and a positive size for every APK. An update is a higher `versionCode` than the installed one.
+  Node picks the first of the device's supported ABIs that has an APK; with none, Settings shows
+  "No build for this device", and a `minSdk` above the device's Android version blocks the update
+  the same way. Builds show as `<versionName> (build <versionCode % 10000>)`.
+- **Download.** With automatic checks on, Node starts the download by itself only on an unmetered
+  network. **Download** works on any network. The shell reports progress, a verified APK, or a
+  failure code through `update.event`, and Settings explains each failure.
+- **Install.** Install is never automatic. **Install update** in Settings asks for the Master PIN
+  (the helper and attempt limit desktop restart-to-install uses), and Node refuses while a cash
+  session is open, while any order is neither completed nor cancelled, or while the kitchen screen
+  still shows a ticket. If Android has not yet allowed the app to install packages, Settings offers
+  **Allow installs**, which opens that system screen.
+- **Before the installer runs.** Node writes the time and the `<from> -> <to>` build labels to the
+  `android_update_last_install_at` and `android_update_last_install` settings, logs the approval to
+  `main.log`, and runs `PRAGMA wal_checkpoint(TRUNCATE)`. Node keeps serving: if the person cancels
+  the system install screen, the POS carries on. Waiter phones and kitchen screens disconnect while
+  the new version starts, and `BootReceiver` restarts `NodeService` after the update.
+
+A debuggable build reads a replacement manifest URL from `update-manifest-url` in the app's files
+directory and accepts `http` there, for testing against a local server. A release build ignores
+that file and accepts only `https`.
+
+`npm run test:android-app-update` covers manifest parsing, ABI choice, the schedule, the install
+gate against a real database, and the checkpoint.
 
 ## Printing
 
