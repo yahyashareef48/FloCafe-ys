@@ -3534,7 +3534,8 @@
     "androidFailAutoBlocker": "請在「設定 > 安全性與隱私權」中關閉自動封鎖程式，然後再試一次。",
     "androidFailCancelled": "安裝已取消。點選「安裝更新」再試一次。",
     "androidFailGeneric": "更新時發生問題。請再試一次。",
-    "androidInstallGuardDescription": "請以主 PIN 批准。Android 安裝更新後，點選 Al Baik POS 通知即可重新開啟應用程式。"
+    "androidInstallGuardDescription": "請以主 PIN 批准。Android 安裝更新後，點選 Al Baik POS 通知即可重新開啟應用程式。",
+    "androidFailInvalid": "下載的更新不存在，或與此發行版不符。請重新下載。"
   },
   "whatsapp": {
     "active": {

@@ -3534,7 +3534,8 @@
     "androidFailAutoBlocker": "सेटिंग्स > सुरक्षा और गोपनीयता में Auto Blocker बंद करें, फिर से कोशिश करें।",
     "androidFailCancelled": "इंस्टॉल रद्द कर दिया गया। फिर से कोशिश करने के लिए अपडेट इंस्टॉल करें पर टैप करें।",
     "androidFailGeneric": "अपडेट में कुछ गड़बड़ हुई। फिर से कोशिश करें।",
-    "androidInstallGuardDescription": "मास्टर पिन से स्वीकृत करें। Android के अपडेट इंस्टॉल कर लेने के बाद ऐप फिर से खोलने के लिए Al Baik POS सूचना पर टैप करें।"
+    "androidInstallGuardDescription": "मास्टर पिन से स्वीकृत करें। Android के अपडेट इंस्टॉल कर लेने के बाद ऐप फिर से खोलने के लिए Al Baik POS सूचना पर टैप करें।",
+    "androidFailInvalid": "डाउनलोड किया गया अपडेट मौजूद नहीं है या इस रिलीज़ से मेल नहीं खाता। इसे फिर से डाउनलोड करें।"
   },
   "whatsapp": {
     "active": {

@@ -3534,7 +3534,8 @@
     "androidFailAutoBlocker": "Schalten Sie die Automatische Blockierung unter Einstellungen > Sicherheit und Datenschutz aus und versuchen Sie es erneut.",
     "androidFailCancelled": "Die Installation wurde abgebrochen. Tippen Sie auf „Update installieren“, um es erneut zu versuchen.",
     "androidFailGeneric": "Beim Update ist etwas schiefgelaufen. Versuchen Sie es erneut.",
-    "androidInstallGuardDescription": "Mit der Master-PIN genehmigen. Wenn Android das Update installiert hat, tippen Sie auf die Al Baik POS-Benachrichtigung, um die App wieder zu öffnen."
+    "androidInstallGuardDescription": "Mit der Master-PIN genehmigen. Wenn Android das Update installiert hat, tippen Sie auf die Al Baik POS-Benachrichtigung, um die App wieder zu öffnen.",
+    "androidFailInvalid": "Das heruntergeladene Update fehlt oder passt nicht zu dieser Version. Laden Sie es erneut herunter."
   },
   "whatsapp": {
     "active": {

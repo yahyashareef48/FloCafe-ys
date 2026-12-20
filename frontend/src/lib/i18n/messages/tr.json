@@ -3534,7 +3534,8 @@
     "androidFailAutoBlocker": "Ayarlar > Güvenlik ve gizlilik bölümünden Otomatik Engelleyici'yi kapatın, ardından tekrar deneyin.",
     "androidFailCancelled": "Yükleme iptal edildi. Tekrar denemek için Güncellemeyi yükle'ye dokunun.",
     "androidFailGeneric": "Güncellemede bir sorun oluştu. Tekrar deneyin.",
-    "androidInstallGuardDescription": "Yönetici Ana PIN Kodu ile onaylayın. Android güncellemeyi yükledikten sonra uygulamayı yeniden açmak için Al Baik POS bildirimine dokunun."
+    "androidInstallGuardDescription": "Yönetici Ana PIN Kodu ile onaylayın. Android güncellemeyi yükledikten sonra uygulamayı yeniden açmak için Al Baik POS bildirimine dokunun.",
+    "androidFailInvalid": "İndirilen güncelleme eksik veya bu sürümle eşleşmiyor. Tekrar indirin."
   },
   "whatsapp": {
     "active": {

@@ -3534,7 +3534,8 @@
     "androidFailAutoBlocker": "请在“设置 > 安全和隐私”中关闭自动拦截器，然后重试。",
     "androidFailCancelled": "安装已取消。点按“安装更新”重试。",
     "androidFailGeneric": "更新时出现问题。请重试。",
-    "androidInstallGuardDescription": "请用主 PIN 批准。Android 安装更新后，点按 Al Baik POS 通知即可重新打开应用。"
+    "androidInstallGuardDescription": "请用主 PIN 批准。Android 安装更新后，点按 Al Baik POS 通知即可重新打开应用。",
+    "androidFailInvalid": "下载的更新不存在，或与此发行版不符。请重新下载。"
   },
   "whatsapp": {
     "active": {

@@ -3534,7 +3534,8 @@
     "androidFailAutoBlocker": "Çaktivizoni Auto Blocker te Cilësimet > Siguria dhe privatësia, pastaj provoni përsëri.",
     "androidFailCancelled": "Instalimi u anulua. Prekni Instalo përditësimin për të provuar përsëri.",
     "androidFailGeneric": "Diçka shkoi keq me përditësimin. Provoni përsëri.",
-    "androidInstallGuardDescription": "Miratojeni me PIN-in Master. Pasi Android ta instalojë përditësimin, prekni njoftimin e Al Baik POS për ta hapur përsëri aplikacionin."
+    "androidInstallGuardDescription": "Miratojeni me PIN-in Master. Pasi Android ta instalojë përditësimin, prekni njoftimin e Al Baik POS për ta hapur përsëri aplikacionin.",
+    "androidFailInvalid": "Përditësimi i shkarkuar mungon ose nuk përputhet me këtë publikim. Shkarkojeni përsëri."
   },
   "whatsapp": {
     "active": {

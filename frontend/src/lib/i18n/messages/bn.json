@@ -3534,7 +3534,8 @@
     "androidFailAutoBlocker": "সেটিংস > নিরাপত্তা ও গোপনীয়তা থেকে Auto Blocker বন্ধ করুন, তারপর আবার চেষ্টা করুন।",
     "androidFailCancelled": "ইনস্টল বাতিল হয়েছে। আবার চেষ্টা করতে আপডেট ইনস্টল করুন ট্যাপ করুন।",
     "androidFailGeneric": "আপডেটে কিছু ভুল হয়েছে। আবার চেষ্টা করুন।",
-    "androidInstallGuardDescription": "মাস্টার পিন দিয়ে অনুমোদন করুন। Android আপডেট ইনস্টল করার পর অ্যাপটি আবার খুলতে Al Baik POS বিজ্ঞপ্তিতে ট্যাপ করুন।"
+    "androidInstallGuardDescription": "মাস্টার পিন দিয়ে অনুমোদন করুন। Android আপডেট ইনস্টল করার পর অ্যাপটি আবার খুলতে Al Baik POS বিজ্ঞপ্তিতে ট্যাপ করুন।",
+    "androidFailInvalid": "ডাউনলোড করা আপডেটটি নেই অথবা এই রিলিজের সাথে মেলে না। আবার ডাউনলোড করুন।"
   },
   "whatsapp": {
     "active": {

@@ -3534,7 +3534,8 @@
     "androidFailAutoBlocker": "أوقف المانع التلقائي (Auto Blocker) من الإعدادات > الأمان والخصوصية، ثم حاول مرة أخرى.",
     "androidFailCancelled": "أُلغي التثبيت. اضغط على تثبيت التحديث للمحاولة مرة أخرى.",
     "androidFailGeneric": "حدث خطأ في التحديث. حاول مرة أخرى.",
-    "androidInstallGuardDescription": "وافق برقم التعريف الشخصي الرئيسي. بعد أن يثبّت Android التحديث، اضغط على إشعار Al Baik POS لفتح التطبيق مرة أخرى."
+    "androidInstallGuardDescription": "وافق برقم التعريف الشخصي الرئيسي. بعد أن يثبّت Android التحديث، اضغط على إشعار Al Baik POS لفتح التطبيق مرة أخرى.",
+    "androidFailInvalid": "التحديث الذي تم تنزيله مفقود أو لا يطابق هذا الإصدار. نزّله مرة أخرى."
   },
   "whatsapp": {
     "active": {

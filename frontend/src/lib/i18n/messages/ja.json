@@ -3534,7 +3534,8 @@
     "androidFailAutoBlocker": "設定 > セキュリティおよびプライバシー で自動ブロッカーをオフにしてから、もう一度お試しください。",
     "androidFailCancelled": "インストールはキャンセルされました。もう一度試すには「更新をインストール」をタップしてください。",
     "androidFailGeneric": "更新中に問題が発生しました。もう一度お試しください。",
-    "androidInstallGuardDescription": "マスターPINで承認してください。Android が更新をインストールしたら、Al Baik POS の通知をタップしてアプリを再度開きます。"
+    "androidInstallGuardDescription": "マスターPINで承認してください。Android が更新をインストールしたら、Al Baik POS の通知をタップしてアプリを再度開きます。",
+    "androidFailInvalid": "ダウンロードした更新が見つからないか、このリリースと一致しません。もう一度ダウンロードしてください。"
   },
   "whatsapp": {
     "active": {

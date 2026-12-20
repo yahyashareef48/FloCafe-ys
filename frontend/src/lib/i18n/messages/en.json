@@ -3534,7 +3534,8 @@
     "androidFailAutoBlocker": "Turn off Auto Blocker in Settings > Security and privacy, then try again.",
     "androidFailCancelled": "The install was cancelled. Tap Install update to try again.",
     "androidFailGeneric": "Something went wrong with the update. Try again.",
-    "androidInstallGuardDescription": "Approve with the Master PIN. When Android has installed the update, tap the Al Baik POS notification to open the app again."
+    "androidInstallGuardDescription": "Approve with the Master PIN. When Android has installed the update, tap the Al Baik POS notification to open the app again.",
+    "androidFailInvalid": "The downloaded update is missing or does not match this release. Download it again."
   },
   "whatsapp": {
     "active": {

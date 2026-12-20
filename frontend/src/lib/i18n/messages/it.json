@@ -3534,7 +3534,8 @@
     "androidFailAutoBlocker": "Disattiva Blocco automatico in Impostazioni > Sicurezza e privacy, quindi riprova.",
     "androidFailCancelled": "L'installazione è stata annullata. Tocca Installa aggiornamento per riprovare.",
     "androidFailGeneric": "Si è verificato un problema con l'aggiornamento. Riprova.",
-    "androidInstallGuardDescription": "Approva con il PIN principale. Quando Android ha installato l'aggiornamento, tocca la notifica di Al Baik POS per riaprire l'app."
+    "androidInstallGuardDescription": "Approva con il PIN principale. Quando Android ha installato l'aggiornamento, tocca la notifica di Al Baik POS per riaprire l'app.",
+    "androidFailInvalid": "L'aggiornamento scaricato manca o non corrisponde a questa versione. Scaricalo di nuovo."
   },
   "whatsapp": {
     "active": {

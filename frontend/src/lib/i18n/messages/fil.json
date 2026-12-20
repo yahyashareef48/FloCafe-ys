@@ -3534,7 +3534,8 @@
     "androidFailAutoBlocker": "I-off ang Auto Blocker sa Mga Setting > Seguridad at privacy, pagkatapos ay subukan ulit.",
     "androidFailCancelled": "Kinansela ang pag-install. I-tap ang I-install ang update para subukan ulit.",
     "androidFailGeneric": "Nagkaproblema sa update. Subukan ulit.",
-    "androidInstallGuardDescription": "Aprubahan gamit ang Master PIN. Kapag na-install na ng Android ang update, i-tap ang notification ng Al Baik POS para buksan ulit ang app."
+    "androidInstallGuardDescription": "Aprubahan gamit ang Master PIN. Kapag na-install na ng Android ang update, i-tap ang notification ng Al Baik POS para buksan ulit ang app.",
+    "androidFailInvalid": "Nawawala ang na-download na update o hindi ito tugma sa release na ito. I-download ulit."
   },
   "whatsapp": {
     "active": {

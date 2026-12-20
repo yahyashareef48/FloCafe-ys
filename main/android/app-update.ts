@@ -423,8 +423,10 @@ export function applyEvent(state: UpdaterState, event: UpdateEvent): UpdaterStat
         code: displayFailureCode(event.code, state.device?.manufacturer),
         message: event.message,
       };
-      const kind = event.phase === 'install' && phase.kind === 'ready' ? 'ready' : 'available';
-      return { ...state, phase: { kind, offer, failure } };
+      // An `invalid` install failure means the shell has no usable staged APK for this build.
+      const keepsDownload =
+        event.phase === 'install' && phase.kind === 'ready' && event.code !== 'invalid';
+      return { ...state, phase: { kind: keepsDownload ? 'ready' : 'available', offer, failure } };
     }
     case 'pending-user-action':
     case 'installing':
@@ -779,6 +781,7 @@ export function createAndroidAppUpdater(deps: AppUpdaterDeps): AndroidAppUpdater
     status,
     check,
     async download() {
+      if (checkInFlight) await checkInFlight.catch(() => undefined);
       const { phase } = state;
       if (phase.kind === 'downloading' || phase.kind === 'ready') return { success: true };
       if (phase.kind !== 'available')

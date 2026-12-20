@@ -23,7 +23,7 @@ const FAILURE_KEYS = {
   'size-mismatch': 'androidFailDamaged',
   'hash-mismatch': 'androidFailDamaged',
   'not-an-apk': 'androidFailDamaged',
-  invalid: 'androidFailDamaged',
+  invalid: 'androidFailInvalid',
   'package-mismatch': 'androidFailNotGenuine',
   'certificate-mismatch': 'androidFailNotGenuine',
   'not-newer': 'androidFailIncompatible',

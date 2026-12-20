@@ -3534,7 +3534,8 @@
     "androidFailAutoBlocker": "Matikan Pemblokir Otomatis di Setelan > Keamanan dan privasi, lalu coba lagi.",
     "androidFailCancelled": "Pemasangan dibatalkan. Ketuk Pasang pembaruan untuk mencoba lagi.",
     "androidFailGeneric": "Terjadi masalah pada pembaruan. Coba lagi.",
-    "androidInstallGuardDescription": "Setujui dengan PIN Master. Setelah Android memasang pembaruan, ketuk notifikasi Al Baik POS untuk membuka aplikasi lagi."
+    "androidInstallGuardDescription": "Setujui dengan PIN Master. Setelah Android memasang pembaruan, ketuk notifikasi Al Baik POS untuk membuka aplikasi lagi.",
+    "androidFailInvalid": "Pembaruan yang diunduh tidak ada atau tidak cocok dengan rilis ini. Unduh lagi."
   },
   "whatsapp": {
     "active": {

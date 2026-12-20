@@ -3534,7 +3534,8 @@
     "androidFailAutoBlocker": "Zet Automatische blokkering uit via Instellingen > Beveiliging en privacy en probeer het opnieuw.",
     "androidFailCancelled": "De installatie is geannuleerd. Tik op Update installeren om het opnieuw te proberen.",
     "androidFailGeneric": "Er is iets misgegaan met de update. Probeer het opnieuw.",
-    "androidInstallGuardDescription": "Keur goed met de Master-PIN. Als Android de update heeft geïnstalleerd, tik je op de melding van Al Baik POS om de app weer te openen."
+    "androidInstallGuardDescription": "Keur goed met de Master-PIN. Als Android de update heeft geïnstalleerd, tik je op de melding van Al Baik POS om de app weer te openen.",
+    "androidFailInvalid": "De gedownloade update ontbreekt of hoort niet bij deze release. Download hem opnieuw."
   },
   "whatsapp": {
     "active": {

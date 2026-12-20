@@ -3534,7 +3534,8 @@
     "androidFailAutoBlocker": "설정 > 보안 및 개인정보 보호에서 자동 차단을 끈 후 다시 시도하세요.",
     "androidFailCancelled": "설치가 취소되었습니다. 다시 시도하려면 업데이트 설치를 누르세요.",
     "androidFailGeneric": "업데이트 중 문제가 발생했습니다. 다시 시도하세요.",
-    "androidInstallGuardDescription": "마스터 PIN으로 승인하세요. Android가 업데이트를 설치하면 Al Baik POS 알림을 눌러 앱을 다시 여세요."
+    "androidInstallGuardDescription": "마스터 PIN으로 승인하세요. Android가 업데이트를 설치하면 Al Baik POS 알림을 눌러 앱을 다시 여세요.",
+    "androidFailInvalid": "다운로드한 업데이트가 없거나 이 릴리스와 일치하지 않습니다. 다시 다운로드하세요."
   },
   "whatsapp": {
     "active": {

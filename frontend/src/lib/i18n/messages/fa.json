@@ -3534,7 +3534,8 @@
     "androidFailAutoBlocker": "Auto Blocker را از تنظیمات > امنیت و حریم خصوصی خاموش کنید و دوباره تلاش کنید.",
     "androidFailCancelled": "نصب لغو شد. برای تلاش دوباره روی نصب به‌روزرسانی بزنید.",
     "androidFailGeneric": "در به‌روزرسانی مشکلی پیش آمد. دوباره تلاش کنید.",
-    "androidInstallGuardDescription": "با رمز اصلی تأیید کنید. پس از اینکه Android به‌روزرسانی را نصب کرد، برای باز کردن دوبارهٔ برنامه روی اعلان Al Baik POS بزنید."
+    "androidInstallGuardDescription": "با رمز اصلی تأیید کنید. پس از اینکه Android به‌روزرسانی را نصب کرد، برای باز کردن دوبارهٔ برنامه روی اعلان Al Baik POS بزنید.",
+    "androidFailInvalid": "به‌روزرسانی دانلودشده وجود ندارد یا با این انتشار مطابقت ندارد. دوباره دانلود کنید."
   },
   "whatsapp": {
     "active": {

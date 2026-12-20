@@ -3534,7 +3534,8 @@
     "androidFailAutoBlocker": "Desative o Bloqueador automático em Configurações > Segurança e privacidade e tente novamente.",
     "androidFailCancelled": "A instalação foi cancelada. Toque em Instalar atualização para tentar novamente.",
     "androidFailGeneric": "Algo deu errado com a atualização. Tente novamente.",
-    "androidInstallGuardDescription": "Aprove com o PIN Mestre. Depois que o Android instalar a atualização, toque na notificação do Al Baik POS para abrir o app novamente."
+    "androidInstallGuardDescription": "Aprove com o PIN Mestre. Depois que o Android instalar a atualização, toque na notificação do Al Baik POS para abrir o app novamente.",
+    "androidFailInvalid": "A atualização baixada está ausente ou não corresponde a esta versão. Baixe-a novamente."
   },
   "whatsapp": {
     "active": {

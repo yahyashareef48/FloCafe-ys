@@ -362,6 +362,60 @@ function pureDecisions(): void {
     JSON.stringify(ready.phase),
     'the system confirm dialog clears the earlier failure',
   );
+  const installing = update.applyEvent(ready, { type: 'installing' });
+  assertEqualOrThrow(installing.phase.kind, 'ready', 'installing keeps the staged update');
+  const waitingForPerson = update.applyEvent(installing, { type: 'pending-user-action' });
+  const cancelled = update.applyEvent(waitingForPerson, {
+    type: 'failed',
+    phase: 'install',
+    code: 'aborted',
+    message: 'User cancelled',
+  });
+  assertEqualOrThrow(
+    cancelled.phase.kind === 'ready' && cancelled.phase.failure?.code,
+    'aborted',
+    'a cancel after installing returns to ready with the failure shown',
+  );
+  const nothingStaged = update.applyEvent(ready, {
+    type: 'failed',
+    phase: 'install',
+    code: 'invalid',
+    message: 'No verified download of build 313000048; download it again.',
+  });
+  assertEqualOrThrow(
+    nothingStaged.phase.kind === 'available' && nothingStaged.phase.failure?.code,
+    'invalid',
+    'an install with nothing staged asks for the download again',
+  );
+  const badRequest = update.applyEvent(downloading, {
+    type: 'failed',
+    phase: 'download',
+    code: 'invalid',
+    message: 'The APK URL must use https',
+  });
+  assertEqualOrThrow(
+    badRequest.phase.kind === 'available' && badRequest.phase.failure?.phase,
+    'download',
+    'a refused download request offers the update again',
+  );
+  assertEqualOrThrow(
+    update.parseUpdateEvent({
+      type: 'failed',
+      phase: 'install',
+      code: 'session-timeout',
+      message: '',
+    })?.type === 'failed' &&
+      (
+        update.parseUpdateEvent({
+          type: 'failed',
+          phase: 'install',
+          code: 'session-timeout',
+          message: '',
+        }) as { code: string }
+      ).code,
+    'unknown',
+    'a failure code the contract does not list reads as unknown',
+  );
   const idle: UpdaterState = { phase: { kind: 'idle' }, device: DEVICE };
   assertEqualOrThrow(
     update.applyEvent(idle, { type: 'ready', versionCode: 313000048, versionName: '3.13.0' }),
@@ -1010,6 +1064,155 @@ async function updaterOnDevice(): Promise<void> {
   }
 }
 
+async function shellOrdering(): Promise<void> {
+  const db = getDatabase();
+  db.prepare("UPDATE cash_sessions SET status = 'closed' WHERE status = 'open'").run();
+  db.prepare(
+    "UPDATE orders SET status = 'cancelled' WHERE status NOT IN ('completed', 'cancelled')",
+  ).run();
+  db.prepare(
+    "UPDATE order_items SET status = 'served' WHERE status NOT IN ('completed', 'cancelled', 'refunded', 'void_adjustment', 'voided')",
+  ).run();
+  setAutoCheck(null);
+  const staged = { type: 'ready', versionCode: 313000048, versionName: '3.13.0' };
+
+  console.log(
+    '\n--- Shell ordering: an already-staged build answers and reports ready back to back ---',
+  );
+  const orderedUpdater = (
+    onDownload: (updater: ReturnType<typeof update.createAndroidAppUpdater>) => Promise<unknown>,
+  ) => {
+    const shell = scriptedShell();
+    shell.setDevice({ unmetered: false });
+    const updater = update.createAndroidAppUpdater({
+      ...update.androidAppUpdaterDeps(),
+      callNative: (method, params) =>
+        method === 'update.download' ? onDownload(updater) : shell.callNative(method, params),
+      fetch: async () => new Response(JSON.stringify(manifestJson()), { status: 200 }),
+      schedule: () => () => undefined,
+      random: () => 0.5,
+      now: () => new Date('2026-12-20T10:00:00Z'),
+      log: { info: () => undefined, warn: () => undefined },
+    });
+    return updater;
+  };
+  {
+    const updater = orderedUpdater(async (u) => {
+      u.handleEvent(staged);
+      return { accepted: true };
+    });
+    await updater.check();
+    assertEqualOrThrow(
+      (await updater.download()).success,
+      true,
+      'the download request is accepted',
+    );
+    assertEqualOrThrow(
+      (await updater.status()).status,
+      'ready-to-install',
+      'ready handled before the reply stays ready',
+    );
+  }
+  {
+    const updater = orderedUpdater(async (u) => {
+      queueMicrotask(() => u.handleEvent(staged));
+      return { accepted: true };
+    });
+    await updater.check();
+    assertEqualOrThrow(
+      (await updater.download()).success,
+      true,
+      'the download request is accepted',
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+    assertEqualOrThrow(
+      (await updater.status()).status,
+      'ready-to-install',
+      'ready handled just after the reply is ready',
+    );
+  }
+  {
+    const updater = orderedUpdater(async (u) => {
+      u.handleEvent(staged);
+      throw new Error('Native call update.download timed out');
+    });
+    await updater.check();
+    await updater.download();
+    assertEqualOrThrow(
+      (await updater.status()).status,
+      'ready-to-install',
+      'a lost reply cannot undo a staged build',
+    );
+  }
+
+  console.log('\n--- Shell ordering: errors after a reply arrive as events ---');
+  {
+    const { updater, shell } = makeUpdater();
+    shell.setDevice({ unmetered: false });
+    await updater.check();
+    await updater.download();
+    updater.handleEvent({
+      type: 'failed',
+      phase: 'download',
+      code: 'invalid',
+      message: 'The APK URL must use https',
+    });
+    const refused = await updater.status();
+    assertEqualOrThrow(refused.status, 'available', 'a refused download offers the update again');
+    assertEqualOrThrow(refused.android?.failure?.code, 'invalid', 'the refusal is shown');
+
+    await updater.download();
+    updater.handleEvent(staged);
+    assertEqualOrThrow((await updater.install('2468')).success, true, 'the install is committed');
+    updater.handleEvent({ type: 'installing' });
+    assertEqualOrThrow(
+      (await updater.status()).status,
+      'ready-to-install',
+      'installing leaves the update ready in case Android stops',
+    );
+    updater.handleEvent({ type: 'pending-user-action' });
+    updater.handleEvent({
+      type: 'failed',
+      phase: 'install',
+      code: 'aborted',
+      message: 'Cancelled',
+    });
+    const aborted = await updater.status();
+    assertEqualOrThrow(aborted.status, 'ready-to-install', 'a cancelled install can be retried');
+    assertEqualOrThrow(aborted.android?.failure?.code, 'aborted', 'the cancel is shown');
+
+    assertEqualOrThrow((await updater.install('2468')).success, true, 'the retry is committed');
+    updater.handleEvent({ type: 'installing' });
+    updater.handleEvent({
+      type: 'failed',
+      phase: 'install',
+      code: 'invalid',
+      message: 'No verified download of build 313000048; download it again.',
+    });
+    const missing = await updater.status();
+    assertEqualOrThrow(missing.status, 'available', 'a missing staged APK asks for a new download');
+    assertEqualOrThrow(missing.android?.failure?.phase, 'install', 'the install failure is shown');
+    const before = shell.methods().length;
+    assertEqualOrThrow((await updater.download()).success, true, 'the update downloads again');
+    assertEqualOrThrow(shell.methods().length, before + 1, 'the new download reaches the shell');
+  }
+
+  console.log('\n--- Download during a check waits for it ---');
+  {
+    const { updater, shell } = makeUpdater();
+    shell.setDevice({ unmetered: false });
+    const checking = updater.check();
+    const download = await updater.download();
+    await checking;
+    assertEqualOrThrow(download.success, true, 'Download pressed while checking still downloads');
+    assertEqualOrThrow(
+      shell.methods().filter((m) => m === 'update.download').length,
+      1,
+      'exactly one download is requested',
+    );
+  }
+}
+
 async function main(): Promise<void> {
   pureDecisions();
   const key = randomBytes(32);
@@ -1033,6 +1236,7 @@ async function main(): Promise<void> {
   initTestDb();
   try {
     await updaterOnDevice();
+    await shellOrdering();
   } finally {
     closeDatabase();
     fs.rmSync(testDir, { recursive: true, force: true });

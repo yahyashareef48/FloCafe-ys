@@ -3534,7 +3534,8 @@
     "androidFailAutoBlocker": "Tắt Trình chặn tự động trong Cài đặt > Bảo mật và quyền riêng tư, rồi thử lại.",
     "androidFailCancelled": "Đã hủy cài đặt. Chạm vào Cài đặt bản cập nhật để thử lại.",
     "androidFailGeneric": "Đã xảy ra sự cố với bản cập nhật. Hãy thử lại.",
-    "androidInstallGuardDescription": "Phê duyệt bằng Mã PIN Master. Sau khi Android cài xong bản cập nhật, chạm vào thông báo của Al Baik POS để mở lại ứng dụng."
+    "androidInstallGuardDescription": "Phê duyệt bằng Mã PIN Master. Sau khi Android cài xong bản cập nhật, chạm vào thông báo của Al Baik POS để mở lại ứng dụng.",
+    "androidFailInvalid": "Bản cập nhật đã tải xuống bị thiếu hoặc không khớp với bản phát hành này. Hãy tải xuống lại."
   },
   "whatsapp": {
     "active": {

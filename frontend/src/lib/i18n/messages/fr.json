@@ -3534,7 +3534,8 @@
     "androidFailAutoBlocker": "Désactivez le Bloqueur automatique dans Paramètres > Sécurité et confidentialité, puis réessayez.",
     "androidFailCancelled": "L’installation a été annulée. Touchez Installer la mise à jour pour réessayer.",
     "androidFailGeneric": "Un problème est survenu pendant la mise à jour. Réessayez.",
-    "androidInstallGuardDescription": "Approuvez avec le code PIN principal. Une fois la mise à jour installée par Android, touchez la notification Al Baik POS pour rouvrir l’application."
+    "androidInstallGuardDescription": "Approuvez avec le code PIN principal. Une fois la mise à jour installée par Android, touchez la notification Al Baik POS pour rouvrir l’application.",
+    "androidFailInvalid": "La mise à jour téléchargée est introuvable ou ne correspond pas à cette version. Téléchargez-la à nouveau."
   },
   "whatsapp": {
     "active": {
