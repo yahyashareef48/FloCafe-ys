@@ -3514,7 +3514,27 @@
     "downloadFailedToStart": "İndirme başlatılamadı. Tekrar deneyin.",
     "autoCheckTitle": "Güncellemeleri otomatik denetle",
     "autoCheckDescription": "Açıkken Al Baik POS başlangıçta yeni sürümleri denetler ve indirmeden önce sorar. Kapalıyken Güncellemeleri denetle ile elle kontrol edin.",
-    "autoCheckToggleFailed": "Otomatik güncelleme ayarı değiştirilemedi."
+    "autoCheckToggleFailed": "Otomatik güncelleme ayarı değiştirilemedi.",
+    "androidUpdatesHint": "Al Baik POS, aşağıdan kapatmadığınız sürece güncellemeleri arka planda denetler, Wi-Fi üzerinden indirir ve bir güncellemeyi yalnızca Yönetici Ana PIN Kodu ile onayladıktan sonra yükler.",
+    "androidAutoCheckDescription": "Açıkken Al Baik POS günde iki kez yeni sürümleri denetler ve Wi-Fi üzerinden indirir. Yönetici Ana PIN Kodu olmadan asla yükleme yapmaz. Kapalıyken Güncellemeleri Kontrol Et seçeneğini kullanın.",
+    "androidWarnDevicesDisconnect": "POS yeniden başlarken garson telefonlarının ve mutfak ekranlarının bağlantısı yaklaşık 1–2 dakika kesilir.",
+    "androidInstallButton": "Güncellemeyi yükle",
+    "androidAllowInstallsButton": "Yüklemelere izin ver",
+    "androidBlockedShiftOpen": "Önce vardiyayı kapatın. Güncelleme yalnızca açık vardiya yokken yüklenir.",
+    "androidBlockedOrdersOpen": "Önce açık siparişleri tamamlayın veya iptal edin; mutfak ekranında hâlâ duran fişler de dahil.",
+    "androidBlockedPermission": "Android'in güncellemeyi yükleyebilmesi için bu uygulamadan yüklemelere izin verin.",
+    "androidBlockedNoBuild": "Bu cihaz için derleme yok. Bu sürüm bu tabletin işlemcisini desteklemiyor.",
+    "androidBlockedMinSdk": "Bu güncelleme, bu tablettekinden daha yeni bir Android sürümü gerektiriyor.",
+    "androidFailNetwork": "İndirme, bir ağ veya sunucu sorunu nedeniyle tamamlanmadı. Tekrar deneyin.",
+    "androidFailSpace": "Bu tablette yeterli boş depolama alanı yok. Biraz yer açıp tekrar deneyin.",
+    "androidFailDamaged": "İndirilen dosya bozuktu ve silindi. Tekrar indirin.",
+    "androidFailNotGenuine": "İndirilen dosya gerçek bir Al Baik POS güncellemesi değil ve silindi.",
+    "androidFailIncompatible": "Android bu güncellemeyi bu tablete yükleyemiyor.",
+    "androidFailBlocked": "Android yüklemeyi engelledi. Bir cihaz politikası uygulama yüklemelerine izin vermiyor olabilir.",
+    "androidFailAutoBlocker": "Ayarlar > Güvenlik ve gizlilik bölümünden Otomatik Engelleyici'yi kapatın, ardından tekrar deneyin.",
+    "androidFailCancelled": "Yükleme iptal edildi. Tekrar denemek için Güncellemeyi yükle'ye dokunun.",
+    "androidFailGeneric": "Güncellemede bir sorun oluştu. Tekrar deneyin.",
+    "androidInstallGuardDescription": "Yönetici Ana PIN Kodu ile onaylayın. Android güncellemeyi yükledikten sonra uygulamayı yeniden açmak için Al Baik POS bildirimine dokunun."
   },
   "whatsapp": {
     "active": {

@@ -3514,7 +3514,27 @@
     "downloadFailedToStart": "다운로드를 시작할 수 없습니다. 다시 시도하세요.",
     "autoCheckTitle": "업데이트 자동 확인",
     "autoCheckDescription": "켜면 Al Baik POS Cafe가 시작할 때 새 버전을 확인하고 다운로드 전에 묻습니다. 끄면 업데이트 확인으로 직접 확인하세요.",
-    "autoCheckToggleFailed": "자동 업데이트 설정을 변경할 수 없습니다."
+    "autoCheckToggleFailed": "자동 업데이트 설정을 변경할 수 없습니다.",
+    "androidUpdatesHint": "Al Baik POS는 아래에서 끄지 않는 한 백그라운드에서 업데이트를 확인하고 Wi-Fi로 다운로드하며, 마스터 PIN으로 승인한 후에만 설치합니다.",
+    "androidAutoCheckDescription": "켜면 Al Baik POS가 하루에 두 번 새 버전을 확인하고 Wi-Fi로 다운로드합니다. 마스터 PIN 없이는 절대 설치하지 않습니다. 끄면 업데이트 확인을 사용하세요.",
+    "androidWarnDevicesDisconnect": "POS가 다시 시작되는 동안 직원 휴대폰과 주방 화면의 연결이 약 1~2분간 끊깁니다.",
+    "androidInstallButton": "업데이트 설치",
+    "androidAllowInstallsButton": "설치 허용",
+    "androidBlockedShiftOpen": "먼저 근무를 종료하세요. 열린 근무가 없을 때만 업데이트가 설치됩니다.",
+    "androidBlockedOrdersOpen": "먼저 열린 주문을 완료하거나 취소하세요. 주방 화면에 남아 있는 티켓도 포함됩니다.",
+    "androidBlockedPermission": "Android가 업데이트를 설치할 수 있도록 이 앱의 설치를 허용하세요.",
+    "androidBlockedNoBuild": "이 기기용 빌드가 없습니다. 이 릴리스는 이 태블릿의 프로세서를 지원하지 않습니다.",
+    "androidBlockedMinSdk": "이 업데이트에는 이 태블릿보다 최신 버전의 Android가 필요합니다.",
+    "androidFailNetwork": "네트워크 또는 서버 문제로 다운로드가 완료되지 않았습니다. 다시 시도하세요.",
+    "androidFailSpace": "이 태블릿의 저장 공간이 부족합니다. 공간을 확보한 후 다시 시도하세요.",
+    "androidFailDamaged": "다운로드한 파일이 손상되어 삭제했습니다. 다시 다운로드하세요.",
+    "androidFailNotGenuine": "다운로드한 파일이 정품 Al Baik POS 업데이트가 아니어서 삭제했습니다.",
+    "androidFailIncompatible": "Android가 이 태블릿에 이 업데이트를 설치할 수 없습니다.",
+    "androidFailBlocked": "Android가 설치를 차단했습니다. 기기 정책에서 앱 설치를 허용하지 않을 수 있습니다.",
+    "androidFailAutoBlocker": "설정 > 보안 및 개인정보 보호에서 자동 차단을 끈 후 다시 시도하세요.",
+    "androidFailCancelled": "설치가 취소되었습니다. 다시 시도하려면 업데이트 설치를 누르세요.",
+    "androidFailGeneric": "업데이트 중 문제가 발생했습니다. 다시 시도하세요.",
+    "androidInstallGuardDescription": "마스터 PIN으로 승인하세요. Android가 업데이트를 설치하면 Al Baik POS 알림을 눌러 앱을 다시 여세요."
   },
   "whatsapp": {
     "active": {

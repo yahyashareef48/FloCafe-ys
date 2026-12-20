@@ -3514,7 +3514,27 @@
     "downloadFailedToStart": "Shkarkimi nuk mund të nisej. Provoni sërish.",
     "autoCheckTitle": "Kontrollo automatikisht për përditësime",
     "autoCheckDescription": "Kur është aktiv, Al Baik POS kontrollon për versione të reja në nisje dhe pyet para shkarkimit. Kur është joaktiv, përdorni Kontrollo për përditësime manualisht.",
-    "autoCheckToggleFailed": "Cilësimi i përditësimeve automatike nuk mund të ndryshohej."
+    "autoCheckToggleFailed": "Cilësimi i përditësimeve automatike nuk mund të ndryshohej.",
+    "androidUpdatesHint": "Al Baik POS kontrollon për përditësime në sfond, përveç nëse e çaktivizoni më poshtë, i shkarkon përmes Wi-Fi dhe e instalon një përditësim vetëm pasi ta miratoni me PIN-in Master.",
+    "androidAutoCheckDescription": "Kur është aktiv, Al Baik POS kontrollon për versione të reja dy herë në ditë dhe i shkarkon përmes Wi-Fi. Nuk instalon kurrë pa PIN-in Master. Kur është joaktiv, përdorni Kontrollo për përditësime.",
+    "androidWarnDevicesDisconnect": "Telefonat e kamarierëve dhe ekranet e kuzhinës shkëputen për rreth 1 deri në 2 minuta ndërsa POS rinis.",
+    "androidInstallButton": "Instalo përditësimin",
+    "androidAllowInstallsButton": "Lejo instalimet",
+    "androidBlockedShiftOpen": "Mbyllni fillimisht turnin. Përditësimi instalohet vetëm kur nuk ka asnjë turn të hapur.",
+    "androidBlockedOrdersOpen": "Përfundoni ose anuloni fillimisht porositë e hapura, përfshirë biletat që janë ende në ekranin e kuzhinës.",
+    "androidBlockedPermission": "Lejoni instalimet nga ky aplikacion që Android të mund ta instalojë përditësimin.",
+    "androidBlockedNoBuild": "Nuk ka version për këtë pajisje. Ky publikim nuk e mbështet procesorin e këtij tableti.",
+    "androidBlockedMinSdk": "Ky përditësim kërkon një version më të ri të Android se ai i këtij tableti.",
+    "androidFailNetwork": "Shkarkimi nuk përfundoi për shkak të një problemi rrjeti ose serveri. Provoni përsëri.",
+    "androidFailSpace": "Nuk ka hapësirë të mjaftueshme të lirë në këtë tablet. Lironi pak hapësirë dhe provoni përsëri.",
+    "androidFailDamaged": "Skedari i shkarkuar ishte i dëmtuar dhe u fshi. Shkarkojeni përsëri.",
+    "androidFailNotGenuine": "Skedari i shkarkuar nuk është përditësim origjinal i Al Baik POS dhe u fshi.",
+    "androidFailIncompatible": "Android nuk mund ta instalojë këtë përditësim në këtë tablet.",
+    "androidFailBlocked": "Android e bllokoi instalimin. Një politikë e pajisjes mund të mos lejojë instalimin e aplikacioneve.",
+    "androidFailAutoBlocker": "Çaktivizoni Auto Blocker te Cilësimet > Siguria dhe privatësia, pastaj provoni përsëri.",
+    "androidFailCancelled": "Instalimi u anulua. Prekni Instalo përditësimin për të provuar përsëri.",
+    "androidFailGeneric": "Diçka shkoi keq me përditësimin. Provoni përsëri.",
+    "androidInstallGuardDescription": "Miratojeni me PIN-in Master. Pasi Android ta instalojë përditësimin, prekni njoftimin e Al Baik POS për ta hapur përsëri aplikacionin."
   },
   "whatsapp": {
     "active": {

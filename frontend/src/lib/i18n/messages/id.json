@@ -3514,7 +3514,27 @@
     "downloadFailedToStart": "Tidak dapat memulai unduhan. Coba lagi.",
     "autoCheckTitle": "Periksa pembaruan secara otomatis",
     "autoCheckDescription": "Jika aktif, Al Baik POS memeriksa versi baru saat dimulai dan bertanya sebelum mengunduh. Jika nonaktif, gunakan Periksa Pembaruan secara manual.",
-    "autoCheckToggleFailed": "Tidak dapat mengubah pengaturan pembaruan otomatis."
+    "autoCheckToggleFailed": "Tidak dapat mengubah pengaturan pembaruan otomatis.",
+    "androidUpdatesHint": "Al Baik POS memeriksa pembaruan di latar belakang kecuali Anda mematikannya di bawah, mengunduhnya lewat Wi-Fi, dan hanya memasangnya setelah Anda menyetujuinya dengan PIN Master.",
+    "androidAutoCheckDescription": "Jika aktif, Al Baik POS memeriksa versi baru dua kali sehari dan mengunduhnya lewat Wi-Fi. Tidak pernah memasang tanpa PIN Master. Jika nonaktif, gunakan Periksa Pembaruan.",
+    "androidWarnDevicesDisconnect": "Ponsel pelayan dan layar dapur terputus sekitar 1 sampai 2 menit saat POS dimulai ulang.",
+    "androidInstallButton": "Pasang pembaruan",
+    "androidAllowInstallsButton": "Izinkan pemasangan",
+    "androidBlockedShiftOpen": "Tutup shift terlebih dahulu. Pembaruan hanya dipasang saat tidak ada shift yang terbuka.",
+    "androidBlockedOrdersOpen": "Selesaikan atau batalkan pesanan terbuka terlebih dahulu, termasuk tiket yang masih ada di layar dapur.",
+    "androidBlockedPermission": "Izinkan pemasangan dari aplikasi ini agar Android dapat memasang pembaruan.",
+    "androidBlockedNoBuild": "Tidak ada build untuk perangkat ini. Rilis ini tidak mendukung prosesor tablet ini.",
+    "androidBlockedMinSdk": "Pembaruan ini memerlukan versi Android yang lebih baru daripada yang ada di tablet ini.",
+    "androidFailNetwork": "Unduhan tidak selesai karena masalah jaringan atau server. Coba lagi.",
+    "androidFailSpace": "Penyimpanan kosong di tablet ini tidak cukup. Kosongkan sebagian ruang lalu coba lagi.",
+    "androidFailDamaged": "File yang diunduh rusak dan telah dihapus. Unduh lagi.",
+    "androidFailNotGenuine": "File yang diunduh bukan pembaruan asli Al Baik POS dan telah dihapus.",
+    "androidFailIncompatible": "Android tidak dapat memasang pembaruan ini di tablet ini.",
+    "androidFailBlocked": "Android memblokir pemasangan. Kebijakan perangkat mungkin tidak mengizinkan pemasangan aplikasi.",
+    "androidFailAutoBlocker": "Matikan Pemblokir Otomatis di Setelan > Keamanan dan privasi, lalu coba lagi.",
+    "androidFailCancelled": "Pemasangan dibatalkan. Ketuk Pasang pembaruan untuk mencoba lagi.",
+    "androidFailGeneric": "Terjadi masalah pada pembaruan. Coba lagi.",
+    "androidInstallGuardDescription": "Setujui dengan PIN Master. Setelah Android memasang pembaruan, ketuk notifikasi Al Baik POS untuk membuka aplikasi lagi."
   },
   "whatsapp": {
     "active": {

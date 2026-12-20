@@ -3514,7 +3514,27 @@
     "downloadFailedToStart": "Der Download konnte nicht gestartet werden. Bitte erneut versuchen.",
     "autoCheckTitle": "Automatisch nach Updates suchen",
     "autoCheckDescription": "Wenn aktiviert, sucht Al Baik POS beim Start nach neuen Versionen und fragt vor dem Download. Wenn deaktiviert, nutzen Sie „Nach Updates suchen“ manuell.",
-    "autoCheckToggleFailed": "Die Einstellung für automatische Updates konnte nicht geändert werden."
+    "autoCheckToggleFailed": "Die Einstellung für automatische Updates konnte nicht geändert werden.",
+    "androidUpdatesHint": "Al Baik POS sucht im Hintergrund nach Updates, sofern Sie das unten nicht ausschalten, lädt sie über WLAN herunter und installiert ein Update erst, nachdem Sie es mit der Master-PIN genehmigt haben.",
+    "androidAutoCheckDescription": "Wenn aktiviert, sucht Al Baik POS zweimal täglich nach neuen Versionen und lädt sie über WLAN herunter. Ohne Master-PIN wird nie installiert. Wenn deaktiviert, nutzen Sie „Nach Updates suchen“.",
+    "androidWarnDevicesDisconnect": "Kellner-Handys und Küchenbildschirme verlieren für etwa 1 bis 2 Minuten die Verbindung, während das POS neu startet.",
+    "androidInstallButton": "Update installieren",
+    "androidAllowInstallsButton": "Installation erlauben",
+    "androidBlockedShiftOpen": "Schließen Sie zuerst die Schicht. Das Update wird nur installiert, wenn keine Schicht offen ist.",
+    "androidBlockedOrdersOpen": "Schließen oder stornieren Sie zuerst offene Bestellungen, auch Bons, die noch auf dem Küchenbildschirm stehen.",
+    "androidBlockedPermission": "Erlauben Sie Installationen aus dieser App, damit Android das Update installieren kann.",
+    "androidBlockedNoBuild": "Kein Build für dieses Gerät. Diese Version unterstützt den Prozessor dieses Tablets nicht.",
+    "androidBlockedMinSdk": "Dieses Update benötigt eine neuere Android-Version, als dieses Tablet hat.",
+    "androidFailNetwork": "Der Download wurde wegen eines Netzwerk- oder Serverproblems nicht abgeschlossen. Versuchen Sie es erneut.",
+    "androidFailSpace": "Nicht genügend freier Speicher auf diesem Tablet. Geben Sie Speicher frei und versuchen Sie es erneut.",
+    "androidFailDamaged": "Die heruntergeladene Datei war beschädigt und wurde gelöscht. Laden Sie sie erneut herunter.",
+    "androidFailNotGenuine": "Die heruntergeladene Datei ist kein echtes Al Baik POS-Update und wurde gelöscht.",
+    "androidFailIncompatible": "Android kann dieses Update auf diesem Tablet nicht installieren.",
+    "androidFailBlocked": "Android hat die Installation blockiert. Eine Geräterichtlinie erlaubt möglicherweise keine App-Installationen.",
+    "androidFailAutoBlocker": "Schalten Sie die Automatische Blockierung unter Einstellungen > Sicherheit und Datenschutz aus und versuchen Sie es erneut.",
+    "androidFailCancelled": "Die Installation wurde abgebrochen. Tippen Sie auf „Update installieren“, um es erneut zu versuchen.",
+    "androidFailGeneric": "Beim Update ist etwas schiefgelaufen. Versuchen Sie es erneut.",
+    "androidInstallGuardDescription": "Mit der Master-PIN genehmigen. Wenn Android das Update installiert hat, tippen Sie auf die Al Baik POS-Benachrichtigung, um die App wieder zu öffnen."
   },
   "whatsapp": {
     "active": {

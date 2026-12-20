@@ -26,7 +26,10 @@ export default function UpdateAvailableDialog() {
   const [starting, setStarting] = useState(false);
 
   const version = updateStatus?.version ?? '';
-  const open = updateStatus?.status === 'available' && dismissedVersion !== version;
+  const open =
+    updateStatus?.status === 'available' &&
+    !updateStatus.android?.blockedReason &&
+    dismissedVersion !== version;
 
   const handleLater = () => setDismissedVersion(version);
 

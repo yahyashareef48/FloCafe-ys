@@ -3514,7 +3514,27 @@
     "downloadFailedToStart": "無法開始下載，請重試。",
     "autoCheckTitle": "自動檢查更新",
     "autoCheckDescription": "開啟後，Al Baik POS 會在啟動時檢查新版本，並在下載前詢問。關閉後，請使用「檢查更新」手動檢查。",
-    "autoCheckToggleFailed": "無法變更自動更新設定。"
+    "autoCheckToggleFailed": "無法變更自動更新設定。",
+    "androidUpdatesHint": "除非你在下方關閉，否則 Al Baik POS 會在背景檢查更新、透過 Wi-Fi 下載，並且只在你以主 PIN 批准後才安裝。",
+    "androidAutoCheckDescription": "開啟後，Al Baik POS 每天檢查兩次新版本，並透過 Wi-Fi 下載。沒有主 PIN 絕不會安裝。關閉後，請使用「檢查更新」。",
+    "androidWarnDevicesDisconnect": "POS 重新啟動期間，服務生手機和廚房螢幕會中斷連線約 1 到 2 分鐘。",
+    "androidInstallButton": "安裝更新",
+    "androidAllowInstallsButton": "允許安裝",
+    "androidBlockedShiftOpen": "請先結束班次。只有在沒有開啟中的班次時才會安裝更新。",
+    "androidBlockedOrdersOpen": "請先完成或取消未結訂單，包括仍在廚房螢幕上的單據。",
+    "androidBlockedPermission": "請允許從此應用程式安裝，讓 Android 能夠安裝更新。",
+    "androidBlockedNoBuild": "沒有適用於此裝置的版本。此發行版不支援這台平板的處理器。",
+    "androidBlockedMinSdk": "此更新需要比這台平板更新的 Android 版本。",
+    "androidFailNetwork": "因網路或伺服器問題，下載未完成。請再試一次。",
+    "androidFailSpace": "這台平板的可用儲存空間不足。請釋出一些空間後再試一次。",
+    "androidFailDamaged": "下載的檔案已損毀並已刪除。請重新下載。",
+    "androidFailNotGenuine": "下載的檔案不是正版 Al Baik POS 更新，已刪除。",
+    "androidFailIncompatible": "Android 無法在這台平板上安裝此更新。",
+    "androidFailBlocked": "Android 已封鎖安裝。裝置政策可能不允許安裝應用程式。",
+    "androidFailAutoBlocker": "請在「設定 > 安全性與隱私權」中關閉自動封鎖程式，然後再試一次。",
+    "androidFailCancelled": "安裝已取消。點選「安裝更新」再試一次。",
+    "androidFailGeneric": "更新時發生問題。請再試一次。",
+    "androidInstallGuardDescription": "請以主 PIN 批准。Android 安裝更新後，點選 Al Baik POS 通知即可重新開啟應用程式。"
   },
   "whatsapp": {
     "active": {

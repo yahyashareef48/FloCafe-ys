@@ -3514,7 +3514,27 @@
     "downloadFailedToStart": "Could not start the download. Try again.",
     "autoCheckTitle": "Check for updates automatically",
     "autoCheckDescription": "When on, Al Baik POS checks for new versions at startup and asks before downloading. When off, use Check for Updates to look manually.",
-    "autoCheckToggleFailed": "Could not change the automatic update setting."
+    "autoCheckToggleFailed": "Could not change the automatic update setting.",
+    "androidUpdatesHint": "Al Baik POS checks for updates in the background unless you turn that off below, downloads them on Wi-Fi, and installs one only after you approve it with the Master PIN.",
+    "androidAutoCheckDescription": "When on, Al Baik POS checks for new versions twice a day and downloads them on Wi-Fi. It never installs without the Master PIN. When off, use Check for Updates.",
+    "androidWarnDevicesDisconnect": "Waiter phones and kitchen screens disconnect for about 1 to 2 minutes while the POS restarts.",
+    "androidInstallButton": "Install update",
+    "androidAllowInstallsButton": "Allow installs",
+    "androidBlockedShiftOpen": "Close the shift first. The update installs only when no shift is open.",
+    "androidBlockedOrdersOpen": "Finish or cancel open orders first, including tickets still on the kitchen screen.",
+    "androidBlockedPermission": "Allow installs from this app so Android can install the update.",
+    "androidBlockedNoBuild": "No build for this device. This release does not support this tablet's processor.",
+    "androidBlockedMinSdk": "This update needs a newer version of Android than this tablet has.",
+    "androidFailNetwork": "The download did not finish because of a network or server problem. Try again.",
+    "androidFailSpace": "Not enough free storage on this tablet. Free some space and try again.",
+    "androidFailDamaged": "The downloaded file was damaged and has been deleted. Download it again.",
+    "androidFailNotGenuine": "The downloaded file is not a genuine Al Baik POS update and has been deleted.",
+    "androidFailIncompatible": "Android cannot install this update on this tablet.",
+    "androidFailBlocked": "Android blocked the install. A device policy may not allow app installs.",
+    "androidFailAutoBlocker": "Turn off Auto Blocker in Settings > Security and privacy, then try again.",
+    "androidFailCancelled": "The install was cancelled. Tap Install update to try again.",
+    "androidFailGeneric": "Something went wrong with the update. Try again.",
+    "androidInstallGuardDescription": "Approve with the Master PIN. When Android has installed the update, tap the Al Baik POS notification to open the app again."
   },
   "whatsapp": {
     "active": {

@@ -65,6 +65,8 @@ import { useConfirm } from '@/hooks/use-confirm';
 import { MasterPinPrompt } from '@/components/settings/MasterPinPrompt';
 import AutoUpdateCheckToggle from '@/components/settings/AutoUpdateCheckToggle';
 import BetaChannelToggle from '@/components/settings/BetaChannelToggle';
+import { AndroidUpdateNotice, useDownloadSize } from '@/components/updates/AndroidUpdateNotice';
+import { UpdateInstallGuardDialog } from '@/components/updates/UpdateInstallGuardDialog';
 import { OfflineModeCard } from '@/components/settings/OfflineModeCard';
 import { HealthCheckDialog } from '@/components/settings/HealthCheckDialog';
 import { InitializeDatabaseDialog } from '@/components/settings/InitializeDatabaseDialog';
@@ -1102,9 +1104,15 @@ export default function SettingsPage() {
     updateStatus,
     appVersion,
     isElectron,
+    isAndroid,
     checkForUpdates: handleCheckUpdates,
     downloadUpdate: handleDownloadUpdate,
+    restartAndInstall,
+    openInstallPermission,
   } = useUpdateStatus();
+  const [installGuardOpen, setInstallGuardOpen] = useState(false);
+  const installedVersion = updateStatus?.android?.installed.label ?? appVersion;
+  const downloadSize = useDownloadSize(updateStatus?.android?.available?.sizeBytes);
 
   // ── Printers ─────────────────────────────────────────────────────────────
   const [hwPrinters, setHwPrinters] = useState<HwPrinter[]>([]);
@@ -6392,7 +6400,9 @@ export default function SettingsPage() {
                 <p className="text-sm text-muted-foreground mb-6">
                   {!isElectron
                     ? t('softwareUpdatesHintBrowser')
-                    : updateStatus?.status === 'store-managed'
+                    : isAndroid
+                      ? tUpdate('androidUpdatesHint')
+                      : updateStatus?.status === 'store-managed'
                       ? t('softwareUpdatesHintStore')
                       : updateStatus?.status === 'linux-managed'
                         ? t('softwareUpdatesHintLinuxManaged')
@@ -6466,14 +6476,20 @@ export default function SettingsPage() {
                                           : t('updateStatusDownloading')}
                         </span>
                       </div>
-                      {appVersion && (
+                      {installedVersion && (
                         <p className="text-sm font-medium text-foreground">
-                          {t('version')}: <Ltr>{appVersion}</Ltr>
+                          {t('version')}: <Ltr>{installedVersion}</Ltr>
                         </p>
                       )}
-                      {updateStatus.version && updateStatus.version !== appVersion && (
+                      {updateStatus.version && updateStatus.version !== installedVersion && (
                         <p className="text-sm text-muted-foreground mt-1">
                           {t('updateLatestAvailable')} <Ltr>{updateStatus.version}</Ltr>
+                          {downloadSize && (
+                            <>
+                              {' · '}
+                              <Ltr>{downloadSize}</Ltr>
+                            </>
+                          )}
                         </p>
                       )}
                       {updateStatus.percent !== undefined && (
@@ -6524,6 +6540,12 @@ export default function SettingsPage() {
                             </p>
                           </details>
                         )}
+                      {updateStatus.android && (
+                        <AndroidUpdateNotice
+                          detail={updateStatus.android}
+                          onAllowInstalls={() => void openInstallPermission()}
+                        />
+                      )}
                     </div>
                   )}
 
@@ -6547,13 +6569,24 @@ export default function SettingsPage() {
                         />
                         {updateStatus?.status === 'checking' ? t('checking') : t('checkForUpdates')}
                       </button>
-                      {updateStatus?.status === 'available' && (
+                      {updateStatus?.status === 'available' &&
+                        !updateStatus.android?.blockedReason && (
+                          <button
+                            onClick={() => void handleDownloadUpdate()}
+                            data-testid="settings-download-update"
+                            className="px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 border border-brand text-brand hover:bg-brand/10"
+                          >
+                            {tUpdate('downloadNow')}
+                          </button>
+                        )}
+                      {updateStatus?.status === 'ready-to-install' && updateStatus.android && (
                         <button
-                          onClick={() => void handleDownloadUpdate()}
-                          data-testid="settings-download-update"
-                          className="px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 border border-brand text-brand hover:bg-brand/10"
+                          onClick={() => setInstallGuardOpen(true)}
+                          disabled={Boolean(updateStatus.android.blockedReason)}
+                          data-testid="settings-install-update"
+                          className="px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 disabled:opacity-50 border border-brand text-brand hover:bg-brand/10"
                         >
-                          {tUpdate('downloadNow')}
+                          {tUpdate('androidInstallButton')}
                         </button>
                       )}
                     </div>
@@ -6562,13 +6595,23 @@ export default function SettingsPage() {
 
               {/* #463: beta/pre-release channel opt-in; feature-detects the
               beta-release-channel IPC contract and degrades visibly when absent. */}
-              {isElectron && <AutoUpdateCheckToggle />}
-              {isElectron && <BetaChannelToggle />}
+              {isElectron && <AutoUpdateCheckToggle isAndroid={isAndroid} />}
+              {isElectron && !isAndroid && <BetaChannelToggle />}
             </SettingsTabShell>
           </TabsContent>
         </div>
       </Tabs>
       {ConfirmDialog}
+
+      {isAndroid && (
+        <UpdateInstallGuardDialog
+          open={installGuardOpen}
+          android
+          onCancel={() => setInstallGuardOpen(false)}
+          onStarted={() => setInstallGuardOpen(false)}
+          onRequestRestart={(pin) => restartAndInstall(pin)}
+        />
+      )}
 
       {/* Initialize Cloud Disclaimer Dialog */}
       <Dialog open={showInitializeCloudConfirm} onOpenChange={setShowInitializeCloudConfirm}>

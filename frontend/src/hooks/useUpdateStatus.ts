@@ -10,9 +10,11 @@ export function useUpdateStatus() {
   // True only inside the Electron app; browser/LAN users never get update
   // controls (Settings hides them instead of showing a dead button).
   const [isElectron, setIsElectron] = useState(false);
+  const [isAndroid, setIsAndroid] = useState(false);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.electronAPI) return;
+    const android = window.electronAPI.platform === 'android';
 
     // App info resolution confirms Electron host; keeps initial render
     // stable for static SSR export.
@@ -20,6 +22,7 @@ export function useUpdateStatus() {
       if ('error' in info) return;
       setAppVersion(info.version);
       setIsElectron(true);
+      setIsAndroid(android);
     });
     let receivedLiveUpdateStatus = false;
     const unsubscribe = window.electronAPI.onUpdateStatus((status) => {
@@ -35,6 +38,7 @@ export function useUpdateStatus() {
         ...(status.percent !== undefined ? { percent: status.percent } : {}),
         ...(status.reason !== undefined ? { reason: status.reason } : {}),
         ...(status.error !== undefined ? { error: status.error } : {}),
+        ...(status.android !== undefined ? { android: status.android } : {}),
       });
     });
     return () => {
@@ -69,12 +73,24 @@ export function useUpdateStatus() {
     } satisfies ElectronActionResult);
   };
 
+  const openInstallPermission = () => {
+    if (typeof window !== 'undefined' && window.electronAPI?.openInstallPermission) {
+      return window.electronAPI.openInstallPermission();
+    }
+    return Promise.resolve({
+      success: false,
+      error: 'not-available',
+    } satisfies ElectronActionResult);
+  };
+
   return {
     updateStatus,
     appVersion,
     isElectron,
+    isAndroid,
     checkForUpdates,
     downloadUpdate,
     restartAndInstall,
+    openInstallPermission,
   };
 }

@@ -120,6 +120,7 @@ export interface ElectronAPI {
     percent?: number;
     reason?: UpdateFailureReason;
     error?: string;
+    android?: AndroidUpdateDetail;
     info: { version: string };
   }>;
   /** Persisted beta opt-in (#463); returns true if subscribed to the beta feed. */
@@ -135,6 +136,8 @@ export interface ElectronAPI {
   // #463: the main process authorizes the manager/owner PIN before quitting
   // to install; a denied request resolves with success:false instead of restarting.
   restartAndInstall: (pin?: string) => Promise<ElectronActionResult>;
+  /** Android only: opens the system screen that allows this app to install updates. */
+  openInstallPermission?: () => Promise<ElectronActionResult>;
 
   // Platform
   platform: string;
@@ -264,6 +267,23 @@ export interface UpdateStatus {
   percent?: number;
   reason?: UpdateFailureReason;
   error?: string;
+  /** Android self-update detail; mirrors main/android/app-update.ts. */
+  android?: AndroidUpdateDetail;
+}
+
+export interface AndroidUpdateDetail {
+  installed: { versionName: string; versionCode: number; label: string };
+  available?: {
+    versionName: string;
+    versionCode: number;
+    label: string;
+    sizeBytes: number;
+    notesUrl?: string;
+  };
+  blockedReason?: 'shift-open' | 'orders-open' | 'permission-needed' | 'no-build-for-device' | 'min-sdk';
+  failure?: { phase: 'check' | 'download' | 'verify' | 'install'; code: string; message: string };
+  lastCheckedAt?: string;
+  autoCheck: boolean;
 }
 
 declare global {

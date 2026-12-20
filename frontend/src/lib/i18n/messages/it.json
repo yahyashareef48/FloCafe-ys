@@ -3514,7 +3514,27 @@
     "downloadFailedToStart": "Impossibile avviare il download. Riprova.",
     "autoCheckTitle": "Cerca aggiornamenti automaticamente",
     "autoCheckDescription": "Se attivo, Al Baik POS cerca nuove versioni all'avvio e chiede prima di scaricare. Se disattivo, usa Cerca aggiornamenti manualmente.",
-    "autoCheckToggleFailed": "Impossibile modificare l'impostazione degli aggiornamenti automatici."
+    "autoCheckToggleFailed": "Impossibile modificare l'impostazione degli aggiornamenti automatici.",
+    "androidUpdatesHint": "Al Baik POS cerca gli aggiornamenti in background, a meno che tu non lo disattivi qui sotto, li scarica tramite Wi-Fi e ne installa uno solo dopo che lo approvi con il PIN principale.",
+    "androidAutoCheckDescription": "Se attivo, Al Baik POS cerca nuove versioni due volte al giorno e le scarica tramite Wi-Fi. Non installa mai senza il PIN principale. Se disattivo, usa Controlla aggiornamenti.",
+    "androidWarnDevicesDisconnect": "I telefoni dei camerieri e gli schermi della cucina si disconnettono per circa 1 o 2 minuti mentre il POS si riavvia.",
+    "androidInstallButton": "Installa aggiornamento",
+    "androidAllowInstallsButton": "Consenti installazioni",
+    "androidBlockedShiftOpen": "Chiudi prima il turno. L'aggiornamento si installa solo quando nessun turno è aperto.",
+    "androidBlockedOrdersOpen": "Completa o annulla prima gli ordini aperti, compresi i ticket ancora sullo schermo della cucina.",
+    "androidBlockedPermission": "Consenti le installazioni da questa app perché Android possa installare l'aggiornamento.",
+    "androidBlockedNoBuild": "Nessuna build per questo dispositivo. Questa versione non supporta il processore di questo tablet.",
+    "androidBlockedMinSdk": "Questo aggiornamento richiede una versione di Android più recente di quella di questo tablet.",
+    "androidFailNetwork": "Il download non è stato completato per un problema di rete o del server. Riprova.",
+    "androidFailSpace": "Spazio di archiviazione libero insufficiente su questo tablet. Libera spazio e riprova.",
+    "androidFailDamaged": "Il file scaricato era danneggiato ed è stato eliminato. Scaricalo di nuovo.",
+    "androidFailNotGenuine": "Il file scaricato non è un aggiornamento autentico di Al Baik POS ed è stato eliminato.",
+    "androidFailIncompatible": "Android non può installare questo aggiornamento su questo tablet.",
+    "androidFailBlocked": "Android ha bloccato l'installazione. Un criterio del dispositivo potrebbe non consentire l'installazione di app.",
+    "androidFailAutoBlocker": "Disattiva Blocco automatico in Impostazioni > Sicurezza e privacy, quindi riprova.",
+    "androidFailCancelled": "L'installazione è stata annullata. Tocca Installa aggiornamento per riprovare.",
+    "androidFailGeneric": "Si è verificato un problema con l'aggiornamento. Riprova.",
+    "androidInstallGuardDescription": "Approva con il PIN principale. Quando Android ha installato l'aggiornamento, tocca la notifica di Al Baik POS per riaprire l'app."
   },
   "whatsapp": {
     "active": {

@@ -6,7 +6,7 @@ import { useTranslations } from 'use-intl';
 import toast from 'react-hot-toast';
 import { useAutoUpdateCheck } from '@/hooks/useAutoUpdateCheck';
 
-export default function AutoUpdateCheckToggle() {
+export default function AutoUpdateCheckToggle({ isAndroid = false }: { isAndroid?: boolean }) {
   const t = useTranslations('update');
   const { supported, enabled, busy, setEnabled } = useAutoUpdateCheck();
 
@@ -24,7 +24,9 @@ export default function AutoUpdateCheckToggle() {
       <div className="flex items-start justify-between gap-4">
         <div>
           <h3 className="font-semibold text-foreground">{t('autoCheckTitle')}</h3>
-          <p className="text-sm text-muted-foreground mt-1">{t('autoCheckDescription')}</p>
+          <p className="text-sm text-muted-foreground mt-1">
+            {isAndroid ? t('androidAutoCheckDescription') : t('autoCheckDescription')}
+          </p>
         </div>
         <label className="inline-flex items-center cursor-pointer">
           <input

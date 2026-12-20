@@ -3514,7 +3514,27 @@
     "downloadFailedToStart": "Hindi masimulan ang pag-download. Subukan ulit.",
     "autoCheckTitle": "Awtomatikong tingnan ang mga update",
     "autoCheckDescription": "Kapag naka-on, tinitingnan ng Al Baik POS ang mga bagong bersyon sa pagsisimula at nagtatanong bago mag-download. Kapag naka-off, gamitin ang Tingnan ang mga Update nang mano-mano.",
-    "autoCheckToggleFailed": "Hindi mabago ang setting ng awtomatikong update."
+    "autoCheckToggleFailed": "Hindi mabago ang setting ng awtomatikong update.",
+    "androidUpdatesHint": "Tinitingnan ng Al Baik POS ang mga update sa background maliban kung i-off mo ito sa ibaba, dina-download ang mga ito sa Wi-Fi, at nag-iinstall lang pagkatapos mong aprubahan gamit ang Master PIN.",
+    "androidAutoCheckDescription": "Kapag naka-on, tinitingnan ng Al Baik POS ang mga bagong bersyon dalawang beses sa isang araw at dina-download ang mga ito sa Wi-Fi. Hindi ito kailanman nag-iinstall nang walang Master PIN. Kapag naka-off, gamitin ang Suriin ang Mga Update.",
+    "androidWarnDevicesDisconnect": "Madidiskonekta ang mga telepono ng waiter at mga screen sa kusina nang mga 1 hanggang 2 minuto habang nagre-restart ang POS.",
+    "androidInstallButton": "I-install ang update",
+    "androidAllowInstallsButton": "Payagan ang pag-install",
+    "androidBlockedShiftOpen": "Isara muna ang shift. Mag-iinstall lang ang update kapag walang bukas na shift.",
+    "androidBlockedOrdersOpen": "Tapusin o kanselahin muna ang mga bukas na order, kasama ang mga ticket na nasa screen pa ng kusina.",
+    "androidBlockedPermission": "Payagan ang pag-install mula sa app na ito para ma-install ng Android ang update.",
+    "androidBlockedNoBuild": "Walang build para sa device na ito. Hindi sinusuportahan ng release na ito ang processor ng tablet na ito.",
+    "androidBlockedMinSdk": "Kailangan ng update na ito ng mas bagong bersyon ng Android kaysa sa nasa tablet na ito.",
+    "androidFailNetwork": "Hindi natapos ang download dahil sa problema sa network o server. Subukan ulit.",
+    "androidFailSpace": "Kulang ang libreng storage sa tablet na ito. Magbakante ng espasyo at subukan ulit.",
+    "androidFailDamaged": "Sira ang na-download na file at binura na ito. I-download ulit.",
+    "androidFailNotGenuine": "Hindi tunay na update ng Al Baik POS ang na-download na file at binura na ito.",
+    "androidFailIncompatible": "Hindi ma-install ng Android ang update na ito sa tablet na ito.",
+    "androidFailBlocked": "Hinarangan ng Android ang pag-install. Maaaring hindi pinapayagan ng patakaran ng device ang pag-install ng app.",
+    "androidFailAutoBlocker": "I-off ang Auto Blocker sa Mga Setting > Seguridad at privacy, pagkatapos ay subukan ulit.",
+    "androidFailCancelled": "Kinansela ang pag-install. I-tap ang I-install ang update para subukan ulit.",
+    "androidFailGeneric": "Nagkaproblema sa update. Subukan ulit.",
+    "androidInstallGuardDescription": "Aprubahan gamit ang Master PIN. Kapag na-install na ng Android ang update, i-tap ang notification ng Al Baik POS para buksan ulit ang app."
   },
   "whatsapp": {
     "active": {

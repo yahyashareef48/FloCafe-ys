@@ -27,10 +27,21 @@ interface UpdateInstallGuardDialogProps {
   onCancel: () => void;
   /** Performs the guarded IPC call; resolves with the normalized result. */
   onRequestRestart: (pin: string) => Promise<unknown>;
+  /** Android wording: Master PIN, reopening from the notification, and devices that disconnect. */
+  android?: boolean;
+  /** Called instead of staying busy when the app keeps running after an accepted request. */
+  onStarted?: () => void;
 }
 
-export function UpdateInstallGuardDialog({ open, onCancel, onRequestRestart }: UpdateInstallGuardDialogProps) {
+export function UpdateInstallGuardDialog({
+  open,
+  onCancel,
+  onRequestRestart,
+  android,
+  onStarted,
+}: UpdateInstallGuardDialogProps) {
   const t = useTranslations('update');
+  const tSettings = useTranslations('settings');
   const [pin, setPin] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -59,8 +70,11 @@ export function UpdateInstallGuardDialog({ open, onCancel, onRequestRestart }: U
         setError(result.error || t('installGuardFailedGeneric'));
         setPin('');
         setSubmitting(false);
+      } else if (onStarted) {
+        reset();
+        onStarted();
       }
-      // On success the app quits; leave the dialog in its busy state.
+      // On desktop success the app quits; leave the dialog in its busy state.
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
       setPin('');
@@ -73,7 +87,9 @@ export function UpdateInstallGuardDialog({ open, onCancel, onRequestRestart }: U
       <DialogContent className="sm:max-w-md" showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>{t('installGuardTitle')}</DialogTitle>
-          <DialogDescription>{t('installGuardDescription')}</DialogDescription>
+          <DialogDescription>
+            {android ? t('androidInstallGuardDescription') : t('installGuardDescription')}
+          </DialogDescription>
         </DialogHeader>
 
         {/* Prominent red warning: restarting to install takes the whole POS down. */}
@@ -84,6 +100,7 @@ export function UpdateInstallGuardDialog({ open, onCancel, onRequestRestart }: U
               <p className="font-semibold text-red-800">{t('installWarnTitle')}</p>
               <ul className="list-disc space-y-1 pl-4">
                 <li>{t('installWarnSystemsDown')}</li>
+                {android && <li>{t('androidWarnDevicesDisconnect')}</li>}
                 <li>{t('installWarnAutoRestart')}</li>
                 <li>{t('installWarnBusinessHours')}</li>
               </ul>
@@ -92,7 +109,7 @@ export function UpdateInstallGuardDialog({ open, onCancel, onRequestRestart }: U
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="update-install-pin">{t('installPinLabel')}</Label>
+          <Label htmlFor="update-install-pin">{android ? tSettings('masterPin') : t('installPinLabel')}</Label>
           <Input
             id="update-install-pin"
             type="password"

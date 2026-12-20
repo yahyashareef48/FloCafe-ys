@@ -3514,7 +3514,27 @@
     "downloadFailedToStart": "Không thể bắt đầu tải xuống. Hãy thử lại.",
     "autoCheckTitle": "Tự động kiểm tra cập nhật",
     "autoCheckDescription": "Khi bật, Al Baik POS kiểm tra phiên bản mới lúc khởi động và hỏi trước khi tải xuống. Khi tắt, dùng Kiểm tra cập nhật để kiểm tra thủ công.",
-    "autoCheckToggleFailed": "Không thể thay đổi cài đặt cập nhật tự động."
+    "autoCheckToggleFailed": "Không thể thay đổi cài đặt cập nhật tự động.",
+    "androidUpdatesHint": "Al Baik POS kiểm tra bản cập nhật trong nền trừ khi bạn tắt bên dưới, tải chúng xuống qua Wi-Fi và chỉ cài đặt sau khi bạn phê duyệt bằng Mã PIN Master.",
+    "androidAutoCheckDescription": "Khi bật, Al Baik POS kiểm tra phiên bản mới hai lần mỗi ngày và tải xuống qua Wi-Fi. Không bao giờ cài đặt khi chưa có Mã PIN Master. Khi tắt, dùng Kiểm tra cập nhật.",
+    "androidWarnDevicesDisconnect": "Điện thoại của nhân viên phục vụ và màn hình bếp sẽ mất kết nối khoảng 1 đến 2 phút trong lúc POS khởi động lại.",
+    "androidInstallButton": "Cài đặt bản cập nhật",
+    "androidAllowInstallsButton": "Cho phép cài đặt",
+    "androidBlockedShiftOpen": "Hãy kết thúc ca trước. Bản cập nhật chỉ được cài khi không có ca nào đang mở.",
+    "androidBlockedOrdersOpen": "Hãy hoàn tất hoặc hủy các đơn đang mở trước, kể cả các phiếu vẫn còn trên màn hình bếp.",
+    "androidBlockedPermission": "Cho phép cài đặt từ ứng dụng này để Android có thể cài bản cập nhật.",
+    "androidBlockedNoBuild": "Không có bản dựng cho thiết bị này. Bản phát hành này không hỗ trợ bộ xử lý của máy tính bảng này.",
+    "androidBlockedMinSdk": "Bản cập nhật này cần phiên bản Android mới hơn phiên bản trên máy tính bảng này.",
+    "androidFailNetwork": "Quá trình tải xuống chưa hoàn tất do sự cố mạng hoặc máy chủ. Hãy thử lại.",
+    "androidFailSpace": "Máy tính bảng này không đủ dung lượng trống. Hãy giải phóng bớt dung lượng rồi thử lại.",
+    "androidFailDamaged": "Tệp đã tải xuống bị hỏng và đã bị xóa. Hãy tải xuống lại.",
+    "androidFailNotGenuine": "Tệp đã tải xuống không phải bản cập nhật chính hãng của Al Baik POS và đã bị xóa.",
+    "androidFailIncompatible": "Android không thể cài bản cập nhật này trên máy tính bảng này.",
+    "androidFailBlocked": "Android đã chặn việc cài đặt. Chính sách thiết bị có thể không cho phép cài ứng dụng.",
+    "androidFailAutoBlocker": "Tắt Trình chặn tự động trong Cài đặt > Bảo mật và quyền riêng tư, rồi thử lại.",
+    "androidFailCancelled": "Đã hủy cài đặt. Chạm vào Cài đặt bản cập nhật để thử lại.",
+    "androidFailGeneric": "Đã xảy ra sự cố với bản cập nhật. Hãy thử lại.",
+    "androidInstallGuardDescription": "Phê duyệt bằng Mã PIN Master. Sau khi Android cài xong bản cập nhật, chạm vào thông báo của Al Baik POS để mở lại ứng dụng."
   },
   "whatsapp": {
     "active": {
