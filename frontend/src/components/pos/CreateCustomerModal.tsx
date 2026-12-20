@@ -12,6 +12,8 @@ import { dialCodeFor, normalizeOptionalPhone } from '@/lib/phone';
 import { countryName } from '@/lib/countries';
 import type { Customer } from '@/lib/types';
 import { disambiguateCustomerInput } from '@/lib/customer-disambiguation';
+import { birthdayFromDraft, birthdayTagsDraft, splitTags } from '@/lib/customer-profile';
+import CustomerBirthdayTagsFields from './CustomerBirthdayTagsFields';
 
 interface Props {
   initialSearch?: string;
@@ -44,6 +46,7 @@ export default function CreateCustomerModal({
   // reach the user as a message rather than a silently shortened address.
   const [address, setAddress] = useState('');
   const [saving, setSaving] = useState(false);
+  const [profile, setProfile] = useState(() => birthdayTagsDraft());
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -80,6 +83,8 @@ export default function CreateCustomerModal({
         phone: norm.e164 ?? '',
         country_code: norm.countryCode ?? '',
         address: address.trim(),
+        birthday: birthdayFromDraft(profile),
+        tags: splitTags(profile.tags),
       });
       onCreated(data.customer);
       toast.success(t('customerCreated'));
@@ -101,7 +106,7 @@ export default function CreateCustomerModal({
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-card rounded-2xl w-full max-w-sm p-5 shadow-xl">
+      <div className="bg-card rounded-2xl w-full max-w-sm max-h-[90dvh] overflow-y-auto p-5 shadow-xl">
         <div className="flex justify-between items-center mb-4">
           <h3 className="text-lg font-bold text-foreground">{t('addCustomer')}</h3>
           <button
@@ -166,6 +171,7 @@ export default function CreateCustomerModal({
               className="w-full min-h-11 px-3 py-2 text-sm border border-border rounded-lg focus:ring-2 focus:ring-brand focus:border-brand outline-none"
             />
           </div>
+          <CustomerBirthdayTagsFields value={profile} onChange={setProfile} />
         </div>
         <div className="flex gap-2 mt-5">
           <Button variant="outline" onClick={onClose} disabled={saving} className="flex-1">

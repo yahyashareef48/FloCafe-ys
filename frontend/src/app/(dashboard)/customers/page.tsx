@@ -27,10 +27,7 @@ import { Ltr } from '@/components/layout/Ltr';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { useFormatDate } from '@/hooks/useFormatDate';
 import { useFormatNumber } from '@/hooks/useFormatNumber';
-
-const BIRTHDAY_DAYS = Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0'));
-const BIRTHDAY_MONTHS = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0'));
-const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+import { BIRTHDAY_DAYS, BIRTHDAY_MONTHS, DAYS_IN_MONTH, splitTags } from '@/lib/customer-profile';
 
 interface CustomerForm {
   name: string;
@@ -42,13 +39,6 @@ interface CustomerForm {
   birthdayMonth: string;
   birthdayDay: string;
   tags: string;
-}
-
-function splitTags(text: string): string[] {
-  return text
-    .split(',')
-    .map((tag) => tag.trim())
-    .filter((tag) => tag !== '');
 }
 
 function SortIcon({

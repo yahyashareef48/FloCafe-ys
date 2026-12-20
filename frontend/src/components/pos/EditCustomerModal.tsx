@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { X } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -11,6 +11,8 @@ import { useTranslations } from 'use-intl';
 import { dialCodeFor, normalizeOptionalPhone } from '@/lib/phone';
 import { countryName } from '@/lib/countries';
 import type { Customer } from '@/lib/types';
+import { birthdayTagsDraft, changedBirthdayTags } from '@/lib/customer-profile';
+import CustomerBirthdayTagsFields from './CustomerBirthdayTagsFields';
 
 interface Props {
   customer: Customer;
@@ -28,6 +30,28 @@ export default function EditCustomerModal({ customer, onClose, onSaved }: Props)
   const [phone, setPhone] = useState(customer.phone || '');
   const [address, setAddress] = useState(customer.address || '');
   const [saving, setSaving] = useState(false);
+  const [savedProfile, setSavedProfile] = useState(() => birthdayTagsDraft(customer));
+  const [profile, setProfile] = useState(savedProfile);
+  const profileTouched = useRef(false);
+  const profileKnown = customer.birthday !== undefined && customer.tags !== undefined;
+
+  // A customer picked from an order payload may lack its birthday and tags; load them to show.
+  useEffect(() => {
+    if (profileKnown) return;
+    let live = true;
+    api
+      .get(`/customers/${customer.id}`)
+      .then(({ data }) => {
+        if (!live || !data?.customer) return;
+        const loaded = birthdayTagsDraft(data.customer);
+        setSavedProfile(loaded);
+        if (!profileTouched.current) setProfile(loaded);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [customer.id, profileKnown]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -59,6 +83,7 @@ export default function EditCustomerModal({ customer, onClose, onSaved }: Props)
         phone: norm.e164 ?? '',
         country_code: norm.countryCode ?? '',
         address: address.trim(),
+        ...changedBirthdayTags(profile, savedProfile),
       });
       onSaved(data.customer);
       toast.success(t('customerUpdated'));
@@ -78,7 +103,7 @@ export default function EditCustomerModal({ customer, onClose, onSaved }: Props)
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-card rounded-2xl w-full max-w-sm p-5">
+      <div className="bg-card rounded-2xl w-full max-w-sm max-h-[90dvh] overflow-y-auto p-5">
         <div className="flex justify-between items-center mb-4">
           <h3 className="text-lg font-bold text-foreground">{t('editCustomer')}</h3>
           <button
@@ -132,6 +157,13 @@ export default function EditCustomerModal({ customer, onClose, onSaved }: Props)
               className="w-full min-h-11 px-3 py-2 text-sm border border-border rounded-lg focus:ring-2 focus:ring-brand focus:border-brand outline-none"
             />
           </div>
+          <CustomerBirthdayTagsFields
+            value={profile}
+            onChange={(next) => {
+              profileTouched.current = true;
+              setProfile(next);
+            }}
+          />
         </div>
         <div className="flex gap-2 mt-5">
           <Button variant="outline" onClick={onClose} disabled={saving} className="flex-1">
