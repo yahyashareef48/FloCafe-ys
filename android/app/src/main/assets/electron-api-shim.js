@@ -4,13 +4,15 @@
  * and settings actions travel over the shell's message channel to the backend
  * (main/android/host-action-routes.ts), never over the network.
  *
+ * Updates go to the backend's self-updater (main/android/app-update.ts), which
+ * installs newer APKs from GitHub Releases. openInstallPermission is Android-only.
+ *
  * Methods are left out on purpose where absence makes the renderer take a path
  * that already works on Android:
  *   getStatus             - its presence draws the desktop title bar
  *   rasterizePrintDocument, rasterizeKotDocument - WebUSB-only, no WebUSB here
  *   saveHtmlAsPdf         - the browser path prints, and Android offers "Save as PDF"
- *   getBetaChannel, setBetaChannel, getAutoUpdateCheck, setAutoUpdateCheck
- *                         - updates come from a new APK, so the toggles report unsupported
+ *   getBetaChannel, setBetaChannel - there is one Android release channel
  */
 (function () {
   'use strict';
@@ -30,9 +32,38 @@
     return function () {};
   }
 
-  // ---- electronAPI ---------------------------------------------------------------
+  var UPDATE_STATUS_POLL_MS = 2000;
 
-  var storeManaged = { status: 'store-managed' };
+  function updateStatus() {
+    return action('/update-status').then(function (status) {
+      if (status && typeof status.status === 'string') return status;
+      return { status: 'check-failed', error: (status && status.error) || 'Update status unavailable' };
+    });
+  }
+
+  function watchUpdateStatus(callback) {
+    var stopped = false;
+    var timer = null;
+    var last = null;
+    function poll() {
+      updateStatus().then(function (status) {
+        if (stopped) return;
+        var json = JSON.stringify(status);
+        if (json !== last) {
+          last = json;
+          callback(status);
+        }
+        timer = setTimeout(poll, UPDATE_STATUS_POLL_MS);
+      });
+    }
+    poll();
+    return function () {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }
+
+  // ---- electronAPI ---------------------------------------------------------------
 
   window.electronAPI = Object.freeze({
     backupDatabase: function (pin) {
@@ -118,19 +149,28 @@
       return action('/printers');
     },
 
-    getUpdateStatus: function () {
-      return Promise.resolve(storeManaged);
-    },
+    getUpdateStatus: updateStatus,
     checkForUpdates: function () {
-      return Promise.resolve(storeManaged);
+      return action('/update-check');
     },
     downloadUpdate: function () {
-      return Promise.resolve({ success: false, error: 'Install a new Al Baik POS APK to update' });
+      return action('/update-download');
     },
-    restartAndInstall: function () {
-      return Promise.resolve({ success: false, error: 'Install a new Al Baik POS APK to update' });
+    restartAndInstall: function (pin) {
+      return action('/update-install', { pin: pin });
     },
-    onUpdateStatus: unsubscribe,
+    onUpdateStatus: watchUpdateStatus,
+    getAutoUpdateCheck: function () {
+      return action('/update-auto-check').then(function (result) {
+        return result && typeof result.enabled === 'boolean' ? result.enabled : result;
+      });
+    },
+    setAutoUpdateCheck: function (enabled) {
+      return action('/update-auto-check', { enabled: enabled });
+    },
+    openInstallPermission: function () {
+      return action('/update-open-install-permission');
+    },
 
     getApplicationMenu: function () {
       return Promise.resolve({ entries: [] });

@@ -5,8 +5,9 @@
  * main/preload.ts.
  *
  * Part 1 (always): it exposes every preload method except the documented
- * omissions, never exposes getStatus (which draws the desktop title bar), and
- * routes each action over the shell channel to a backend route that exists.
+ * omissions, plus the Android-only install permission action, never exposes
+ * getStatus (which draws the desktop title bar), routes each action over the
+ * shell channel to a backend route that exists, and polls update status.
  * Part 2 (Chromium): window.open() bills show in an in-page overlay whose
  * print goes to the shell and then closes back to the POS, and <a download>
  * blobs go to the shell's save dialog. Required when REQUIRE_VISUAL_EVIDENCE=1.
@@ -37,9 +38,8 @@ const DELIBERATELY_OMITTED = [
   'saveHtmlAsPdf',
   'getBetaChannel',
   'setBetaChannel',
-  'getAutoUpdateCheck',
-  'setAutoUpdateCheck',
 ];
+const ANDROID_ONLY = ['openInstallPermission'];
 
 function preloadMethods(): string[] {
   const body = preloadSource.slice(preloadSource.indexOf("exposeInMainWorld('electronAPI', {"));
@@ -52,7 +52,11 @@ function loadShimInVm() {
   const nativeCalls: NativeCall[] = [];
   const hostResults: Record<string, unknown> = {
     '/backup': { success: true, path: '/data/docs/FloCafe/Manual Backups/flo-backup-x.db' },
+    '/update-status': { status: 'up-to-date' },
+    '/update-auto-check': { enabled: true },
   };
+  const timers = new Map<number, { run: () => void; delayMs: number }>();
+  let nextTimer = 1;
   const channel: {
     onmessage: ((event: { data: string }) => void) | null;
     postMessage: (data: string) => void;
@@ -80,28 +84,44 @@ function loadShimInVm() {
     Map,
     URL,
     Blob,
-    setTimeout,
+    setTimeout(run: () => void, delayMs: number) {
+      const id = nextTimer++;
+      timers.set(id, { run, delayMs });
+      return id;
+    },
+    clearTimeout(id: number) {
+      timers.delete(id);
+    },
     HTMLAnchorElement,
     location: { href: 'http://127.0.0.1:3001/pos' },
     document: { addEventListener() {} },
   });
   vm.runInContext(shimSource, context);
-  return { api: window.electronAPI as Record<string, any>, nativeCalls };
+  return { api: window.electronAPI as Record<string, any>, nativeCalls, hostResults, timers };
 }
 
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
 async function contract(): Promise<void> {
-  const { api, nativeCalls } = loadShimInVm();
+  const { api, nativeCalls, hostResults, timers } = loadShimInVm();
   const preload = preloadMethods();
   assertOrThrow(preload.length >= 30, `read the preload method list (${preload.length} methods)`);
 
   console.log('\n--- Method coverage ---');
   const exposed = Object.keys(api).sort();
-  const expected = preload.filter((name) => !DELIBERATELY_OMITTED.includes(name)).sort();
+  const expected = [
+    ...preload.filter((name) => !DELIBERATELY_OMITTED.includes(name)),
+    ...ANDROID_ONLY,
+  ].sort();
   assertEqualOrThrow(
     JSON.stringify(exposed),
     JSON.stringify(expected),
-    'shim exposes every preload method except the documented omissions',
+    'shim exposes every preload method except the documented omissions, plus Android-only ones',
   );
+  for (const name of ANDROID_ONLY) {
+    assertOrThrow(!preload.includes(name), `${name} is Android-only (absent from preload)`);
+    assertOrThrow(electronShimSource.includes(name), `${name} is documented in the shim header`);
+  }
   for (const name of DELIBERATELY_OMITTED) {
     assertOrThrow(
       preload.includes(name),
@@ -136,6 +156,13 @@ async function contract(): Promise<void> {
     ['reportRendererError', () => api.reportRendererError({}), '/report-renderer-error'],
     ['openWhatsAppShare', () => api.openWhatsAppShare('https://wa.me/1'), '/whatsapp-share'],
     ['getPrinters', () => api.getPrinters(), '/printers'],
+    ['getUpdateStatus', () => api.getUpdateStatus(), '/update-status'],
+    ['checkForUpdates', () => api.checkForUpdates(), '/update-check'],
+    ['downloadUpdate', () => api.downloadUpdate(), '/update-download'],
+    ['restartAndInstall', () => api.restartAndInstall('4321'), '/update-install'],
+    ['getAutoUpdateCheck', () => api.getAutoUpdateCheck(), '/update-auto-check'],
+    ['setAutoUpdateCheck', () => api.setAutoUpdateCheck(false), '/update-auto-check'],
+    ['openInstallPermission', () => api.openInstallPermission(), '/update-open-install-permission'],
   ];
   for (const [name, invoke, route] of actionCalls) {
     const before = nativeCalls.length;
@@ -152,6 +179,20 @@ async function contract(): Promise<void> {
     restoreCall.params.body.backupPath,
     '/x.db',
     'restore forwards a preset backup path',
+  );
+  const routeBody = (route: string) =>
+    nativeCalls.filter((c) => c.method === 'hostAction' && c.params.route === route).at(-1)!.params
+      .body;
+  assertEqualOrThrow(routeBody('/update-install').pin, '4321', 'install forwards the Master PIN');
+  assertEqualOrThrow(
+    routeBody('/update-auto-check').enabled,
+    false,
+    'the auto-check switch forwards its value',
+  );
+  assertEqualOrThrow(
+    await api.getAutoUpdateCheck(),
+    true,
+    'the auto-check preference reads as a boolean',
   );
   assertOrThrow(
     !/fetch\(|XMLHttpRequest|127\.0\.0\.1:\d/.test(shimSource.replace(/\/\*[\s\S]*?\*\//g, '')),
@@ -170,8 +211,8 @@ async function contract(): Promise<void> {
   );
   assertEqualOrThrow(
     (await api.getUpdateStatus()).status,
-    'store-managed',
-    'updates report store-managed',
+    'up-to-date',
+    'update status comes from the backend updater',
   );
   assertEqualOrThrow(
     (await api.getWindowState()).isFullScreen,
@@ -184,10 +225,42 @@ async function contract(): Promise<void> {
     'function',
     'onMenuAction returns an unsubscribe',
   );
+
+  console.log('\n--- Update status is polled every 2 s while subscribed ---');
+  timers.clear();
+  const seen: string[] = [];
+  const statusPolls = () =>
+    nativeCalls.filter((c) => c.method === 'hostAction' && c.params.route === '/update-status')
+      .length;
+  const pollsBefore = statusPolls();
+  const stopWatching = api.onUpdateStatus((status: { status: string }) => seen.push(status.status));
+  assertEqualOrThrow(typeof stopWatching, 'function', 'onUpdateStatus returns an unsubscribe');
+  await settle();
+  assertEqualOrThrow(seen.join(), 'up-to-date', 'the first poll reports the current status');
+  const runNextPoll = async () => {
+    const [[id, timer]] = [...timers.entries()];
+    assertEqualOrThrow(timer.delayMs, 2000, 'the next poll is 2 s later');
+    timers.delete(id);
+    timer.run();
+    await settle();
+  };
+  await runNextPoll();
+  assertEqualOrThrow(seen.length, 1, 'an unchanged status is not reported again');
+  hostResults['/update-status'] = {
+    status: 'downloading',
+    percent: 40,
+    version: '3.13.0 (build 48)',
+  };
+  await runNextPoll();
+  assertEqualOrThrow(seen.join(), 'up-to-date,downloading', 'a changed status is reported');
+  stopWatching();
+  assertEqualOrThrow(timers.size, 0, 'unsubscribing cancels the pending poll');
+  assertEqualOrThrow(statusPolls() - pollsBefore, 3, 'no poll runs after unsubscribing');
+  hostResults['/update-status'] = { success: false, error: 'bridge down' };
   assertEqualOrThrow(
-    typeof api.onUpdateStatus(() => {}),
-    'function',
-    'onUpdateStatus returns an unsubscribe',
+    (await api.getUpdateStatus()).status,
+    'check-failed',
+    'a failed status call still yields a status the renderer can draw',
   );
   assertEqualOrThrow(
     typeof api.onWindowStateChanged(() => {}),
