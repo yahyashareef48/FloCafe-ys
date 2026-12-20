@@ -132,6 +132,8 @@ export interface AppendAttempt {
   operationId?: string;
   items: unknown[];
   specialInstructions?: string;
+  /** The `offer_selections` the request sent, resent by reload recovery so it replays. */
+  offerSelections?: unknown;
   orderNumber?: string;
   createdAt: number;
 }
@@ -262,6 +264,7 @@ interface AppendAttemptOptions {
   operationId?: string;
   items: unknown[];
   specialInstructions?: string;
+  offerSelections?: unknown;
   orderNumber?: string;
   now?: number;
   maxAgeMs?: number;
@@ -273,11 +276,13 @@ export function buildAppendItemsFingerprint(
   orderId: number | string,
   items: unknown[],
   specialInstructions?: string,
+  offerSelections?: unknown,
 ): string {
   return JSON.stringify({
     order_id: String(orderId),
     items,
     special_instructions: specialInstructions || undefined,
+    offer_selections: offerSelections,
   });
 }
 
@@ -337,6 +342,7 @@ function normalizeAppendFingerprint(fingerprint: string): string | null {
       order_id?: unknown;
       items?: unknown;
       special_instructions?: unknown;
+      offer_selections?: unknown;
     };
     if (
       (typeof payload.order_id !== 'string' && typeof payload.order_id !== 'number') ||
@@ -349,6 +355,7 @@ function normalizeAppendFingerprint(fingerprint: string): string | null {
       typeof payload.special_instructions === 'string'
         ? payload.special_instructions || undefined
         : undefined,
+      payload.offer_selections,
     );
   } catch {
     return null;
@@ -639,7 +646,8 @@ function appendAttemptsMatch(first: AppendAttempt, second: AppendAttempt): boole
     first.fingerprint === second.fingerprint &&
     first.idempotencyKey === second.idempotencyKey &&
     JSON.stringify(first.items) === JSON.stringify(second.items) &&
-    (first.specialInstructions || undefined) === (second.specialInstructions || undefined)
+    (first.specialInstructions || undefined) === (second.specialInstructions || undefined) &&
+    JSON.stringify(first.offerSelections) === JSON.stringify(second.offerSelections)
   );
 }
 
@@ -792,6 +800,7 @@ export function getOrCreateAppendAttempt(
     operationId: options.operationId,
     items: options.items,
     specialInstructions: options.specialInstructions,
+    offerSelections: options.offerSelections,
     orderNumber: options.orderNumber,
     createdAt: now,
   };

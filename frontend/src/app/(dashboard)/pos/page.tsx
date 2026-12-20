@@ -1107,6 +1107,9 @@ export default function POSPage() {
         {
           items: pendingAttempt.items,
           special_instructions: pendingAttempt.specialInstructions,
+          ...(pendingAttempt.offerSelections
+            ? { offer_selections: pendingAttempt.offerSelections }
+            : {}),
         },
         {
           headers: {
@@ -1355,10 +1358,12 @@ export default function POSPage() {
         // Add new items to an existing order with a durable retry key.
         const newItems = cart.items.map(cartItemToOrderItem);
         const specialInstructions = cart.orderNotes || undefined;
+        const appendSelections = offerSelectionFields().offer_selections;
         const itemFingerprint = buildAppendItemsFingerprint(
           pendingOrder.id,
           newItems,
           specialInstructions,
+          appendSelections,
         );
         const storage = getAppendAttemptStorage();
         const candidateOperationId = createOperationReference() || undefined;
@@ -1370,6 +1375,7 @@ export default function POSPage() {
           createKey: newIdempotencyKey,
           items: newItems,
           specialInstructions,
+          offerSelections: appendSelections,
           orderNumber: pendingOrder.order_number,
           operationId: candidateOperationId,
         });
@@ -2305,7 +2311,13 @@ export default function POSPage() {
     try {
       const items = cart.items.map(cartItemToOrderItem);
       const specialInstructions = order.special_instructions || undefined;
-      const fingerprint = buildAppendItemsFingerprint(order.id, items, specialInstructions);
+      const appendSelections = offerSelectionFields().offer_selections;
+      const fingerprint = buildAppendItemsFingerprint(
+        order.id,
+        items,
+        specialInstructions,
+        appendSelections,
+      );
       const storage = getAppendAttemptStorage();
       const itemAttempt = getOrCreateAppendAttempt(storage, {
         userId: activeUserId || '',
@@ -2314,6 +2326,7 @@ export default function POSPage() {
         createKey: newIdempotencyKey,
         items,
         specialInstructions,
+        offerSelections: appendSelections,
         orderNumber: order.order_number,
         operationId: operationId || undefined,
       });
