@@ -815,7 +815,20 @@
     "perfByHour": "Discount by hour of day",
     "perfEmpty": "No offer sales in this period.",
     "perfLoadFailed": "Could not load offer performance",
-    "perfRetention": "These figures cover only the sales this store still keeps. A store that wipes its sales at day or shift close sees today only."
+    "perfRetention": "These figures cover only the sales this store still keeps. A store that wipes its sales at day or shift close sees today only.",
+    "tenderTitle": "Payment method offers",
+    "tenderOfferLine": "{name}: pay by {methods}",
+    "tenderAny": "Any method",
+    "tenderPrepaidNote": "The amount due is confirmed after the order is placed.",
+    "tenderConfirmTitle": "Take payment by {method}",
+    "tenderAmountDue": "Amount due by {method}",
+    "tenderTake": "Take {amount} by {method}",
+    "tenderMismatch": "This bill is priced for payment by {method}. Take it by {method}, or choose another method first.",
+    "tenderPartial": "Take the whole amount by {method} to keep the offer.",
+    "tenderChangeFailed": "Couldn't change the payment method",
+    "tenderOffersOff": "Offers are turned off",
+    "tenderSplitCheck": "Choose the payment method before splitting the bill",
+    "tenderAfterPayment": "The payment method can't change after a payment is taken"
   },
   "orders": {
     "active": "Active",

@@ -49,6 +49,11 @@ import type { CartOffersState } from '@/hooks/useCartOffers';
 import { manualDiscountAllowed, offerSelectionsPayload } from '@/lib/offer-selections';
 import { useOffersStore } from '@/store/offers';
 import { OffersDiscountRow, YouSavedRow } from '@/components/offers/pos/OfferSavingsRows';
+import {
+  usePrepaidOfferTender,
+  type LiveTenderOffer,
+} from '@/components/offers/pos/OfferTenderPicker';
+import { tenderKey as offerTenderKey, type OfferTender } from '@/lib/offer-tender';
 
 interface LoyaltySettings {
   loyalty_enabled: boolean;
@@ -78,6 +83,8 @@ interface Props {
   offers?: CartOffersState | null;
   /** Set after `409 offers_changed`: the new total the cashier must confirm again. */
   offersChangedTotal?: number | null;
+  /** Live offers, for those priced for a payment method; empty while offers are off. */
+  liveOffers?: readonly LiveTenderOffer[];
   onClose: () => void;
   onConfirm: (
     payments: PrepaidPayment[],
@@ -85,6 +92,8 @@ interface Props {
     discount: PrepaidDiscount | null,
     /** The preview's `order_total_before_manual_minor`: the total this checkout collects from. */
     expectedTotalMinor: number | null,
+    /** The tender a payment-method offer prices the bill for, once the order exists. */
+    tender: OfferTender | null,
   ) => void;
 }
 
@@ -128,6 +137,7 @@ export default function PrepaidCheckoutModal({
   discountCommitted = false,
   offers = null,
   offersChangedTotal = null,
+  liveOffers = [],
   onClose,
   onConfirm,
 }: Props) {
@@ -401,6 +411,66 @@ export default function PrepaidCheckoutModal({
     toMinorUnits(walletAmt);
   const remainingMinor = toMinorUnits(remaining);
 
+  const paymentTenderKey = (payment: Payment) => {
+    if (payment.payment_method_id === undefined) return payment.method;
+    const custom = customMethods.find((method) => method.id === payment.payment_method_id);
+    return custom ? offerTenderKey(custom.name) : '';
+  };
+  const paymentLabel = (payment: Payment) => {
+    const builtIn = PAYMENT_METHODS.find(
+      (method) => method.key === payment.method && payment.payment_method_id === undefined,
+    );
+    const custom = customMethods.find((method) => method.id === payment.payment_method_id);
+    return builtIn ? t(BUILT_IN_PAYMENT_KEYS[builtIn.key]) : custom?.name || tCommon('unknown');
+  };
+  const walletTenderAvailable = Boolean(
+    loyaltySettings?.loyalty_enabled && customer && walletBalance !== null && walletBalance > 0,
+  );
+  const offerTender = usePrepaidOfferTender(
+    [
+      ...payments.map((payment) => ({
+        key: paymentTenderKey(payment),
+        label: paymentLabel(payment),
+      })),
+      ...(walletTenderAvailable ? [{ key: 'wallet', label: t('methodWallet') }] : []),
+    ],
+    liveOffers,
+  );
+  const selectOfferTender = (key: string | null) => {
+    const due = toDisplayUnit(Math.max(0, remaining));
+    const amount = due > 0 ? String(due) : '';
+    setPaymentsTouched(false);
+    setWalletAmount(key === 'wallet' ? amount : '');
+    setPayments((rows) =>
+      rows.map((row) => ({
+        ...row,
+        amount: key !== null && paymentTenderKey(row) === key ? amount : '',
+      })),
+    );
+    const index = payments.findIndex((row) => paymentTenderKey(row) === key);
+    setAmountTarget(
+      key === 'wallet' ? { kind: 'wallet' } : index >= 0 ? { kind: 'payment', index } : null,
+    );
+  };
+  const walletRow =
+    Boolean(loyaltySettings?.loyalty_enabled && customer) &&
+    (!offerTender.selected || offerTender.selected === 'wallet');
+  const chosenOfferTender = (): OfferTender | null => {
+    const key = offerTender.selected;
+    if (!key) return null;
+    if (key === 'wallet') return { key, label: t('methodWallet'), method: 'wallet' };
+    const row = payments.find((payment) => paymentTenderKey(payment) === key);
+    if (!row) return null;
+    return row.payment_method_id === undefined
+      ? { key, label: paymentLabel(row), method: row.method }
+      : {
+          key,
+          label: paymentLabel(row),
+          method: 'custom',
+          payment_method_id: row.payment_method_id,
+        };
+  };
+
   const updatePaymentTransactionId = (idx: number, value: string) => {
     setPayments((current) =>
       current.map((payment, index) =>
@@ -447,8 +517,16 @@ export default function PrepaidCheckoutModal({
   const cashIndex = payments.findIndex(
     (payment) => payment.method === 'cash' && payment.payment_method_id === undefined,
   );
+  const tenderIndex = offerTender.selected
+    ? payments.findIndex((payment) => paymentTenderKey(payment) === offerTender.selected)
+    : cashIndex;
   const padTarget: AmountTarget =
-    amountTarget ?? (cashIndex >= 0 ? { kind: 'payment', index: cashIndex } : null);
+    amountTarget ??
+    (offerTender.selected === 'wallet'
+      ? { kind: 'wallet' }
+      : tenderIndex >= 0
+        ? { kind: 'payment', index: tenderIndex }
+        : null);
 
   const activeAmountValue =
     padTarget?.kind === 'payment'
@@ -626,7 +704,13 @@ export default function PrepaidCheckoutModal({
           }
         : null;
 
-    onConfirm(splitLines, walletAmt, finalDiscount, tax?.order_total_before_manual_minor ?? null);
+    onConfirm(
+      splitLines,
+      walletAmt,
+      finalDiscount,
+      tax?.order_total_before_manual_minor ?? null,
+      chosenOfferTender(),
+    );
   };
 
   const modalRef = useRef<HTMLDivElement>(null);
@@ -996,9 +1080,13 @@ export default function PrepaidCheckoutModal({
   );
   const paymentRows = (
     <>
+      {offerTender.picker(selectOfferTender)}
       {/* Every method has one compact amount row; clicking its label fills the unallocated balance. */}
       <div className="space-y-2">
         {payments.map((payment, idx) => {
+          if (offerTender.selected && paymentTenderKey(payment) !== offerTender.selected) {
+            return null;
+          }
           const builtIn = PAYMENT_METHODS.find(
             (method) => method.key === payment.method && payment.payment_method_id === undefined,
           );
@@ -1079,7 +1167,7 @@ export default function PrepaidCheckoutModal({
   const walletBlock = (
     <>
       {/* Loyalty Wallet Section */}
-      {loyaltySettings?.loyalty_enabled && customer && walletBalance !== null && (
+      {walletRow && walletBalance !== null && (
         <div className="space-y-1">
           <div className="flex min-h-12">
             <button

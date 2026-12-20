@@ -245,6 +245,8 @@ export interface Order {
     manual_offer_ids?: string[];
     suppressed_offer_ids?: string[];
     coupon_codes?: string[];
+    /** The tender the order is priced for by payment-method offers, or null. */
+    payment_method?: string | null;
   } | null;
 }
 

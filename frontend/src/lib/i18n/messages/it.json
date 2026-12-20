@@ -815,7 +815,20 @@
     "perfByHour": "Sconto per ora del giorno",
     "perfEmpty": "Nessuna vendita con offerte in questo periodo.",
     "perfLoadFailed": "Impossibile caricare il rendimento delle offerte",
-    "perfRetention": "Questi dati comprendono solo le vendite che questo negozio conserva ancora. Un negozio che cancella le vendite alla chiusura della giornata o del turno vede solo oggi."
+    "perfRetention": "Questi dati comprendono solo le vendite che questo negozio conserva ancora. Un negozio che cancella le vendite alla chiusura della giornata o del turno vede solo oggi.",
+    "tenderTitle": "Offerte per metodo di pagamento",
+    "tenderOfferLine": "{name}: paga con {methods}",
+    "tenderAny": "Qualsiasi metodo",
+    "tenderPrepaidNote": "L'importo dovuto viene confermato dopo l'invio dell'ordine.",
+    "tenderConfirmTitle": "Incassa con {method}",
+    "tenderAmountDue": "Importo dovuto con {method}",
+    "tenderTake": "Incassa {amount} con {method}",
+    "tenderMismatch": "Questo conto è calcolato per il pagamento con {method}. Incassalo con {method} o scegli prima un altro metodo.",
+    "tenderPartial": "Incassa l'intero importo con {method} per mantenere l'offerta.",
+    "tenderChangeFailed": "Impossibile cambiare il metodo di pagamento",
+    "tenderOffersOff": "Le offerte sono disattivate",
+    "tenderSplitCheck": "Scegli il metodo di pagamento prima di dividere il conto",
+    "tenderAfterPayment": "Il metodo di pagamento non può cambiare dopo un pagamento"
   },
   "orders": {
     "active": "Attivo",

@@ -73,6 +73,8 @@ import { manualItemDiscounts } from '@/lib/cart-offers';
 import { isManualDiscountBlocked, manualDiscountAllowed } from '@/lib/offer-selections';
 import { useOffersStore } from '@/store/offers';
 import { useManagerApprovers } from '@/hooks/useManagerApprovers';
+import { useBillOfferTender } from '@/components/offers/pos/OfferTender';
+import { tenderKey as offerTenderKey } from '@/lib/offer-tender';
 
 interface Props {
   bill: Bill;
@@ -677,6 +679,46 @@ export default function PaymentModal({
     return builtIn ? t(BUILT_IN_PAYMENT_KEYS[builtIn.key]) : custom?.name || tCommon('unknown');
   };
 
+  const paymentTenderKey = (payment: Payment) => {
+    if (payment.payment_method_id === undefined) return payment.method;
+    const custom = customMethods.find((method) => method.id === payment.payment_method_id);
+    return custom ? offerTenderKey(custom.name) : '';
+  };
+  const walletTenderAvailable = Boolean(
+    loyaltySettings?.loyalty_enabled && effectiveCustomerId && walletBalance !== null,
+  );
+  const offerTender = useBillOfferTender({
+    bill,
+    tenders: [
+      ...payments.map((payment) => ({
+        key: paymentTenderKey(payment),
+        label: tenderLabel(payment),
+      })),
+      ...(walletTenderAvailable ? [{ key: 'wallet', label: t('methodWallet') }] : []),
+    ],
+    onBillUpdate,
+    onPriced: (key, priced) => {
+      const due = toDisplayUnit(Math.max(0, Number(priced.balance) || 0));
+      const amount = due > 0 ? String(due) : '';
+      setPaymentsTouched(false);
+      setAppliedEqualShare(null);
+      setShowEqualShare(false);
+      setWalletAmount(key === 'wallet' ? amount : '');
+      setPayments((rows) =>
+        rows.map((row) => ({
+          ...row,
+          amount: key !== null && paymentTenderKey(row) === key ? amount : '',
+        })),
+      );
+      const index = payments.findIndex((row) => paymentTenderKey(row) === key);
+      setAmountTarget(
+        key === 'wallet' ? { kind: 'wallet' } : index >= 0 ? { kind: 'payment', index } : null,
+      );
+    },
+  });
+  const walletRow =
+    walletTenderAvailable && (!offerTender.selected || offerTender.selected === 'wallet');
+
   const applyEqualShare = (index: number) => {
     const shareMinor = equalShareShares[0];
     if (processing || attemptLocked || shareMinor === undefined || tenderHasConflict(index)) return;
@@ -789,8 +831,16 @@ export default function PaymentModal({
   const cashIndex = payments.findIndex(
     (payment) => payment.method === 'cash' && payment.payment_method_id === undefined,
   );
+  const tenderIndex = offerTender.selected
+    ? payments.findIndex((payment) => paymentTenderKey(payment) === offerTender.selected)
+    : cashIndex;
   const padTarget: AmountTarget =
-    amountTarget ?? (cashIndex >= 0 ? { kind: 'payment', index: cashIndex } : null);
+    amountTarget ??
+    (offerTender.selected === 'wallet'
+      ? { kind: 'wallet' }
+      : tenderIndex >= 0
+        ? { kind: 'payment', index: tenderIndex }
+        : null);
 
   const activeAmountValue =
     padTarget?.kind === 'payment'
@@ -1107,7 +1157,7 @@ export default function PaymentModal({
       key: createPaymentIdempotencyKey(),
       operationId: createOperationReference(),
       zeroBalance,
-      lines: zeroBalance ? [{ method: 'cash', amount: null }] : splitLines,
+      lines: zeroBalance ? [{ method: offerTender.selected ?? 'cash', amount: null }] : splitLines,
       customerId: effectiveCustomerId,
     };
   };
@@ -1280,8 +1330,11 @@ export default function PaymentModal({
       if (failure.displayCode === 'card_transaction_id_required') {
         setCardTransactionIdRequired(true);
       }
+      const tenderFailure =
+        failure.outcome === 'applied' ? null : offerTender.paymentFailure(payload);
       const reasonMessage =
-        failure.outcome === 'applied'
+        tenderFailure ??
+        (failure.outcome === 'applied'
           ? t('paymentCompletionApplied')
           : failure.reasonCode === 'payment.invalid'
             ? failure.displayCode
@@ -1289,7 +1342,7 @@ export default function PaymentModal({
               : t('paymentValidationRejected')
             : knownNotApplied
               ? t('operationNotSaved')
-              : t('operationOutcomeUnknown');
+              : t('operationOutcomeUnknown'));
       const setFailure = (outcome: 'not_applied' | 'applied' | 'unknown') => {
         setPaymentOutcomeUnknown(outcome !== 'not_applied');
         setRequestFailure({
@@ -1462,6 +1515,10 @@ export default function PaymentModal({
       toMinorUnits(walletAmt);
     if (nonCashTotalMinor > remainingMinor) {
       toast.error(t('paymentAboveBalance'));
+      return;
+    }
+    if (offerTender.selected && totalPaymentMinor < remainingMinor) {
+      toast.error(offerTender.partialMessage());
       return;
     }
     // A short tender is a deliberate choice: the backend records what was
@@ -1961,8 +2018,9 @@ export default function PaymentModal({
           </div>
 
           <div className="space-y-4">
+            {!justPaid && offerTender.renderPicker(processing || attemptLocked)}
             {/* Equal-share shortcut: divides the remaining balance by payer count */}
-            {remainingMinor > 0 && !justPaid && (
+            {remainingMinor > 0 && !justPaid && !offerTender.selected && (
               <div className="rounded-xl border border-border overflow-hidden">
                 <button
                   type="button"
@@ -2090,6 +2148,9 @@ export default function PaymentModal({
 
             <div className="space-y-2">
               {payments.map((payment, idx) => {
+                if (offerTender.selected && paymentTenderKey(payment) !== offerTender.selected) {
+                  return null;
+                }
                 const builtIn = PAYMENT_METHODS.find(
                   (method) =>
                     method.key === payment.method && payment.payment_method_id === undefined,
@@ -2226,7 +2287,7 @@ export default function PaymentModal({
             )}
 
             {/* Loyalty Wallet Section */}
-            {loyaltySettings?.loyalty_enabled && effectiveCustomerId && walletBalance !== null && (
+            {walletRow && walletBalance !== null && (
               <div className="space-y-1">
                 <div className="flex min-h-12">
                   <button

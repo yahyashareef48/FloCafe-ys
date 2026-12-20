@@ -815,7 +815,20 @@
     "perfByHour": "Diskwento ayon sa oras ng araw",
     "perfEmpty": "Walang benta na may alok sa panahong ito.",
     "perfLoadFailed": "Hindi ma-load ang pagganap ng mga alok",
-    "perfRetention": "Saklaw lang ng mga bilang na ito ang mga benta na itinatago pa ng tindahang ito. Ang tindahang nagbubura ng benta sa pagsasara ng araw o shift ay makakakita lang ng araw na ito."
+    "perfRetention": "Saklaw lang ng mga bilang na ito ang mga benta na itinatago pa ng tindahang ito. Ang tindahang nagbubura ng benta sa pagsasara ng araw o shift ay makakakita lang ng araw na ito.",
+    "tenderTitle": "Mga alok ayon sa paraan ng bayad",
+    "tenderOfferLine": "{name}: magbayad gamit ang {methods}",
+    "tenderAny": "Kahit anong paraan",
+    "tenderPrepaidNote": "Kukumpirmahin ang babayaran pagkatapos mailagay ang order.",
+    "tenderConfirmTitle": "Tumanggap ng bayad gamit ang {method}",
+    "tenderAmountDue": "Babayaran gamit ang {method}",
+    "tenderTake": "Tanggapin ang {amount} gamit ang {method}",
+    "tenderMismatch": "Ang bill na ito ay may presyo para sa bayad gamit ang {method}. Tanggapin ito gamit ang {method}, o pumili muna ng ibang paraan.",
+    "tenderPartial": "Tanggapin ang buong halaga gamit ang {method} para manatili ang alok.",
+    "tenderChangeFailed": "Hindi mapalitan ang paraan ng bayad",
+    "tenderOffersOff": "Naka-off ang mga alok",
+    "tenderSplitCheck": "Pumili ng paraan ng bayad bago hatiin ang bill",
+    "tenderAfterPayment": "Hindi na mapapalitan ang paraan ng bayad kapag may natanggap nang bayad"
   },
   "orders": {
     "active": "Aktibo",

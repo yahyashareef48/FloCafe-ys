@@ -815,7 +815,20 @@
     "perfByHour": "各時段折扣",
     "perfEmpty": "此期間沒有優惠銷售。",
     "perfLoadFailed": "無法載入優惠成效",
-    "perfRetention": "這些數字只包含本店仍保留的銷售。在日結或交班時清除銷售的商店只能看到今天。"
+    "perfRetention": "這些數字只包含本店仍保留的銷售。在日結或交班時清除銷售的商店只能看到今天。",
+    "tenderTitle": "付款方式優惠",
+    "tenderOfferLine": "{name}：使用{methods}付款",
+    "tenderAny": "任何方式",
+    "tenderPrepaidNote": "應付金額會在下單後確認。",
+    "tenderConfirmTitle": "以{method}收款",
+    "tenderAmountDue": "以{method}應付金額",
+    "tenderTake": "以{method}收取{amount}",
+    "tenderMismatch": "此帳單以{method}付款計價。請以{method}收款，或先選擇其他方式。",
+    "tenderPartial": "請以{method}收取全額以保留優惠。",
+    "tenderChangeFailed": "無法變更付款方式",
+    "tenderOffersOff": "優惠已關閉",
+    "tenderSplitCheck": "請在拆分帳單前選擇付款方式",
+    "tenderAfterPayment": "收款後無法變更付款方式"
   },
   "orders": {
     "active": "進行中",

@@ -815,7 +815,20 @@
     "perfByHour": "Korting per uur van de dag",
     "perfEmpty": "Geen verkopen met aanbiedingen in deze periode.",
     "perfLoadFailed": "Kan prestaties van aanbiedingen niet laden",
-    "perfRetention": "Deze cijfers bevatten alleen de verkopen die deze winkel nog bewaart. Een winkel die zijn verkopen wist bij het afsluiten van de dag of dienst, ziet alleen vandaag."
+    "perfRetention": "Deze cijfers bevatten alleen de verkopen die deze winkel nog bewaart. Een winkel die zijn verkopen wist bij het afsluiten van de dag of dienst, ziet alleen vandaag.",
+    "tenderTitle": "Aanbiedingen per betaalmethode",
+    "tenderOfferLine": "{name}: betaal met {methods}",
+    "tenderAny": "Elke methode",
+    "tenderPrepaidNote": "Het te betalen bedrag wordt bevestigd nadat de bestelling is geplaatst.",
+    "tenderConfirmTitle": "Betaling met {method} aannemen",
+    "tenderAmountDue": "Te betalen met {method}",
+    "tenderTake": "{amount} met {method} afrekenen",
+    "tenderMismatch": "Deze rekening is geprijsd voor betaling met {method}. Reken af met {method} of kies eerst een andere methode.",
+    "tenderPartial": "Reken het hele bedrag af met {method} om de aanbieding te houden.",
+    "tenderChangeFailed": "De betaalmethode kon niet worden gewijzigd",
+    "tenderOffersOff": "Aanbiedingen staan uit",
+    "tenderSplitCheck": "Kies de betaalmethode voordat je de rekening splitst",
+    "tenderAfterPayment": "De betaalmethode kan niet meer wijzigen na een betaling"
   },
   "orders": {
     "active": "Actief",

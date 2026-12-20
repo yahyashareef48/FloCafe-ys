@@ -815,7 +815,20 @@
     "perfByHour": "Diskon per jam",
     "perfEmpty": "Tidak ada penjualan promo pada periode ini.",
     "perfLoadFailed": "Tidak dapat memuat performa promo",
-    "perfRetention": "Angka ini hanya mencakup penjualan yang masih disimpan toko ini. Toko yang menghapus penjualan saat tutup hari atau shift hanya melihat hari ini."
+    "perfRetention": "Angka ini hanya mencakup penjualan yang masih disimpan toko ini. Toko yang menghapus penjualan saat tutup hari atau shift hanya melihat hari ini.",
+    "tenderTitle": "Promo metode pembayaran",
+    "tenderOfferLine": "{name}: bayar dengan {methods}",
+    "tenderAny": "Metode apa saja",
+    "tenderPrepaidNote": "Jumlah tagihan dikonfirmasi setelah pesanan dibuat.",
+    "tenderConfirmTitle": "Terima pembayaran dengan {method}",
+    "tenderAmountDue": "Tagihan dengan {method}",
+    "tenderTake": "Terima {amount} dengan {method}",
+    "tenderMismatch": "Tagihan ini dihitung untuk pembayaran dengan {method}. Terima dengan {method}, atau pilih metode lain dulu.",
+    "tenderPartial": "Terima seluruh jumlah dengan {method} agar promo tetap berlaku.",
+    "tenderChangeFailed": "Metode pembayaran tidak dapat diubah",
+    "tenderOffersOff": "Promo dimatikan",
+    "tenderSplitCheck": "Pilih metode pembayaran sebelum membagi tagihan",
+    "tenderAfterPayment": "Metode pembayaran tidak bisa diubah setelah ada pembayaran"
   },
   "orders": {
     "active": "Aktif",

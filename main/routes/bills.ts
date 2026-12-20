@@ -3005,7 +3005,7 @@ function offerTenderMismatch(offerMethod: string): Error {
       'payment_method_unavailable',
       409,
     ),
-    { code: 'offer_payment_method_mismatch' },
+    { code: 'offer_payment_method_mismatch', offerPaymentMethod: offerMethod },
   );
 }
 
@@ -3874,7 +3874,7 @@ function applyPaymentBatch(
           'payment_method_unavailable',
           409,
         ),
-        { code: 'offer_payment_partial' },
+        { code: 'offer_payment_partial', offerPaymentMethod: offerMethod },
       );
     }
   }
@@ -4256,6 +4256,7 @@ router.post(
               code: error.code,
               undeliveredCount: error.undeliveredCount,
               undeliveredItems: error.undeliveredItems,
+              offer_payment_method: error.offerPaymentMethod,
             }
           : {}),
       });
@@ -4517,6 +4518,7 @@ router.post(
               code: error.code,
               undeliveredCount: error.undeliveredCount,
               undeliveredItems: error.undeliveredItems,
+              offer_payment_method: error.offerPaymentMethod,
             }
           : {}),
       });

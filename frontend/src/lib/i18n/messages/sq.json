@@ -815,7 +815,20 @@
     "perfByHour": "Zbritja sipas orës së ditës",
     "perfEmpty": "Nuk ka shitje me oferta në këtë periudhë.",
     "perfLoadFailed": "Performanca e ofertave nuk u ngarkua dot",
-    "perfRetention": "Këto shifra përfshijnë vetëm shitjet që ky dyqan i ruan ende. Një dyqan që i fshin shitjet në mbyllje të ditës ose të turnit sheh vetëm sot."
+    "perfRetention": "Këto shifra përfshijnë vetëm shitjet që ky dyqan i ruan ende. Një dyqan që i fshin shitjet në mbyllje të ditës ose të turnit sheh vetëm sot.",
+    "tenderTitle": "Oferta sipas mënyrës së pagesës",
+    "tenderOfferLine": "{name}: paguaj me {methods}",
+    "tenderAny": "Çdo mënyrë",
+    "tenderPrepaidNote": "Shuma për t'u paguar konfirmohet pasi të bëhet porosia.",
+    "tenderConfirmTitle": "Merr pagesën me {method}",
+    "tenderAmountDue": "Për t'u paguar me {method}",
+    "tenderTake": "Merr {amount} me {method}",
+    "tenderMismatch": "Kjo faturë ka çmim për pagesë me {method}. Merre me {method}, ose zgjidh fillimisht një mënyrë tjetër.",
+    "tenderPartial": "Merr të gjithë shumën me {method} për të mbajtur ofertën.",
+    "tenderChangeFailed": "Mënyra e pagesës nuk u ndryshua dot",
+    "tenderOffersOff": "Ofertat janë të fikura",
+    "tenderSplitCheck": "Zgjidh mënyrën e pagesës para se të ndash faturën",
+    "tenderAfterPayment": "Mënyra e pagesës nuk mund të ndryshojë pasi është marrë një pagesë"
   },
   "orders": {
     "active": "Aktive",

@@ -815,7 +815,20 @@
     "perfByHour": "Giảm giá theo giờ trong ngày",
     "perfEmpty": "Không có doanh thu ưu đãi trong khoảng thời gian này.",
     "perfLoadFailed": "Không thể tải hiệu quả ưu đãi",
-    "perfRetention": "Số liệu này chỉ gồm doanh thu mà cửa hàng vẫn còn lưu. Cửa hàng xóa doanh thu khi đóng ngày hoặc đóng ca chỉ thấy hôm nay."
+    "perfRetention": "Số liệu này chỉ gồm doanh thu mà cửa hàng vẫn còn lưu. Cửa hàng xóa doanh thu khi đóng ngày hoặc đóng ca chỉ thấy hôm nay.",
+    "tenderTitle": "Ưu đãi theo phương thức thanh toán",
+    "tenderOfferLine": "{name}: thanh toán bằng {methods}",
+    "tenderAny": "Phương thức bất kỳ",
+    "tenderPrepaidNote": "Số tiền phải trả được xác nhận sau khi đặt đơn.",
+    "tenderConfirmTitle": "Nhận thanh toán bằng {method}",
+    "tenderAmountDue": "Số tiền phải trả bằng {method}",
+    "tenderTake": "Nhận {amount} bằng {method}",
+    "tenderMismatch": "Hóa đơn này được tính giá cho thanh toán bằng {method}. Hãy nhận bằng {method}, hoặc chọn phương thức khác trước.",
+    "tenderPartial": "Nhận toàn bộ số tiền bằng {method} để giữ ưu đãi.",
+    "tenderChangeFailed": "Không thể đổi phương thức thanh toán",
+    "tenderOffersOff": "Ưu đãi đang tắt",
+    "tenderSplitCheck": "Chọn phương thức thanh toán trước khi tách hóa đơn",
+    "tenderAfterPayment": "Không thể đổi phương thức thanh toán sau khi đã nhận thanh toán"
   },
   "orders": {
     "active": "Đang hoạt động",

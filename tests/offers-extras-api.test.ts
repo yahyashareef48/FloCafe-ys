@@ -735,6 +735,7 @@ async function paymentMethodOffers(ctx: Ctx) {
   const cash = await call('POST', `/api/bills/${billId}/payment`, { method: 'cash', amount: null });
   assert.equal(cash.status, 409, JSON.stringify(cash.data));
   assert.equal(cash.data.code, 'offer_payment_method_mismatch');
+  assert.equal(cash.data.offer_payment_method, 'card', 'the refusal names the tender to take');
   const mixed = await call('POST', `/api/bills/${billId}/payments`, {
     payments: [
       { method: 'card', amount: 100, transaction_id: 'T-MIXED-1' },
@@ -750,6 +751,7 @@ async function paymentMethodOffers(ctx: Ctx) {
   });
   assert.equal(partial.status, 409, JSON.stringify(partial.data));
   assert.equal(partial.data.code, 'offer_payment_partial');
+  assert.equal(partial.data.offer_payment_method, 'card');
   assert.equal(
     Number(db.prepare('SELECT paid_amount FROM bills WHERE id = ?').get(billId).paid_amount || 0),
     0,

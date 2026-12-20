@@ -815,7 +815,20 @@
     "perfByHour": "Günün saatine göre indirim",
     "perfEmpty": "Bu dönemde kampanyalı satış yok.",
     "perfLoadFailed": "Kampanya performansı yüklenemedi",
-    "perfRetention": "Bu rakamlar yalnızca bu mağazanın hâlâ sakladığı satışları kapsar. Gün veya vardiya kapanışında satışlarını silen bir mağaza yalnızca bugünü görür."
+    "perfRetention": "Bu rakamlar yalnızca bu mağazanın hâlâ sakladığı satışları kapsar. Gün veya vardiya kapanışında satışlarını silen bir mağaza yalnızca bugünü görür.",
+    "tenderTitle": "Ödeme yöntemi teklifleri",
+    "tenderOfferLine": "{name}: {methods} ile öde",
+    "tenderAny": "Herhangi bir yöntem",
+    "tenderPrepaidNote": "Ödenecek tutar sipariş verildikten sonra onaylanır.",
+    "tenderConfirmTitle": "{method} ile ödeme al",
+    "tenderAmountDue": "{method} ile ödenecek tutar",
+    "tenderTake": "{method} ile {amount} al",
+    "tenderMismatch": "Bu hesap {method} ile ödeme için fiyatlandı. {method} ile alın veya önce başka bir yöntem seçin.",
+    "tenderPartial": "Teklifin geçerli kalması için tüm tutarı {method} ile alın.",
+    "tenderChangeFailed": "Ödeme yöntemi değiştirilemedi",
+    "tenderOffersOff": "Teklifler kapalı",
+    "tenderSplitCheck": "Hesabı bölmeden önce ödeme yöntemini seçin",
+    "tenderAfterPayment": "Ödeme alındıktan sonra ödeme yöntemi değiştirilemez"
   },
   "orders": {
     "active": "Aktif",

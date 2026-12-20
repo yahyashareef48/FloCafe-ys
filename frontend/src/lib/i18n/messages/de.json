@@ -815,7 +815,20 @@
     "perfByHour": "Rabatt nach Tageszeit",
     "perfEmpty": "Keine Angebotsverkäufe in diesem Zeitraum.",
     "perfLoadFailed": "Angebotsauswertung konnte nicht geladen werden",
-    "perfRetention": "Diese Zahlen umfassen nur die Verkäufe, die dieses Geschäft noch speichert. Ein Geschäft, das seine Verkäufe beim Tages- oder Schichtabschluss löscht, sieht nur heute."
+    "perfRetention": "Diese Zahlen umfassen nur die Verkäufe, die dieses Geschäft noch speichert. Ein Geschäft, das seine Verkäufe beim Tages- oder Schichtabschluss löscht, sieht nur heute.",
+    "tenderTitle": "Angebote nach Zahlungsart",
+    "tenderOfferLine": "{name}: zahlbar mit {methods}",
+    "tenderAny": "Beliebige Zahlungsart",
+    "tenderPrepaidNote": "Der fällige Betrag wird nach dem Aufgeben der Bestellung bestätigt.",
+    "tenderConfirmTitle": "Zahlung mit {method} annehmen",
+    "tenderAmountDue": "Fällig mit {method}",
+    "tenderTake": "{amount} mit {method} kassieren",
+    "tenderMismatch": "Diese Rechnung ist für Zahlung mit {method} berechnet. Kassieren Sie mit {method} oder wählen Sie zuerst eine andere Zahlungsart.",
+    "tenderPartial": "Kassieren Sie den ganzen Betrag mit {method}, damit das Angebot bleibt.",
+    "tenderChangeFailed": "Die Zahlungsart konnte nicht geändert werden",
+    "tenderOffersOff": "Angebote sind ausgeschaltet",
+    "tenderSplitCheck": "Wählen Sie die Zahlungsart, bevor Sie die Rechnung teilen",
+    "tenderAfterPayment": "Nach einer Zahlung kann die Zahlungsart nicht mehr geändert werden"
   },
   "orders": {
     "active": "Aktiv",

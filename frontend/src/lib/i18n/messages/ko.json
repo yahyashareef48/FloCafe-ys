@@ -815,7 +815,20 @@
     "perfByHour": "시간대별 할인",
     "perfEmpty": "이 기간에 오퍼 매출이 없습니다.",
     "perfLoadFailed": "오퍼 성과를 불러올 수 없습니다",
-    "perfRetention": "이 수치는 이 매장에 아직 보관된 매출만 포함합니다. 일 마감이나 교대 마감 시 매출을 지우는 매장은 오늘 데이터만 볼 수 있습니다."
+    "perfRetention": "이 수치는 이 매장에 아직 보관된 매출만 포함합니다. 일 마감이나 교대 마감 시 매출을 지우는 매장은 오늘 데이터만 볼 수 있습니다.",
+    "tenderTitle": "결제 수단 혜택",
+    "tenderOfferLine": "{name}: {methods}(으)로 결제",
+    "tenderAny": "모든 수단",
+    "tenderPrepaidNote": "결제할 금액은 주문 후 확정됩니다.",
+    "tenderConfirmTitle": "{method}(으)로 결제 받기",
+    "tenderAmountDue": "{method} 결제 금액",
+    "tenderTake": "{method}(으)로 {amount} 받기",
+    "tenderMismatch": "이 계산서는 {method} 결제 기준으로 가격이 정해졌습니다. {method}(으)로 받거나 먼저 다른 수단을 선택하세요.",
+    "tenderPartial": "혜택을 유지하려면 전액을 {method}(으)로 받으세요.",
+    "tenderChangeFailed": "결제 수단을 변경하지 못했습니다",
+    "tenderOffersOff": "혜택이 꺼져 있습니다",
+    "tenderSplitCheck": "계산서를 나누기 전에 결제 수단을 선택하세요",
+    "tenderAfterPayment": "결제를 받은 후에는 결제 수단을 변경할 수 없습니다"
   },
   "orders": {
     "active": "진행 중",

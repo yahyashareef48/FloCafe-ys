@@ -815,7 +815,20 @@
     "perfByHour": "Descuento por hora del día",
     "perfEmpty": "No hay ventas con ofertas en este período.",
     "perfLoadFailed": "No se pudo cargar el rendimiento de las ofertas",
-    "perfRetention": "Estas cifras solo incluyen las ventas que esta tienda aún conserva. Una tienda que borra sus ventas al cerrar el día o el turno solo ve el día de hoy."
+    "perfRetention": "Estas cifras solo incluyen las ventas que esta tienda aún conserva. Una tienda que borra sus ventas al cerrar el día o el turno solo ve el día de hoy.",
+    "tenderTitle": "Ofertas por forma de pago",
+    "tenderOfferLine": "{name}: paga con {methods}",
+    "tenderAny": "Cualquier forma",
+    "tenderPrepaidNote": "El importe a pagar se confirma después de hacer el pedido.",
+    "tenderConfirmTitle": "Cobrar con {method}",
+    "tenderAmountDue": "Importe a pagar con {method}",
+    "tenderTake": "Cobrar {amount} con {method}",
+    "tenderMismatch": "Esta cuenta tiene precio para pago con {method}. Cóbrala con {method} o elige primero otra forma de pago.",
+    "tenderPartial": "Cobra el importe completo con {method} para mantener la oferta.",
+    "tenderChangeFailed": "No se pudo cambiar la forma de pago",
+    "tenderOffersOff": "Las ofertas están desactivadas",
+    "tenderSplitCheck": "Elige la forma de pago antes de dividir la cuenta",
+    "tenderAfterPayment": "La forma de pago no puede cambiar después de cobrar un pago"
   },
   "orders": {
     "active": "Activos",

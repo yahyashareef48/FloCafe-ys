@@ -815,7 +815,20 @@
     "perfByHour": "時間帯別の割引",
     "perfEmpty": "この期間にオファーの売上はありません。",
     "perfLoadFailed": "オファーの実績を読み込めませんでした",
-    "perfRetention": "この数値には、この店舗が保持している売上のみが含まれます。日次または勤務の締めで売上を消去する店舗では、今日の分のみ表示されます。"
+    "perfRetention": "この数値には、この店舗が保持している売上のみが含まれます。日次または勤務の締めで売上を消去する店舗では、今日の分のみ表示されます。",
+    "tenderTitle": "支払い方法の特典",
+    "tenderOfferLine": "{name}：{methods}で支払い",
+    "tenderAny": "どの方法でも",
+    "tenderPrepaidNote": "支払額は注文の確定後に確認されます。",
+    "tenderConfirmTitle": "{method}で支払いを受ける",
+    "tenderAmountDue": "{method}での支払額",
+    "tenderTake": "{method}で{amount}を受け取る",
+    "tenderMismatch": "この会計は{method}での支払い価格です。{method}で受け取るか、先に別の方法を選んでください。",
+    "tenderPartial": "特典を適用するには全額を{method}で受け取ってください。",
+    "tenderChangeFailed": "支払い方法を変更できませんでした",
+    "tenderOffersOff": "特典はオフです",
+    "tenderSplitCheck": "会計を分ける前に支払い方法を選んでください",
+    "tenderAfterPayment": "支払いを受けた後は支払い方法を変更できません"
   },
   "orders": {
     "active": "有効",

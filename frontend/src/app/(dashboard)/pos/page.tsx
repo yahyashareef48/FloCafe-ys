@@ -5,7 +5,7 @@ import api from '@/lib/api';
 import { useAuthStore } from '@/store/auth';
 import { useCartStore } from '@/store/cart';
 import { useHeldOrdersStore } from '@/store/held-orders';
-import { storeLocalNow, useOffersStore } from '@/store/offers';
+import { selectLiveOffers, storeLocalNow, useOffersStore } from '@/store/offers';
 import { useCartOffers } from '@/hooks/useCartOffers';
 import {
   offersChangedQuote,
@@ -93,6 +93,8 @@ import {
   type AppendAttempt,
   type AppendAttemptStorage,
 } from '@/lib/append-attempt';
+import { useOfferTenderConfirm } from '@/components/offers/pos/OfferTenderConfirm';
+import type { OfferTender } from '@/lib/offer-tender';
 import {
   PREPAID_ATTEMPT_STORAGE_KEY,
   OrderAttemptStorageError,
@@ -383,6 +385,7 @@ export default function POSPage() {
           }),
         }
       : {};
+  const offerTenderStep = useOfferTenderConfirm();
   // A prepaid sale keeps its codes until it completes, so a retry still matches its stored attempt.
   const notifyOffersChanged = (data: unknown, { keepCodes = false } = {}) => {
     for (const { code, reasonKey } of rejectedCouponNotices(data)) {
@@ -1644,6 +1647,7 @@ export default function POSPage() {
     walletAmount: number,
     discount: PrepaidDiscount | null,
     expectedTotalMinor: number | null,
+    offerTender: OfferTender | null = null,
   ) => {
     const isPrepaidCheckout = shouldTakePaymentNow;
     setShowPrepaidCheckout(false);
@@ -1920,7 +1924,38 @@ export default function POSPage() {
         billData = generatedBill;
       }
       if (!billData) throw new Error('Bill result unavailable');
-      const bill = billData.bill;
+      let bill = billData.bill;
+      if (offerTender && !savedPaymentRequest) {
+        failureOperation = 'payment.create';
+        failureStage = 'tender';
+        const priced = await offerTenderStep.confirmTender(bill, offerTender, paymentLines);
+        if (!priced) {
+          // The order and its bill exist and nothing was charged; checkout again reuses them.
+          savePrepaidAttempt({
+            ...attempt,
+            order,
+            bill,
+            paymentFingerprint: '',
+            paymentIdempotencyKey: newIdempotencyKey(),
+          });
+          reportOrderFailure({
+            code: 'payment.not_started',
+            title: t('orderPlaced', { number: order.order_number }),
+            message: t('orderCreatedPaymentNotStarted'),
+            nextStep: t('openOrdersToPay'),
+            detail: 'The bill was not priced for the chosen tender, so no payment was taken',
+            status: null,
+            operation: 'payment.create',
+            stage: 'tender',
+            outcome: 'not_applied',
+            reasonCode: 'payment.not_started',
+            correlationId: operationId,
+          });
+          return;
+        }
+        bill = priced.bill;
+        paymentLines = priced.lines;
+      }
       const paymentRequest = savedPaymentRequest || {
         payments: paymentLines,
         customer_id: bill.customer_id ?? order.customer_id ?? null,
@@ -2987,6 +3022,7 @@ export default function POSPage() {
           discountCommitted={Boolean(prepaidModalAttempt?.bill)}
           offers={cartOffers}
           offersChangedTotal={offersChangedTotal}
+          liveOffers={selectLiveOffers({ active: offersActive })}
           onClose={() => {
             setShowPrepaidCheckout(false);
             setOffersChangedTotal(null);
@@ -2994,6 +3030,7 @@ export default function POSPage() {
           onConfirm={handlePrepaidCheckout}
         />
       )}
+      {offerTenderStep.dialog}
 
       <KeyboardShortcutsModal
         open={showKeyboardShortcutsModal}

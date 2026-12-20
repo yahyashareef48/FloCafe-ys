@@ -815,7 +815,20 @@
     "perfByHour": "Remise par heure de la journée",
     "perfEmpty": "Aucune vente avec offre sur cette période.",
     "perfLoadFailed": "Impossible de charger les performances des offres",
-    "perfRetention": "Ces chiffres ne couvrent que les ventes que ce magasin conserve encore. Un magasin qui efface ses ventes à la clôture de la journée ou du service ne voit que la journée en cours."
+    "perfRetention": "Ces chiffres ne couvrent que les ventes que ce magasin conserve encore. Un magasin qui efface ses ventes à la clôture de la journée ou du service ne voit que la journée en cours.",
+    "tenderTitle": "Offres selon le moyen de paiement",
+    "tenderOfferLine": "{name} : payer par {methods}",
+    "tenderAny": "N'importe quel moyen",
+    "tenderPrepaidNote": "Le montant dû est confirmé après la prise de commande.",
+    "tenderConfirmTitle": "Encaisser par {method}",
+    "tenderAmountDue": "Montant dû par {method}",
+    "tenderTake": "Encaisser {amount} par {method}",
+    "tenderMismatch": "Cette addition est calculée pour un paiement par {method}. Encaissez-la par {method} ou choisissez d'abord un autre moyen.",
+    "tenderPartial": "Encaissez le montant total par {method} pour garder l'offre.",
+    "tenderChangeFailed": "Impossible de changer le moyen de paiement",
+    "tenderOffersOff": "Les offres sont désactivées",
+    "tenderSplitCheck": "Choisissez le moyen de paiement avant de partager l'addition",
+    "tenderAfterPayment": "Le moyen de paiement ne peut plus changer après un paiement"
   },
   "orders": {
     "active": "Actives",
