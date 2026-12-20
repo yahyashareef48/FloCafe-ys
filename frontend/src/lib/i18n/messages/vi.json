@@ -707,6 +707,7 @@
     "minSpend": "Chi tiêu tối thiểu",
     "maxDiscount": "Giảm tối đa",
     "maxTimes": "Số lần tối đa mỗi đơn",
+    "maxPerDay": "Số lần tối đa mỗi ngày",
     "charges": "Phí được miễn",
     "noCharges": "Chưa thiết lập phí nào",
     "part": "Phần {number}",

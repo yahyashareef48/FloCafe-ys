@@ -707,6 +707,7 @@
     "minSpend": "Mindestumsatz",
     "maxDiscount": "Maximaler Rabatt",
     "maxTimes": "Höchstens pro Bestellung",
+    "maxPerDay": "Höchstens pro Tag",
     "charges": "Zu erlassende Gebühren",
     "noCharges": "Keine Gebühren eingerichtet",
     "part": "Teil {number}",

@@ -707,6 +707,7 @@
     "minSpend": "Minimale besteding",
     "maxDiscount": "Maximale korting",
     "maxTimes": "Maximaal per bestelling",
+    "maxPerDay": "Maximaal per dag",
     "charges": "Kwijt te schelden toeslagen",
     "noCharges": "Geen toeslagen ingesteld",
     "part": "Deel {number}",

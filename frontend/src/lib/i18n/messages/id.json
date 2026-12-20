@@ -707,6 +707,7 @@
     "minSpend": "Belanja minimum",
     "maxDiscount": "Diskon maksimum",
     "maxTimes": "Maksimal per pesanan",
+    "maxPerDay": "Maksimal per hari",
     "charges": "Biaya yang dihapus",
     "noCharges": "Belum ada biaya",
     "part": "Bagian {number}",

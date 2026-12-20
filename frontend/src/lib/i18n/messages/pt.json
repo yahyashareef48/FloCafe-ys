@@ -707,6 +707,7 @@
     "minSpend": "Gasto mínimo",
     "maxDiscount": "Desconto máximo",
     "maxTimes": "Máximo de vezes por pedido",
+    "maxPerDay": "Máximo de vezes por dia",
     "charges": "Taxas a isentar",
     "noCharges": "Nenhuma taxa configurada",
     "part": "Parte {number}",

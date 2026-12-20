@@ -707,6 +707,7 @@
     "minSpend": "En az harcama",
     "maxDiscount": "En fazla indirim",
     "maxTimes": "Sipariş başına en fazla",
+    "maxPerDay": "Günde en fazla",
     "charges": "Kaldırılacak ücretler",
     "noCharges": "Tanımlı ücret yok",
     "part": "Bölüm {number}",

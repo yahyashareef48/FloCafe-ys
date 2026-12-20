@@ -149,3 +149,18 @@ export function validateDraft(draft: OfferDraft, currencyDecimals: number): Draf
     return { ok: false, field: 'definition' };
   }
 }
+
+export interface PaymentMethodChoice {
+  key: string;
+  label: string;
+}
+
+/** Stored tenders the catalog no longer lists (renamed or turned off) stay visible so they can be removed. */
+export function paymentMethodChoices(
+  options: PaymentMethodChoice[],
+  stored: readonly string[],
+): PaymentMethodChoice[] {
+  const known = new Set(options.map((option) => option.key));
+  const unlisted = [...new Set(stored)].filter((key) => !known.has(key));
+  return [...options, ...unlisted.map((key) => ({ key, label: key }))];
+}

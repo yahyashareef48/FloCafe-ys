@@ -707,6 +707,7 @@
     "minSpend": "最低購入額",
     "maxDiscount": "割引上限",
     "maxTimes": "1注文あたりの上限回数",
+    "maxPerDay": "1日あたりの上限回数",
     "charges": "免除する料金",
     "noCharges": "料金が設定されていません",
     "part": "パート{number}",

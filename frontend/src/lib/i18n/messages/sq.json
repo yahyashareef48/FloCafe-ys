@@ -707,6 +707,7 @@
     "minSpend": "Shpenzimi minimal",
     "maxDiscount": "Zbritja maksimale",
     "maxTimes": "Herë maksimale për porosi",
+    "maxPerDay": "Herë maksimale në ditë",
     "charges": "Tarifat për t'u hequr",
     "noCharges": "Nuk ka tarifa të vendosura",
     "part": "Pjesa {number}",

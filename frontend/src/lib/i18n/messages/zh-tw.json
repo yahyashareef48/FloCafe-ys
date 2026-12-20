@@ -707,6 +707,7 @@
     "minSpend": "最低消費",
     "maxDiscount": "最高折扣",
     "maxTimes": "每筆訂單最多次數",
+    "maxPerDay": "每天最多次數",
     "charges": "免除的費用",
     "noCharges": "尚未設定費用",
     "part": "第 {number} 部分",

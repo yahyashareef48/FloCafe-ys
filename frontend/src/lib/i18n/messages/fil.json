@@ -707,6 +707,7 @@
     "minSpend": "Pinakamababang gastos",
     "maxDiscount": "Pinakamalaking diskwento",
     "maxTimes": "Pinakamarami bawat order",
+    "maxPerDay": "Pinakamarami bawat araw",
     "charges": "Mga singil na aalisin",
     "noCharges": "Walang naka-set na singil",
     "part": "Bahagi {number}",

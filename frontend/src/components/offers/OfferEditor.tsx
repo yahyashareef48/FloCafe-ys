@@ -55,6 +55,7 @@ import { CouponsPanel } from './CouponsPanel';
 import {
   draftFromDefinition,
   emptyDraft,
+  paymentMethodChoices,
   validateDraft,
   type OfferDraft,
   type ParamsDrafts,
@@ -319,6 +320,8 @@ function DetailsSections({
   const { paymentMethods } = useContext(OfferCatalogContext);
   const [customerNames, setCustomerNames] = useState<Record<string, string>>({});
   const [pickingCustomer, setPickingCustomer] = useState(false);
+  // A stored tender stays on screen after it is deselected, so a mistaken tap can be undone.
+  const [loadedPaymentMethods] = useState(() => draft.paymentMethods);
 
   const orderTypes = draft.channels.orderTypes ?? [];
   const customer = draft.customer;
@@ -330,15 +333,18 @@ function DetailsSections({
     }
     update({ customer: next });
   };
-  const paymentOptions = [
-    ...BUILT_IN_PAYMENT_METHODS.map((method) => ({
-      key: method.key,
-      label: tPos(method.labelKey),
-    })),
-    ...paymentMethods
-      .filter((method) => method.is_active)
-      .map((method) => ({ key: method.name.trim().toLowerCase(), label: method.name })),
-  ];
+  const paymentOptions = paymentMethodChoices(
+    [
+      ...BUILT_IN_PAYMENT_METHODS.map((method) => ({
+        key: method.key,
+        label: tPos(method.labelKey),
+      })),
+      ...paymentMethods
+        .filter((method) => method.is_active)
+        .map((method) => ({ key: method.name.trim().toLowerCase(), label: method.name })),
+    ],
+    [...loadedPaymentMethods, ...draft.paymentMethods],
+  );
 
   return (
     <>
@@ -583,6 +589,15 @@ function DetailsSections({
             invalid={errorWithin(errorField, 'limits.maxApplicationsPerOrder')}
             onChange={(maxApplicationsPerOrder) =>
               update({ limits: { ...draft.limits, maxApplicationsPerOrder } })
+            }
+          />
+          <OfferNumberField
+            kind="int"
+            label={t('maxPerDay')}
+            value={draft.limits.maxApplicationsPerDay}
+            invalid={errorWithin(errorField, 'limits.maxApplicationsPerDay')}
+            onChange={(maxApplicationsPerDay) =>
+              update({ limits: { ...draft.limits, maxApplicationsPerDay } })
             }
           />
           <OfferNumberField

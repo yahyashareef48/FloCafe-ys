@@ -707,6 +707,7 @@
     "minSpend": "최소 구매 금액",
     "maxDiscount": "최대 할인",
     "maxTimes": "주문당 최대 횟수",
+    "maxPerDay": "하루 최대 횟수",
     "charges": "면제할 요금",
     "noCharges": "설정된 요금이 없습니다",
     "part": "구성 {number}",

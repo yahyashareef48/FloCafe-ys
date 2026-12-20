@@ -707,6 +707,7 @@
     "minSpend": "Dépense minimale",
     "maxDiscount": "Remise maximale",
     "maxTimes": "Nombre max par commande",
+    "maxPerDay": "Nombre max par jour",
     "charges": "Frais à supprimer",
     "noCharges": "Aucun frais configuré",
     "part": "Partie {number}",

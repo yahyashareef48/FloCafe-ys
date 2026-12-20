@@ -707,6 +707,7 @@
     "minSpend": "Minimum spend",
     "maxDiscount": "Max discount",
     "maxTimes": "Max times per order",
+    "maxPerDay": "Max times per day",
     "charges": "Charges to waive",
     "noCharges": "No charges set up",
     "part": "Part {number}",

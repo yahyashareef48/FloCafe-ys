@@ -707,6 +707,7 @@
     "minSpend": "Spesa minima",
     "maxDiscount": "Sconto massimo",
     "maxTimes": "Massimo per ordine",
+    "maxPerDay": "Massimo al giorno",
     "charges": "Supplementi da annullare",
     "noCharges": "Nessun supplemento configurato",
     "part": "Parte {number}",
