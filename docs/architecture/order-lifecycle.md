@@ -117,8 +117,9 @@ buy-X-get-Y, combos, basket thresholds, charge waivers, and cashback boosts. The
 [`shared/offers.ts`](../../shared/offers.ts), with time windows in
 [`shared/offer-schedule.ts`](../../shared/offer-schedule.ts); the order side is
 [`main/services/order-offers.ts`](../../main/services/order-offers.ts), which `repriceOrder` calls
-before it totals the order. Offers are off by default (`offers_enabled`); while they are off and an
-order has no offers locked in, the engine is skipped and every amount is computed as before. The
+before it totals the order. Offers are off by default (`offers_enabled`). While they are off, no
+line gets a new offer: an order with no offers locked in skips the engine and every amount is
+computed as before, and an order that holds offers keeps each line's stored allocations. The
 request contract is under [offers on orders](../reference/api.md#offers-on-orders).
 
 - **Each line is priced at its own instant.** Order creation and item append stamp every new line's
@@ -147,7 +148,9 @@ request contract is under [offers on orders](../reference/api.md#offers-on-order
   taken money or been split (`409`).
 - **What offers skip.** A line with an owner price override gets no offer and keeps its manual
   discount. Online-platform orders get no offer unless the offer opts in. A manual item discount is
-  taken first: the offer never takes a line below its manual discount plus any inclusive fixed levy.
+  taken first: the offer never takes a line below its manual discount plus any inclusive fixed levy,
+  and on a line that keeps its stored allocations they are scaled down to that floor. The item
+  discount route sizes the manual discount on the line after its offer.
   The order and bill discounts apply to the subtotal after offers.
 - **Charges.** Percentage charges are computed on the subtotal after offers. An offer that waives a
   charge records it in `charges_breakdown` with `waived_by_offer`; free delivery zeroes the manual
@@ -173,13 +176,18 @@ request contract is under [offers on orders](../reference/api.md#offers-on-order
   `MM-DD`), `firstOrder`, and `everyNthVisit`. A visit is an order with a `paid` bill for the
   customer (the bill's customer, else the order's), not counting the order being priced, so a
   first-order offer applies until the customer's first order is paid. Visits are counted only when
-  an offer being evaluated has a visit condition.
+  an offer being evaluated has a visit condition. A dine-in order with no customer, placed for a
+  reserved table, is priced for the reservation's guest; the quote, the tax preview, and order
+  creation resolve that customer with the same helper (`resolveOrderCustomerId` in
+  [`main/services/tax.ts`](../../main/services/tax.ts)).
 - **Daily caps.** `limits.maxApplicationsPerDay` caps an offer's applications, in the unit of
   `maxApplicationsPerOrder`, across one business day. The applications and the units on the lines
   carrying the offer are added to `offer_daily_usage` under the business date of the payment that
   marks the order's first bill `paid`, and taken back with a full refund under the same rule as
-  coupon uses. When an order is priced, a capped offer can take the day's cap less what paid orders
-  have counted, and never fewer than the order already holds. Open orders reserve nothing, so two
+  coupon uses. Applications and units a paid-order edit adds are counted under the business date
+  the edit is saved, recorded in the snapshot's `usage.late`, and given back by the same refund.
+  When an order is priced, a capped offer can take the day's cap less what paid orders have
+  counted, and never fewer than the order already holds. Open orders reserve nothing, so two
   orders open at once can both take the last application. Rows more than seven days older than the
   business date being counted are deleted.
 - **Cashback boosts.** A `cashback_boost` offer adds its `extraPercent` to the cashback rate of the
@@ -209,11 +217,14 @@ request contract is under [offers on orders](../reference/api.md#offers-on-order
 - **Stats.** `GET /api/offers/stats` reports, per offer, the orders, units, saving, and net sales of
   its line savings on bills paid in a business-date range; the fields are in the
   [API reference](../reference/api.md#offers).
-- **Prepaid confirmation.** The cart quotes with `POST /api/offers/quote` and sends the quote's
-  `order_total_before_manual_minor` as `expected_total_minor`. Order creation prices the cart again
-  at its own instant and refuses a different total with `409 offers_changed` and a fresh quote, so
-  the cart can confirm the new total before the customer pays. A postpaid order is created and returns
-  `offers_changed_lines` for the lines whose offers changed since the cart showed them.
+- **Prepaid confirmation.** The cart quotes with `POST /api/offers/quote` to show its offer rows,
+  retrying a failed quote after 2 and 5 seconds; a failed quote never blocks checkout. The prepaid
+  checkout sends `summary.order_total_before_manual_minor` from its own `POST /api/tax/preview` as
+  `expected_total_minor`. Order creation prices the cart again at its own instant and refuses a
+  different total with `409 offers_changed` and a fresh quote, so the checkout can confirm the new
+  total before the customer pays. A postpaid order is created and returns `offers_changed_lines` for
+  the lines whose offers changed since the cart showed them. An order edit sends its previewed total
+  the same way and, on `409 offers_changed`, shows the new total and asks to confirm again.
 - **Audit.** When the set of offers on an order changes, `order_audit_log` records order-level
   `offer_applied`, `offer_manual_applied`, or `offer_removed` rows with the offer, its revision and
   amount, the actor, and the approving manager when a PIN was used. It also records
@@ -262,7 +273,9 @@ Common rules, enforced in the handlers:
   transaction lock so that concurrent payments, item edits, or bill splits revalidate against fresh
   state.
 - With offers on and `offers_allow_manual_discount` off, all three surfaces refuse a non-zero
-  discount on an order or line that carries an offer saving (`409`, `manual_discount_blocked`).
+  discount on an order or line that carries an offer saving (`409`, `manual_discount_blocked`), and
+  the POS hides its manual discount controls there. An item discount on a line with an offer is a
+  percentage of, or capped at, the line's total after its offer.
 - Applying an order or bill discount records an `order_discount_applied` action in
   `order_audit_log` with the authenticated actor, discount details, and the approving manager ID
   when a manager PIN override was used (the raw PIN is never stored).

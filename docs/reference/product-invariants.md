@@ -155,7 +155,8 @@ has no offers locked in, no pricing path changes. When offers run:
   arrive after the order took money, go on a new line priced at their own instant.
 - **Lock-in.** An order keeps the definition revision of every offer applied to it in
   `orders.offers_snapshot_json`. Editing, pausing, or archiving an offer changes only orders it has
-  not applied to yet, and turning offers off keeps what an order already locked in.
+  not applied to yet. Turning offers off keeps what an order already locked in, and no line gets a
+  new offer while they are off.
 - **Per-line freeze.** Once any bill of an order has taken money, its existing lines keep their
   stored offer allocations; only lines added afterwards are priced, and a paid order edit prices
   only with the offers in the snapshot.
@@ -163,9 +164,10 @@ has no offers locked in, no pricing path changes. When offers run:
   and `order_item_offers`). `orders.discount_amount` and `bills.discount_amount` hold only the manual
   discount.
 - **Coupon uses.** A code's use is counted once, when the order's first bill is paid, and given
-  back only when every bill of the order that took money is fully refunded. `uses_count` never
-  goes above `max_uses`: a new order cannot enter a capped code whose counted uses plus the open
-  orders holding it reach `max_uses`, and an order keeps a code it already holds.
+  back only when every bill of the order that took money is fully refunded. Daily offer usage
+  follows the same rule, and what a paid-order edit adds is counted when the edit is saved.
+  `uses_count` never goes above `max_uses`: a new order cannot enter a capped code whose counted
+  uses plus the open orders holding it reach `max_uses`, and an order keeps a code it already holds.
 - **After a data wipe.** The sales wipe deletes orders, bills, and customers, so with either wipe
   switch on, offers that read a customer's history (`firstOrder`, `everyNthVisit`) count visits
   from zero again. Coupon codes keep their `uses_count` and `offer_daily_usage` is kept, so a used
