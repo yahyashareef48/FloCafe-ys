@@ -104,8 +104,13 @@ async function main() {
   const printTop = await waitForTop(/printspooler/i);
   console.log(`print dialog: ${printTop}`);
   await check('Print opens the Android print dialog', `${/printspooler/i.test(printTop)}`, true);
-  spawnSync('adb', ['shell', 'input', 'keyevent', 'KEYCODE_BACK']);
-  await new Promise((resolve) => setTimeout(resolve, 3000));
+  // A cold print spooler can drop the first BACK or finish the job late, so wait and resend.
+  const overlayGone = "document.querySelector('[data-flo-android-overlay]') === null";
+  for (let waited = 0; waited < 15000; waited += 500) {
+    if (waited % 3000 === 0 && /printspooler/i.test(topActivity())) spawnSync('adb', ['shell', 'input', 'keyevent', 'KEYCODE_BACK']);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    if ((await evaluate(overlayGone)) === true) break;
+  }
   await check('closing the print dialog returns to the POS (overlay closed)', "document.querySelector('[data-flo-android-overlay]') === null", true);
   await check('the POS is still on screen after printing', 'location.origin', 'http://127.0.0.1:3001');
 
