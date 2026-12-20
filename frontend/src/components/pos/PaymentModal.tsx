@@ -69,6 +69,7 @@ import {
   YouSavedRow,
   grossSubtotal,
 } from '@/components/offers/pos/OfferSavingsRows';
+import { manualItemDiscounts } from '@/lib/cart-offers';
 import { isManualDiscountBlocked, manualDiscountAllowed } from '@/lib/offer-selections';
 import { useOffersStore } from '@/store/offers';
 import { useManagerApprovers } from '@/hooks/useManagerApprovers';
@@ -1658,7 +1659,7 @@ export default function PaymentModal({
                 </div>
                 <OffersDiscountRow
                   amount={bill.offer_discount_amount}
-                  offers={bill.order?.offers}
+                  offers={bill.split_group_id ? null : bill.order?.offers}
                   inverse
                 />
                 {Number(bill.discount_amount) > 0 && (
@@ -1773,7 +1774,10 @@ export default function PaymentModal({
                 </div>
                 <YouSavedRow
                   offerDiscount={bill.offer_discount_amount}
-                  otherDiscount={bill.discount_amount}
+                  otherDiscount={
+                    Number(bill.discount_amount) +
+                    (bill.split_group_id ? 0 : manualItemDiscounts(bill.order?.items))
+                  }
                   inverse
                   className="mt-1 text-xs"
                 />

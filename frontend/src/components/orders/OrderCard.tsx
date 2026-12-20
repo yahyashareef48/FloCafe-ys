@@ -54,6 +54,7 @@ import {
   YouSavedRow,
   grossSubtotal,
 } from '@/components/offers/pos/OfferSavingsRows';
+import { manualItemDiscounts } from '@/lib/cart-offers';
 import { canEditOrder } from '@/lib/order-edit';
 
 type OrdersKey = keyof AppConfig['Messages']['orders'];
@@ -969,7 +970,11 @@ export function OrderCard({
             <span>{tCommon('total')}</span>
             <span>{fmt(total)}</span>
           </div>
-          <YouSavedRow offerDiscount={offerDiscount} otherDiscount={discount} className="text-xs" />
+          <YouSavedRow
+            offerDiscount={offerDiscount}
+            otherDiscount={discount + manualItemDiscounts(order.items)}
+            className="text-xs"
+          />
         </div>
 
         {/* Partial payment balance pill */}

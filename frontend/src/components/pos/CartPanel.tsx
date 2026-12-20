@@ -39,7 +39,7 @@ import { chargesForOrderType, useChargesStore } from '@/store/charges';
 import { getCurrencyFractionDigits } from '@countries';
 import { isTerminalItemStatus } from '../../../../shared/order-item-status';
 import type { CartOffersState } from '@/hooks/useCartOffers';
-import type { CartLineOffers } from '@/lib/cart-offers';
+import { cartLineOfferUnitPrices, type CartLineOffers } from '@/lib/cart-offers';
 import { CartOfferBadge } from '@/components/offers/pos/CartOfferBadge';
 import { CartOffersPanel } from '@/components/offers/pos/CartOffersPanel';
 
@@ -75,16 +75,16 @@ function CartLineUnitPrice({
   offers: CartLineOffers | undefined;
 }) {
   const fmt = useFormatCurrency();
-  const saving = offers?.discount ?? 0;
-  if (saving <= 0) return <>{fmt(unitPrice)}</>;
+  const prices = cartLineOfferUnitPrices(unitPrice, quantity, offers);
+  if (!prices) return <>{fmt(unitPrice)}</>;
   return (
     <>
-      <span className="line-through">{fmt(unitPrice)}</span>{' '}
+      <span className="line-through">{fmt(prices.before)}</span>{' '}
       <span
         data-testid="cart-item-offer-price"
         className="font-medium text-emerald-600 dark:text-emerald-400"
       >
-        {fmt(Math.max(0, unitPrice - saving / (Number(quantity) || 1)))}
+        {fmt(prices.after)}
       </span>
     </>
   );

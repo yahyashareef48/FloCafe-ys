@@ -9,6 +9,7 @@ import {
   YouSavedRow,
   grossSubtotal,
 } from '@/components/offers/pos/OfferSavingsRows';
+import { manualItemDiscounts } from '@/lib/cart-offers';
 import api from '@/lib/api';
 import { useTranslations } from 'use-intl';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
@@ -371,7 +372,7 @@ export default function TableCheckoutModal({
             </div>
             <YouSavedRow
               offerDiscount={order.offer_discount_amount}
-              otherDiscount={order.discount_amount}
+              otherDiscount={Number(order.discount_amount) + manualItemDiscounts(order.items)}
             />
             {order.bill &&
               order.bill.payment_status !== 'paid' &&

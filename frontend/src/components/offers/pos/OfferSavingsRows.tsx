@@ -50,7 +50,7 @@ export function OffersDiscountRow({
   );
 }
 
-/** "You saved X": offers plus manual discounts. Shown only when an offer saved something. */
+/** "You saved X": offers plus the order and item discounts. Shown only when an offer saved something. */
 export function YouSavedRow({
   offerDiscount,
   otherDiscount = 0,

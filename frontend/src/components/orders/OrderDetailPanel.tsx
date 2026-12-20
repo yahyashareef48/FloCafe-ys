@@ -69,6 +69,7 @@ import {
   YouSavedRow,
   grossSubtotal,
 } from '@/components/offers/pos/OfferSavingsRows';
+import { manualItemDiscounts } from '@/lib/cart-offers';
 
 /** Callbacks the Orders page already owns; the panel composes them and never
  * reimplements billing, checkout, cancel or refund behaviour. */
@@ -860,7 +861,10 @@ function OrderDetailContent({
               <span>{tCommon('total')}</span>
               <span>{fmt(total)}</span>
             </div>
-            <YouSavedRow offerDiscount={offerDiscount} otherDiscount={discount} />
+            <YouSavedRow
+              offerDiscount={offerDiscount}
+              otherDiscount={discount + manualItemDiscounts(order.items)}
+            />
           </div>
 
           {bill && payStatus === 'partial' && (

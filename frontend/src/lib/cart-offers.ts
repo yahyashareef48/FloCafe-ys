@@ -8,6 +8,7 @@ import { offerSelectionsPayload, type OfferSelections } from '@/lib/offer-select
 import type { Category, Product } from '@/lib/types';
 import { cartItemToOrderItem, type OrderItemSource } from '@/lib/cart-order-item';
 import { cartLineUnitPrice } from '@/lib/cart-price';
+import { isTerminalItemStatus } from '../../../shared/order-item-status';
 import {
   evaluateOffers,
   isScheduleActiveAt,
@@ -476,6 +477,38 @@ export function offerNamesById(active: ActiveOffersResponse | null): Map<string,
     if (typeof id === 'string' && typeof name === 'string') names.set(id, name);
   }
   return names;
+}
+
+/** Manual item discounts on the order's live lines; "You saved" counts them with the rest. */
+export function manualItemDiscounts(
+  items:
+    | readonly { status?: string | null; manual_discount_amount?: number | null }[]
+    | null
+    | undefined,
+): number {
+  return (items ?? []).reduce(
+    (sum, item) =>
+      isTerminalItemStatus(item.status)
+        ? sum
+        : sum + Math.max(0, Number(item.manual_discount_amount) || 0),
+    0,
+  );
+}
+
+/**
+ * The cart line's per-unit price before and after its offer. Add-ons count on both sides, because
+ * the line's saving can include their share.
+ */
+export function cartLineOfferUnitPrices(
+  unitPrice: number,
+  quantity: number,
+  offers: Pick<CartLineOffers, 'gross' | 'discount'> | undefined,
+): { before: number; after: number } | null {
+  const saving = offers?.discount ?? 0;
+  if (saving <= 0) return null;
+  const qty = Number(quantity) || 1;
+  const before = offers && offers.gross > 0 ? offers.gross / qty : unitPrice;
+  return { before, after: Math.max(0, before - saving / qty) };
 }
 
 // ── Order responses ─────────────────────────────────────────────────────────
