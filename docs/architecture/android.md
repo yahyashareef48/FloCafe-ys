@@ -185,7 +185,7 @@ and installs the APK over the [native bridge](#the-native-bridge).
   and a positive size for every APK. An update is a higher `versionCode` than the installed one.
   Node picks the first of the device's supported ABIs that has an APK; with none, Settings shows
   "No build for this device", and a `minSdk` above the device's Android version blocks the update
-  the same way. Builds show as `<versionName> (build <versionCode % 10000>)`.
+  the same way. Settings names builds by their [build label](#signing-and-updates).
 - **Download.** With automatic checks on, Node starts the download by itself only on an unmetered
   network. **Download** works on any network. The shell reports progress, a verified APK, or a
   failure code through `update.event`, and Settings explains each failure.
