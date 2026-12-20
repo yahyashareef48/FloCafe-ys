@@ -797,6 +797,7 @@
     "itemDiscountSaved": "आइटम छूट सहेजी गई",
     "itemDiscountFailed": "आइटम छूट सहेजी नहीं जा सकी",
     "itemDiscountMax": "अधिकतम {max}",
+    "couponRejectedNotice": "कोड {code} लागू नहीं हुआ: {reason}",
     "manualDiscountBlocked": "जहाँ ऑफ़र लागू है वहाँ मैन्युअल छूट बंद है"
   },
   "orders": {

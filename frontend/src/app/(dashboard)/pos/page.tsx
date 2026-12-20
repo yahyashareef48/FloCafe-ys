@@ -19,6 +19,7 @@ import {
   offerSelectionsPayload,
   offersChangedLineNames,
 } from '@/lib/offer-selections';
+import { rejectedCouponNotices } from '@/components/offers/pos/CartOffersSummary';
 import { usePosSettingsStore } from '@/store/pos-settings';
 import { useSidebar } from '@/components/ui/sidebar';
 import toast from 'react-hot-toast';
@@ -382,7 +383,14 @@ export default function POSPage() {
           }),
         }
       : {};
-  const notifyOffersChanged = (data: unknown) => {
+  // A prepaid sale keeps its codes until it completes, so a retry still matches its stored attempt.
+  const notifyOffersChanged = (data: unknown, { keepCodes = false } = {}) => {
+    for (const { code, reasonKey } of rejectedCouponNotices(data)) {
+      toast.error(tOffers('couponRejectedNotice', { code, reason: tOffers(reasonKey) }), {
+        duration: 8000,
+      });
+      if (!keepCodes) useCartStore.getState().removeCouponCode(code);
+    }
     const names = offersChangedLineNames(data);
     if (names.length === 0) return;
     toast(tOffers('offersChangedNotice', { items: names.join(', ') }), {
@@ -1834,7 +1842,7 @@ export default function POSPage() {
         );
         orderData = data;
         committedOrder = data.order as Order;
-        notifyOffersChanged(data);
+        notifyOffersChanged(data, { keepCodes: true });
         requirePrepaidAttemptSaved({ ...attempt, order: data.order });
       }
       if (!orderData) throw new Error('Order result unavailable');

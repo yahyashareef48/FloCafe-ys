@@ -797,6 +797,7 @@
     "itemDiscountSaved": "Nai-save ang diskwento sa item",
     "itemDiscountFailed": "Hindi na-save ang diskwento sa item",
     "itemDiscountMax": "Hanggang {max}",
+    "couponRejectedNotice": "Hindi nailapat ang code na {code}: {reason}",
     "manualDiscountBlocked": "Naka-off ang manual na diskwento kapag may alok na nakalapat"
   },
   "orders": {

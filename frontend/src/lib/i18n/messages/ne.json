@@ -797,6 +797,7 @@
     "itemDiscountSaved": "वस्तु छुट सुरक्षित भयो",
     "itemDiscountFailed": "वस्तु छुट सुरक्षित गर्न सकिएन",
     "itemDiscountMax": "बढीमा {max}",
+    "couponRejectedNotice": "कोड {code} लागू भएन: {reason}",
     "manualDiscountBlocked": "अफर लागू भएको ठाउँमा म्यानुअल छुट बन्द छ"
   },
   "orders": {

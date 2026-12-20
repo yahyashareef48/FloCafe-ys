@@ -109,3 +109,20 @@ export function isManualDiscountBlocked(error: unknown): boolean {
     ?.response;
   return response?.status === 409 && response.data?.code === 'manual_discount_blocked';
 }
+
+export interface RejectedCoupon {
+  code: string;
+  reason: string;
+}
+
+/** Codes an order create or add-items left off the order (`rejected_coupons`). */
+export function rejectedCoupons(data: unknown): RejectedCoupon[] {
+  const list = (data as { rejected_coupons?: unknown } | null)?.rejected_coupons;
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((entry) => {
+    const { code, reason } = (entry ?? {}) as { code?: unknown; reason?: unknown };
+    return typeof code === 'string' && code
+      ? [{ code, reason: typeof reason === 'string' ? reason : 'unknown' }]
+      : [];
+  });
+}

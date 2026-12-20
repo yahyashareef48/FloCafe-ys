@@ -797,6 +797,7 @@
     "itemDiscountSaved": "已儲存品項折扣",
     "itemDiscountFailed": "無法儲存品項折扣",
     "itemDiscountMax": "最多 {max}",
+    "couponRejectedNotice": "代碼 {code} 未套用：{reason}",
     "manualDiscountBlocked": "套用優惠時已關閉手動折扣"
   },
   "orders": {

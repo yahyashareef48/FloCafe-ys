@@ -797,6 +797,7 @@
     "itemDiscountSaved": "Zbritja për artikullin u ruajt",
     "itemDiscountFailed": "Zbritja për artikullin nuk u ruajt",
     "itemDiscountMax": "Deri në {max}",
+    "couponRejectedNotice": "Kodi {code} nuk u aplikua: {reason}",
     "manualDiscountBlocked": "Zbritjet manuale janë të çaktivizuara kur aplikohet një ofertë"
   },
   "orders": {

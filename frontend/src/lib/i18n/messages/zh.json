@@ -797,6 +797,7 @@
     "itemDiscountSaved": "已保存单品折扣",
     "itemDiscountFailed": "无法保存单品折扣",
     "itemDiscountMax": "最多 {max}",
+    "couponRejectedNotice": "代码 {code} 未应用：{reason}",
     "manualDiscountBlocked": "应用优惠时已关闭手动折扣"
   },
   "orders": {

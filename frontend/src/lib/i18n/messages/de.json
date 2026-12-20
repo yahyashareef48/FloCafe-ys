@@ -797,6 +797,7 @@
     "itemDiscountSaved": "Artikelrabatt gespeichert",
     "itemDiscountFailed": "Artikelrabatt konnte nicht gespeichert werden",
     "itemDiscountMax": "Bis zu {max}",
+    "couponRejectedNotice": "Code {code} wurde nicht angewendet: {reason}",
     "manualDiscountBlocked": "Manuelle Rabatte sind bei Angeboten deaktiviert"
   },
   "orders": {

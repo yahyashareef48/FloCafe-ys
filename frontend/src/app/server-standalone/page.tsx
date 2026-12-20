@@ -52,6 +52,7 @@ import type {
 } from '@/lib/types';
 import { cartItemToOrderItem } from '@/lib/cart-order-item';
 import { useCartOffers } from '@/hooks/useCartOffers';
+import { rejectedCouponNotices } from '@/components/offers/pos/CartOffersSummary';
 import { productOfferBadges, shownOfferIdsByLine, type OfferQuote } from '@/lib/cart-offers';
 import {
   EMPTY_OFFER_SELECTIONS,
@@ -943,6 +944,7 @@ export default function ServerStandalonePage() {
           }
         : {};
       let offersChangedNames: string[] = [];
+      let rejectedCodes: ReturnType<typeof rejectedCouponNotices> = [];
       let orderId: number;
       let rawOrder: Record<string, unknown>;
       let newItems: OrderItem[];
@@ -955,6 +957,7 @@ export default function ServerStandalonePage() {
           },
         );
         offersChangedNames = offersChangedLineNames(data);
+        rejectedCodes = rejectedCouponNotices(data);
         orderId = data.order.id;
         rawOrder = data.order;
         // Print only what this call added — omitting items reprints every pending item on the order.
@@ -975,6 +978,7 @@ export default function ServerStandalonePage() {
           { headers: { 'Idempotency-Key': idempotencyKey } },
         );
         offersChangedNames = offersChangedLineNames(data);
+        rejectedCodes = rejectedCouponNotices(data);
         orderId = data.order.id;
         rawOrder = data.order;
         newItems = data.order.items || [];
@@ -1003,6 +1007,11 @@ export default function ServerStandalonePage() {
         loadOrder(snapshot.tableId, { allowWhileSending: true }),
       ]).catch(() => {});
       toast.success(t('orderSent'));
+      for (const { code, reasonKey } of rejectedCodes) {
+        toast.error(tOffers('couponRejectedNotice', { code, reason: tOffers(reasonKey) }), {
+          duration: 8000,
+        });
+      }
       if (offersChangedNames.length > 0) {
         toast(tOffers('offersChangedNotice', { items: offersChangedNames.join(', ') }), {
           icon: 'ℹ️',

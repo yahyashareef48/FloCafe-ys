@@ -797,6 +797,7 @@
     "itemDiscountSaved": "商品割引を保存しました",
     "itemDiscountFailed": "商品割引を保存できませんでした",
     "itemDiscountMax": "最大{max}",
+    "couponRejectedNotice": "コード {code} は適用されませんでした: {reason}",
     "manualDiscountBlocked": "オファーが適用されている場合、手動割引はオフです"
   },
   "orders": {

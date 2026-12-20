@@ -797,6 +797,7 @@
     "itemDiscountSaved": "Artikelkorting opgeslagen",
     "itemDiscountFailed": "Artikelkorting kon niet worden opgeslagen",
     "itemDiscountMax": "Maximaal {max}",
+    "couponRejectedNotice": "Code {code} is niet toegepast: {reason}",
     "manualDiscountBlocked": "Handmatige kortingen staan uit waar een aanbieding geldt"
   },
   "orders": {

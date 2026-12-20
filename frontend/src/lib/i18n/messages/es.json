@@ -797,6 +797,7 @@
     "itemDiscountSaved": "Descuento del producto guardado",
     "itemDiscountFailed": "No se pudo guardar el descuento del producto",
     "itemDiscountMax": "Hasta {max}",
+    "couponRejectedNotice": "No se aplicó el código {code}: {reason}",
     "manualDiscountBlocked": "Los descuentos manuales están desactivados donde se aplica una oferta"
   },
   "orders": {

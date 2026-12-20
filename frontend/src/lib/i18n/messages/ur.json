@@ -797,6 +797,7 @@
     "itemDiscountSaved": "آئٹم رعایت محفوظ ہو گئی",
     "itemDiscountFailed": "آئٹم رعایت محفوظ نہیں ہو سکی",
     "itemDiscountMax": "زیادہ سے زیادہ {max}",
+    "couponRejectedNotice": "کوڈ {code} لاگو نہیں ہوا: {reason}",
     "manualDiscountBlocked": "جہاں پیشکش لاگو ہو وہاں دستی رعایت بند ہے"
   },
   "orders": {

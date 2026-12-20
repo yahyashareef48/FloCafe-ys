@@ -797,6 +797,7 @@
     "itemDiscountSaved": "Item discount saved",
     "itemDiscountFailed": "Item discount couldn't be saved",
     "itemDiscountMax": "Up to {max}",
+    "couponRejectedNotice": "Code {code} wasn't applied: {reason}",
     "manualDiscountBlocked": "Manual discounts are off where an offer applies"
   },
   "orders": {

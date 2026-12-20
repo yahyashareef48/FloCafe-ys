@@ -5,6 +5,7 @@ import { BadgePercent, ChevronDown, Ticket, X } from 'lucide-react';
 import { useTranslations, type AppConfig } from 'use-intl';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import type { AppliedOfferView, CartOffersResult } from '@/lib/cart-offers';
+import { rejectedCoupons } from '@/lib/offer-selections';
 
 type OffersKey = keyof AppConfig['Messages']['offers'];
 
@@ -18,6 +19,14 @@ const COUPON_REASON_KEYS: Record<string, OffersKey> = {
 
 export function couponReasonKey(reason: string): OffersKey {
   return COUPON_REASON_KEYS[reason] ?? 'couponUnknown';
+}
+
+/** The codes an order create or add-items left off (`rejected_coupons`), with why. */
+export function rejectedCouponNotices(data: unknown): { code: string; reasonKey: OffersKey }[] {
+  return rejectedCoupons(data).map(({ code, reason }) => ({
+    code,
+    reasonKey: couponReasonKey(reason),
+  }));
 }
 
 interface Props {
