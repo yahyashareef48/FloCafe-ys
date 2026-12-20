@@ -49,33 +49,60 @@ adb shell run-as "$PKG" cat no_backup/flo-data/logs/format-probe.log 2>&1 | tee 
 
 update_checks=0
 if [ "$checks" = 0 ] && [ -n "$RELEASE_APK" ]; then
-  echo "--- Updating to the release APK keeps the tablet's data ---"
+  echo "--- The app updates itself to the release APK and keeps the tablet's data ---"
   update_checks=1
+  proof="$OUT/self-update"
+  serve="$(mktemp -d)"
+  mkdir -p "$proof"
   # Kept for the native crash report at the end; the update check reads a fresh log.
   adb logcat -d > "$OUT/logcat-before-update.txt" || true
   adb logcat -c || true
-  if adb install -r "$RELEASE_APK"; then
-    # The role is already saved as main tablet, so the launcher opens the POS directly.
-    adb shell am start -W -n "$PKG/.LauncherActivity"
-    for i in $(seq 1 120); do
-      if curl -fsS -m 2 http://127.0.0.1:3001/api/health > /dev/null 2>&1; then echo "release health OK after ${i}s"; break; fi
-      sleep 1
-    done
-    sleep 2
-    adb logcat -d > "$OUT/logcat-release.txt" || true
-    if grep -q 'Schema up to date' "$OUT/logcat-release.txt" && ! grep -q 'Schema: v0' "$OUT/logcat-release.txt"; then
-      echo "PASS the release update opened the existing database"
-      update_checks=0
-    else
-      echo "FAIL the release update did not reuse the existing database"
-      grep -E 'AlBaikNode.*\[DB\]' "$OUT/logcat-release.txt" | head -20
-    fi
-    curl -fsS -m 5 http://127.0.0.1:3001/api/health > /dev/null || { echo "FAIL the release build did not start the POS server"; update_checks=1; }
-    # Back to the debug build (same key) for the Screen checks, which use debug-only launch options.
-    adb install -r "$APK" || update_checks=1
+  # The runner stands in for GitHub Releases, reached from the device through adb reverse.
+  update_port=8765
+  cp "$RELEASE_APK" "$serve/"
+  node "$SCRIPTS/make-update-manifest.cjs" --repo "${GITHUB_REPOSITORY:-yahyashareef48/FloCafe-ys}" \
+    --tag "android-v$(node -p "require('$SCRIPTS/../../package.json').version")" --base-url "http://127.0.0.1:$update_port" \
+    --out "$serve/android-update.json" "$serve/$(basename "$RELEASE_APK")" > /dev/null
+  cp "$serve/android-update.json" "$proof/android-update.json"
+  node "$SCRIPTS/update-server.cjs" "$serve" "$update_port" --rate 4000000 --drop-after 8000000 > "$proof/update-server.log" 2>&1 &
+  server=$!
+  adb reverse "tcp:$update_port" "tcp:$update_port"
+  # Debuggable builds read this override; release builds only use the GitHub URL.
+  adb shell "run-as $PKG sh -c 'mkdir -p files && echo http://127.0.0.1:$update_port/android-update.json > files/update-manifest-url'"
+  adb shell appops set "$PKG" REQUEST_INSTALL_PACKAGES allow
+  adb shell rm -f /sdcard/self-update-*.mp4 /sdcard/self-update-stop
+  # screenrecord stops at 3 minutes, so record in pieces until told to stop.
+  # shellcheck disable=SC2016 # expanded by the device shell
+  adb shell 'i=1; while [ ! -f /sdcard/self-update-stop ] && [ $i -le 5 ]; do screenrecord --bit-rate 600000 --time-limit 170 /sdcard/self-update-$i.mp4; i=$((i+1)); done' > /dev/null 2>&1 &
+  recorder=$!
+  sleep 2
+  pid="$(adb shell pidof "$PKG" | tr -d '\r')"
+  adb forward tcp:9224 "localabstract:webview_devtools_remote_${pid}"
+  node "$SCRIPTS/cdp-self-update.cjs" 9224 "$proof" "$serve/android-update.json" | tee "$proof/checks.txt"
+  update_checks=${PIPESTATUS[0]}
+  adb shell touch /sdcard/self-update-stop
+  adb shell pkill -INT screenrecord || true
+  sleep 3
+  wait "$recorder" || true
+  for video in $(adb shell ls /sdcard/ | tr -d '\r' | grep '^self-update-.*\.mp4$'); do adb pull "/sdcard/$video" "$proof/" > /dev/null; done
+  kill "$server" || true
+  if grep -q '"dropped":true' "$proof/update-server.log" && grep -q '"status":206' "$proof/update-server.log"; then
+    echo "PASS the download resumed with a Range request after the connection dropped"
   else
-    echo "FAIL the release APK did not install over the debug APK (different signing key?)"
+    echo "FAIL the download did not resume after the dropped connection"
+    update_checks=1
   fi
+  adb logcat -d > "$OUT/logcat-release.txt" || true
+  if grep -q 'Schema up to date' "$OUT/logcat-release.txt" && ! grep -q 'Schema: v0' "$OUT/logcat-release.txt"; then
+    echo "PASS the updated app opened the existing database"
+  else
+    echo "FAIL the updated app did not reuse the existing database"
+    grep -E 'AlBaikNode.*\[DB\]' "$OUT/logcat-release.txt" | head -20
+    update_checks=1
+  fi
+  ls -la "$proof"
+  # Back to the debug build (same key, one build lower) for the checks below, which use debug-only launch options.
+  adb install -r -d "$APK" || update_checks=1
 fi
 
 crash_checks=1

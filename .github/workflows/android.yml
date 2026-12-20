@@ -1,11 +1,15 @@
 # Builds the Android APKs (main tablet runtime on nodejs-mobile) and smoke-tests
-# the x86_64 build in an emulator: on-device servers, the POS WebView, and the
-# electronAPI shim.
+# the x86_64 build in an emulator: on-device servers, the POS WebView, the
+# electronAPI shim, and the app updating itself. An android-v* tag also publishes
+# the release APKs and android-update.json as a GitHub Release.
 name: Android
 
 on:
   push:
-    branches: [claude/android-native-port-dt6xng]
+    branches:
+      - claude/android-native-port-dt6xng
+      - claude/pensive-faraday-zyikzp # TEMP
+    tags: ['android-v*']
   workflow_dispatch:
 
 permissions:
@@ -13,13 +17,16 @@ permissions:
 
 concurrency:
   group: android-${{ github.ref }}
-  cancel-in-progress: true
+  # A release run is never cut short halfway through publishing.
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   build-apk:
     name: Build APKs
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    outputs:
+      key: ${{ steps.signing.outputs.key }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
@@ -32,6 +39,10 @@ jobs:
           java-version: '21'
       - name: Check the Bluetooth printer connection logic
         run: bash android/scripts/test-bluetooth-link.sh
+      - name: Check the self-update decisions and resumable download
+        run: bash android/scripts/test-app-updater.sh
+      - name: Check the update manifest generator
+        run: node --test android/tests/make-update-manifest.test.cjs
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       - run: npm ci --ignore-scripts
       - run: npm run build
@@ -80,7 +91,9 @@ jobs:
           # Increases with every run, so each CI APK installs as an update of the previous one.
           base_code=$(node -p "const [a, b, c] = require('../package.json').version.split(/[.-]/).map(Number); a * 10000 + b * 100 + c")
           version_code=$(( base_code * 10000 + GITHUB_RUN_NUMBER % 10000 ))
-          ./gradlew --no-daemon assembleDebug assembleRelease -PversionCode="$version_code"
+          # One lower, so the emulator test can update the debug build to the release build in the app.
+          ./gradlew --no-daemon assembleDebug -PversionCode="$(( version_code - 1 ))"
+          ./gradlew --no-daemon assembleRelease -PversionCode="$version_code"
           mkdir -p ../android-out/debug ../android-out/release
           for abi in arm64-v8a x86_64; do
             cp "app/build/outputs/apk/debug/app-${abi}-debug.apk" "../android-out/debug/AlBaikPOS-${abi}-debug.apk"
@@ -89,16 +102,24 @@ jobs:
           echo "versionCode $version_code"
           ls -la ../android-out/*
       - name: Verify signatures
+        env:
+          KEY: ${{ steps.signing.outputs.key }}
         run: |
-          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)apksigner"
-          cert() { "$apksigner" verify --print-certs "$1" | grep -m1 'SHA-256 digest'; }
+          apksigner="$(find "$ANDROID_HOME/build-tools" -mindepth 2 -maxdepth 2 -name apksigner | sort -V | tail -n 1)"
+          cert() { "$apksigner" verify --print-certs "$1" | awk '/SHA-256 digest/ && !found { print $NF; found = 1 }'; }
           expected="$(cert android-out/release/AlBaikPOS-arm64-v8a-release.apk)"
           echo "release certificate: $expected"
           for apk in android-out/release/*.apk android-out/debug/*.apk; do
             # Debug and release carry the same certificate so either installs over the other.
             [ "$(cert "$apk")" = "$expected" ] || { echo "::error::$apk is signed with a different certificate"; exit 1; }
           done
-          ! unzip -l android-out/release/AlBaikPOS-arm64-v8a-release.apk | grep -q 'lib/x86_64/'
+          # Installed tablets accept updates only from this certificate.
+          pinned="$(tr -d '[:space:]' < android/release-cert.sha256)"
+          if [ "$KEY" = stable ] && [ "$expected" != "$pinned" ]; then
+            echo "::error::The stable key's certificate is $expected, but android/release-cert.sha256 pins $pinned. Tablets would refuse these APKs."
+            exit 1
+          fi
+          ! unzip -l android-out/release/AlBaikPOS-arm64-v8a-release.apk | grep 'lib/x86_64/'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Al-Baik-POS-Android-debug
@@ -112,7 +133,7 @@ jobs:
           path: android-out/release/*.apk
           if-no-files-found: error
           retention-days: 90
-      # The smoke test installs this over the debug APK to check that an update keeps the data.
+      # The smoke test has the debug APK update itself to this one, to check that an update keeps the data.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ci-only-release-x86_64-do-not-install
@@ -162,3 +183,62 @@ jobs:
           name: Al-Baik-POS-Android-smoke
           path: android-smoke
           retention-days: 14
+      # TEMP proof dump
+      - name: Print the self-update screenshots and video (TEMP)
+        if: always()
+        run: |
+          proof=android-smoke/self-update
+          [ -d "$proof" ] || { echo "no $proof folder"; exit 0; }
+          ls -la "$proof"
+          skip=()
+          if [ "$(du -sm "$proof" | cut -f1)" -gt 30 ]; then echo "The videos are too large for the log and are left out."; skip=(--exclude='*.mp4'); fi
+          echo "===PROOF-BEGIN==="
+          tar -czf - "${skip[@]}" -C android-smoke self-update | base64 -w 120
+          echo "===PROOF-END==="
+
+  publish:
+    name: Publish the GitHub Release
+    needs: [build-apk, emulator-smoke]
+    if: startsWith(github.ref, 'refs/tags/android-v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Require the stable signing key
+        env:
+          KEY: ${{ needs.build-apk.outputs.key }}
+        run: |
+          if [ "$KEY" != stable ]; then
+            echo "::error::These APKs are signed with a one-run key, so no installed tablet could update to them. Add the ALBAIK_ANDROID_* secrets (docs/architecture/android.md) and push the tag again. Nothing was published."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Al-Baik-POS-Android-release
+          path: release
+      - name: Write the update manifest
+        run: |
+          node android/scripts/make-update-manifest.cjs --repo "$GITHUB_REPOSITORY" --tag "$GITHUB_REF_NAME" \
+            --previous-url "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/android-update.json" \
+            --out release/android-update.json \
+            release/AlBaikPOS-arm64-v8a-release.apk release/AlBaikPOS-x86_64-release.apk
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version_name="$(node -p "require('./release/android-update.json').versionName")"
+          build="$(node -p "require('./release/android-update.json').versionCode % 10000")"
+          latest="https://github.com/$GITHUB_REPOSITORY/releases/latest/download"
+          cat > release-notes.md <<EOF
+          Install on a new tablet: [AlBaikPOS-arm64-v8a-release.apk]($latest/AlBaikPOS-arm64-v8a-release.apk) (always the latest release).
+
+          Tablets already running Al Baik POS find this update in Settings > Updates.
+          EOF
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
+            --title "Al Baik POS Android $version_name (build $build)" --notes-file release-notes.md \
+            release/AlBaikPOS-arm64-v8a-release.apk release/AlBaikPOS-x86_64-release.apk release/android-update.json
