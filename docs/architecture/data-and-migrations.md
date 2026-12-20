@@ -267,9 +267,11 @@ Migration 121, `add_offers`, adds the offer tables and columns:
 
 The migration copies each existing line's `discount_amount` into `manual_discount_amount`, because
 every discount stored before it was entered by staff, and copies `created_at` into
-`offer_priced_at`. It seeds `offers_enabled` (`false`), `offers_resolution` (`best_for_customer`),
-`offers_allow_manual_discount` (`true`), and `offers_remove_requires_pin` (`true`) without
-overwriting an existing value. How the two line discount shares combine is in
+`offer_priced_at`. `backfillPreOffersOrderLines` holds that rule, and a data-only restore of an
+older backup and a `POST /api/db/import` of an older export apply it to every line that arrives
+without those columns. It seeds `offers_enabled` (`false`), `offers_resolution`
+(`best_for_customer`), `offers_allow_manual_discount` (`true`), and `offers_remove_requires_pin`
+(`true`) without overwriting an existing value. How the two line discount shares combine is in
 [Order lifecycle](order-lifecycle.md#pricing).
 
 ## Timestamps

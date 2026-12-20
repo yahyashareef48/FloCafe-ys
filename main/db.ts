@@ -4367,6 +4367,12 @@ function dataOnlyRestore(
       currentDb.exec(
         `INSERT INTO ${tableName} (${columnList}) SELECT ${columnList} FROM _restore_src.${tableName}`,
       );
+      if (tableName === 'order_items') {
+        for (const column of PRE_OFFERS_ORDER_LINE_COLUMNS) {
+          if (currentColumns.includes(column) && !commonColumns.includes(column))
+            backfillPreOffersOrderLines(currentDb, column);
+        }
+      }
 
       tablesRestored++;
       console.log(`[DB] Restored ${tableName}: ${commonColumns.length} columns`);
@@ -4573,6 +4579,35 @@ export function rebuildSearchIndex(targetDb?: Database.Database): void {
   } catch (err) {
     console.warn('[DB] rebuildSearchIndex error:', err);
   }
+}
+
+// Before offers existed every line discount was keyed in by staff, and a line was priced when it was rung up.
+const PRE_OFFERS_ORDER_LINE_VALUES = {
+  manual_discount_amount: 'COALESCE(discount_amount, 0)',
+  offer_priced_at: 'created_at',
+} as const;
+
+export type PreOffersOrderLineColumn = keyof typeof PRE_OFFERS_ORDER_LINE_VALUES;
+
+export const PRE_OFFERS_ORDER_LINE_COLUMNS = Object.keys(
+  PRE_OFFERS_ORDER_LINE_VALUES,
+) as PreOffersOrderLineColumn[];
+
+/** Gives order lines saved before offers existed their v121 value for `column`: every line, or only `lineIds`. */
+export function backfillPreOffersOrderLines(
+  targetDb: Database.Database,
+  column: PreOffersOrderLineColumn,
+  lineIds?: readonly (number | bigint)[],
+): void {
+  const assignment = `UPDATE order_items SET ${column} = ${PRE_OFFERS_ORDER_LINE_VALUES[column]}`;
+  if (!lineIds) {
+    targetDb.exec(assignment);
+    return;
+  }
+  if (lineIds.length === 0) return;
+  targetDb
+    .prepare(`${assignment} WHERE id IN (SELECT value FROM json_each(?))`)
+    .run(JSON.stringify(lineIds.map(Number)));
 }
 
 /** Builds in-memory database using migration pipeline as ideal schema reference. */
@@ -7884,12 +7919,11 @@ export const MIGRATIONS: { version: number; name: string; up: () => void }[] = [
         return true;
       };
       addColumn('order_items', 'offer_discount_amount', 'REAL NOT NULL DEFAULT 0');
-      // Every discount stored before offers existed was keyed in by staff.
       if (addColumn('order_items', 'manual_discount_amount', 'REAL NOT NULL DEFAULT 0')) {
-        db.exec('UPDATE order_items SET manual_discount_amount = COALESCE(discount_amount, 0)');
+        backfillPreOffersOrderLines(db, 'manual_discount_amount');
       }
       if (addColumn('order_items', 'offer_priced_at', 'TEXT')) {
-        db.exec('UPDATE order_items SET offer_priced_at = created_at');
+        backfillPreOffersOrderLines(db, 'offer_priced_at');
       }
       addColumn('orders', 'offers_snapshot_json', 'TEXT');
       addColumn('orders', 'offer_discount_amount', 'REAL NOT NULL DEFAULT 0');

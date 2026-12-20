@@ -2626,6 +2626,167 @@ async function runTests() {
     );
   }
 
+  // ── Test 3i-b: A v120 export predates offers; its line discounts stay staff discounts ──
+  console.log('\nTest 3i-b: v120 export with discounted lines keeps its discount split and totals');
+  {
+    const baseExportRes = await request(app)
+      .get('/api/db/export')
+      .set('Authorization', `Bearer ${ownerToken}`);
+    db.exec('DELETE FROM inventory_movements;');
+
+    const offersTables = [
+      'offers',
+      'offer_revisions',
+      'order_item_offers',
+      'offer_coupons',
+      'offer_daily_usage',
+    ];
+    const offersColumns = [
+      'offer_discount_amount',
+      'manual_discount_amount',
+      'offer_priced_at',
+      'offers_snapshot_json',
+      'offer_selections_json',
+      'birthday',
+      'tags',
+      'discounts_json',
+    ];
+    const v120Data: Record<string, any[]> = {};
+    for (const [tableName, rows] of Object.entries(
+      baseExportRes.body.data as Record<string, any[]>,
+    )) {
+      if (offersTables.includes(tableName)) continue;
+      v120Data[tableName] = rows.map((row) => {
+        const stripped = { ...row };
+        for (const column of offersColumns) delete stripped[column];
+        return stripped;
+      });
+    }
+    v120Data.orders = [
+      ...(v120Data.orders || []),
+      {
+        id: 9920,
+        order_number: 'ORD-V120-DISC-9920',
+        type: 'takeaway',
+        status: 'completed',
+        subtotal: 100,
+        discount_amount: 10,
+        total: 94.5,
+        created_at: '2026-07-01 10:00:00',
+        updated_at: '2026-07-01 10:05:00',
+      },
+    ];
+    v120Data.order_items = [
+      ...(v120Data.order_items || []),
+      {
+        id: 99201,
+        order_id: 9920,
+        product_id: 'prod-v120-latte',
+        product_name: 'Latte',
+        unit_price: 50,
+        quantity: 2,
+        subtotal: 90,
+        discount_amount: 10,
+        total: 94.5,
+        status: 'served',
+        created_at: '2026-07-01 10:00:00',
+        updated_at: '2026-07-01 10:00:00',
+      },
+      {
+        id: 99202,
+        order_id: 9920,
+        product_id: 'prod-v120-cookie',
+        product_name: 'Cookie',
+        unit_price: 10,
+        quantity: 1,
+        subtotal: 10,
+        discount_amount: null,
+        total: 10,
+        status: 'served',
+        created_at: '2026-07-01 10:01:00',
+        updated_at: '2026-07-01 10:01:00',
+      },
+    ];
+    v120Data.bills = [
+      ...(v120Data.bills || []),
+      {
+        id: 99200,
+        bill_number: 'BILL-V120-9920',
+        order_id: 9920,
+        subtotal: 100,
+        discount_amount: 10,
+        total: 94.5,
+        paid_amount: 94.5,
+        status: 'paid',
+        created_at: '2026-07-01 10:05:00',
+        updated_at: '2026-07-01 10:05:00',
+      },
+    ];
+
+    const v120ImportRes = await request(app)
+      .post('/api/db/import')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({
+        overwrite: false,
+        master_pin: '1234',
+        data: { schema_version: '120', data: v120Data },
+      });
+    assert(
+      v120ImportRes.status === 200,
+      `v120 export import succeeds (got ${v120ImportRes.status}, ${JSON.stringify(v120ImportRes.body)})`,
+    );
+
+    const line = (id: number) =>
+      db
+        .prepare(
+          'SELECT discount_amount, manual_discount_amount, offer_discount_amount, offer_priced_at, subtotal, total FROM order_items WHERE id = ?',
+        )
+        .get(id) as any;
+    const discounted = line(99201);
+    assertEqual(discounted?.discount_amount, 10, 'v120 discounted line keeps its discount');
+    assertEqual(
+      discounted?.manual_discount_amount,
+      10,
+      'v120 line discount imports as the manual discount',
+    );
+    assertEqual(discounted?.offer_discount_amount, 0, 'v120 line imports with no offer discount');
+    assertEqual(
+      discounted?.offer_priced_at,
+      '2026-07-01 10:00:00',
+      'v120 line is priced at the instant it was rung up',
+    );
+    assertEqual(discounted?.total, 94.5, 'v120 discounted line keeps its total');
+    const plain = line(99202);
+    assertEqual(plain?.manual_discount_amount, 0, 'v120 undiscounted line has no manual discount');
+    assertEqual(plain?.offer_discount_amount, 0, 'v120 undiscounted line has no offer discount');
+    assertEqual(plain?.total, 10, 'v120 undiscounted line keeps its total');
+
+    const order = db
+      .prepare(
+        'SELECT subtotal, discount_amount, total, offer_discount_amount FROM orders WHERE id = 9920',
+      )
+      .get() as any;
+    assertEqual(order?.total, 94.5, 'v120 order keeps its total');
+    assertEqual(order?.discount_amount, 10, 'v120 order keeps its discount');
+    assertEqual(order?.offer_discount_amount, 0, 'v120 order imports with no offer discount');
+    const bill = db
+      .prepare('SELECT total, offer_discount_amount FROM bills WHERE id = 99200')
+      .get() as any;
+    assertEqual(bill?.total, 94.5, 'v120 bill keeps its total');
+    assertEqual(bill?.offer_discount_amount, 0, 'v120 bill imports with no offer discount');
+    assertEqual(
+      (
+        db
+          .prepare(
+            'SELECT COUNT(*) AS count FROM order_items WHERE manual_discount_amount <> COALESCE(discount_amount, 0) OR offer_discount_amount <> 0 OR offer_priced_at IS NOT created_at',
+          )
+          .get() as { count: number }
+      ).count,
+      0,
+      'every v120 line imports its discount as manual and its own pricing instant',
+    );
+  }
+
   // ── Test 3j: Rollback sentinel preservation on import error ──
   console.log('\nTest 3j: Rollback sentinel preservation on import error');
   {

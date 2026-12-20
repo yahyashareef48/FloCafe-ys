@@ -532,6 +532,52 @@ async function run() {
     );
     assertNoRestoreAttachment();
 
+    // A backup from before offers existed: every line discount in it was keyed in by staff.
+    const preOffersBackup = path.join(testDir, 'pre-offers-schema.db');
+    copyAndStamp(sameSchemaBackup, preOffersBackup, 120);
+    const preOffersDb = new Database(preOffersBackup);
+    preOffersDb.pragma('foreign_keys = OFF');
+    preOffersDb
+      .prepare(
+        "UPDATE order_items SET discount_amount = 2.5, total = 10, created_at = '2026-07-01 10:00:00'",
+      )
+      .run();
+    for (const column of ['offer_discount_amount', 'manual_discount_amount', 'offer_priced_at'])
+      preOffersDb.exec(`ALTER TABLE order_items DROP COLUMN ${column}`);
+    preOffersDb.exec('ALTER TABLE orders DROP COLUMN offer_discount_amount');
+    preOffersDb.close();
+    clearLinkedData();
+    const preOffersRestore = restoreBackup(preOffersBackup, false);
+    assert.equal(preOffersRestore.success, true, 'a pre-offers backup restores');
+    assert.equal(preOffersRestore.mode, 'data_only', 'a pre-offers backup restores data only');
+    assert.deepEqual(
+      getDatabase()
+        .prepare(
+          'SELECT discount_amount, manual_discount_amount, offer_discount_amount, offer_priced_at, total FROM order_items',
+        )
+        .all(),
+      [
+        {
+          discount_amount: 2.5,
+          manual_discount_amount: 2.5,
+          offer_discount_amount: 0,
+          offer_priced_at: '2026-07-01 10:00:00',
+          total: 10,
+        },
+      ],
+      'a pre-offers line discount restores as the manual discount, priced when it was rung up',
+    );
+    assert.equal(
+      (
+        getDatabase()
+          .prepare("SELECT offer_discount_amount FROM orders WHERE order_number = 'RESTORE-001'")
+          .get() as { offer_discount_amount: number }
+      ).offer_discount_amount,
+      0,
+      'a pre-offers order restores with no offer discount',
+    );
+    assertNoRestoreAttachment();
+
     // A failed restore must roll back and leave the connection reusable.
     const invalidBackup = path.join(testDir, 'invalid-fk-backup.db');
     copyAndStamp(sameSchemaBackup, invalidBackup, currentVersion - 1);

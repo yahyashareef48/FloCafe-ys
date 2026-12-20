@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import Database from 'better-sqlite3';
 import {
+  backfillPreOffersOrderLines,
   captureKitchenStationSecurityState,
   captureKdsEnabledSetting,
   captureRestoreProtectedSettings,
@@ -23,6 +24,7 @@ import {
   mergeUserSecurityState,
   mergeUserStationSecurityState,
   now,
+  PRE_OFFERS_ORDER_LINE_COLUMNS,
   rebuildSearchIndex,
   restoreBackup,
   throwIfDatabaseMaintenanceAborted,
@@ -533,6 +535,16 @@ router.post(
                 }
 
                 const insertStatements = new Map<string, ReturnType<typeof db.prepare>>();
+                const defaultedCols = getNotNullDefaultColumns(db, tableName);
+                // A missing column, or a null in a NOT NULL one, falls back to the column default.
+                const lacksValue = (row: Record<string, unknown>, column: string) =>
+                  !Object.prototype.hasOwnProperty.call(row, column) ||
+                  (defaultedCols.has(column) && row[column] == null);
+                const preOffersLineIds = new Map(
+                  (tableName === 'order_items' ? PRE_OFFERS_ORDER_LINE_COLUMNS : [])
+                    .filter((column) => currentCols.includes(column))
+                    .map((column) => [column, [] as (number | bigint)[]] as const),
+                );
 
                 const tenantCountryRow = db
                   .prepare("SELECT value FROM settings WHERE key = 'country'")
@@ -567,22 +579,25 @@ router.post(
                     }
                   }
 
-                  const rowCols =
-                    tableName === 'product_variants'
-                      ? commonCols.filter((column) =>
-                          Object.prototype.hasOwnProperty.call(row, column),
-                        )
-                      : commonCols;
+                  const rowCols = commonCols.filter((column) => !lacksValue(row, column));
                   const rowColumnKey = rowCols.join(', ');
                   let insertStmt = insertStatements.get(rowColumnKey);
                   if (!insertStmt) {
                     const placeholders = rowCols.map(() => '?').join(', ');
                     insertStmt = db.prepare(
-                      `INSERT INTO ${tableName} (${rowColumnKey}) VALUES (${placeholders})`,
+                      rowCols.length > 0
+                        ? `INSERT INTO ${tableName} (${rowColumnKey}) VALUES (${placeholders})`
+                        : `INSERT INTO ${tableName} DEFAULT VALUES`,
                     );
                     insertStatements.set(rowColumnKey, insertStmt);
                   }
-                  insertStmt.run(rowCols.map((column) => row[column]));
+                  const { lastInsertRowid } = insertStmt.run(rowCols.map((column) => row[column]));
+                  for (const [column, lineIds] of preOffersLineIds) {
+                    if (lacksValue(row, column)) lineIds.push(lastInsertRowid);
+                  }
+                }
+                for (const [column, lineIds] of preOffersLineIds) {
+                  backfillPreOffersOrderLines(db, column, lineIds);
                 }
 
                 console.log(
@@ -774,6 +789,19 @@ function getTableColumns(db: Database.Database, tableName: string): string[] {
   } catch {
     return [];
   }
+}
+
+function getNotNullDefaultColumns(db: Database.Database, tableName: string): Set<string> {
+  const columns = db.prepare(`PRAGMA table_info(${tableName})`).all() as {
+    name: string;
+    notnull: number;
+    dflt_value: string | null;
+  }[];
+  return new Set(
+    columns
+      .filter((column) => column.notnull === 1 && column.dflt_value !== null)
+      .map((column) => column.name),
+  );
 }
 
 router.post(
