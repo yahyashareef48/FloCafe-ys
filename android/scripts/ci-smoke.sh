@@ -11,6 +11,8 @@ mkdir -p "$OUT"
 
 adb logcat -c || true
 adb install -r -g "$APK"
+# Stores exempt the POS from battery optimisation, so its one-time prompt stays out of the screenshots.
+adb shell dumpsys deviceidle whitelist "+$PKG" > /dev/null
 adb shell am start -W -n "$PKG/.MainActivity" --ez albaik.debug.mainMode true
 for port in 3001 3002 3003; do adb forward tcp:$port tcp:$port; done
 
