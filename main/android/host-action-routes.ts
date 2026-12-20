@@ -36,6 +36,7 @@ import {
 import { getCurrencySymbol } from '../countries';
 import { graphemeSegments } from '../../shared/print/width';
 import { localInstantInTimezone } from '../../shared/offer-schedule';
+import type { AndroidAppUpdater } from './app-update';
 import { callNative } from './native-bridge';
 
 /** Folder for manual backups; the shell then offers to copy the file anywhere the operator picks. */
@@ -392,7 +393,10 @@ export async function androidStorageSelfTest() {
   };
 }
 
-export function createAndroidHostActionHandler(shutdownSignal?: AbortSignal): HostActionHandler {
+export function createAndroidHostActionHandler(
+  shutdownSignal: AbortSignal | undefined,
+  updater: AndroidAppUpdater,
+): HostActionHandler {
   return createHostActionHandler({
     dialogs: androidHostDialogs(),
     shutdownSignal,
@@ -400,6 +404,16 @@ export function createAndroidHostActionHandler(shutdownSignal?: AbortSignal): Ho
       '/printing-self-test': (b) => androidPrintingSelfTest(b),
       '/storage-self-test': () => androidStorageSelfTest(),
       '/format-probe': () => androidFormatProbe(),
+      '/update-status': async () => ({
+        ...(await updater.status()),
+        info: { version: platformApp().getVersion() },
+      }),
+      '/update-check': () => updater.check(),
+      '/update-download': () => updater.download(),
+      '/update-install': (b) => updater.install(b.pin),
+      '/update-auto-check': (b) =>
+        updater.autoCheck(typeof b.enabled === 'boolean' ? b.enabled : undefined),
+      '/update-open-install-permission': () => updater.openInstallPermission(),
     },
     appInfo: () => ({
       version: platformApp().getVersion(),

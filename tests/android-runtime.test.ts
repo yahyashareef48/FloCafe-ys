@@ -30,7 +30,27 @@ const runtimeRoot = process.env.FLO_ANDROID_RUNTIME_ROOT || root;
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'flo-android-runtime-'));
 const userData = path.join(work, 'data');
 const documents = path.join(work, 'documents');
+const shellFilesDir = path.join(work, 'files');
 fs.mkdirSync(userData, { recursive: true });
+fs.mkdirSync(shellFilesDir, { recursive: true });
+// A debuggable build reads this instead of GitHub; nothing listens on port 1.
+fs.writeFileSync(
+  path.join(shellFilesDir, 'update-manifest-url'),
+  'http://127.0.0.1:1/android-update.json',
+);
+const shellDevice = {
+  packageName: 'com.albaik.pos',
+  versionName: '3.13.0',
+  versionCode: 313000048,
+  sdkInt: 34,
+  supportedAbis: ['x86_64'],
+  debuggable: true,
+  canRequestPackageInstalls: true,
+  unmetered: true,
+  manufacturer: 'Google',
+  model: 'sdk_gphone64_x86_64',
+  filesDir: shellFilesDir,
+};
 const key = randomBytes(32);
 const bridgeToken = randomBytes(16).toString('hex');
 const socketName = `flo-android-test-${process.pid}-${randomBytes(4).toString('hex')}`;
@@ -102,6 +122,8 @@ const server = net.createServer((socket) => {
           });
         } else if (message.method === 'confirm')
           sendToNode({ id: message.id, result: { confirmed: true } });
+        else if (message.method === 'update.deviceInfo')
+          sendToNode({ id: message.id, result: shellDevice });
         else sendToNode({ id: message.id, result: null });
       } else if (typeof message.id === 'number') responses.set(message.id, message);
     }
@@ -225,6 +247,21 @@ async function run(child: ChildProcess, output: () => string): Promise<void> {
     true,
     'master PIN sealed by the shell key is readable',
   );
+
+  console.log('\n--- The self-updater answers over the bridge ---');
+  const updateStatus = (await hostAction('/update-status')).result;
+  assertOrThrow(typeof updateStatus?.status === 'string', 'update status is reported');
+  assertEqualOrThrow(
+    updateStatus.android?.installed.label,
+    '3.13.0 (build 48)',
+    'the installed build comes from the shell',
+  );
+  const checked = (await hostAction('/update-check')).result;
+  assertEqualOrThrow(checked.status, 'offline', 'an unreachable manifest reads as offline');
+  const eventId = nextRequestId++;
+  sendToNode({ id: eventId, method: 'update.event', params: { type: 'installing' } });
+  const eventReply = await waitFor('update.event reply', () => responses.get(eventId));
+  assertEqualOrThrow(eventReply.result?.accepted, true, 'the shell can report update events');
 
   const settings = await hostAction('/settings');
   assertEqualOrThrow(typeof settings.result, 'object', 'settings are returned');

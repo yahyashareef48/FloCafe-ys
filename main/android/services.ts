@@ -19,6 +19,7 @@ import {
 } from '../services/whatsapp';
 import { initPrinter } from '../printers/thermal';
 import { createShutdownCoordinator, waitForHttpShutdownWork } from '../shutdown';
+import { androidAppUpdaterDeps, createAndroidAppUpdater } from './app-update';
 import { createAndroidHostActionHandler, type HostActionHandler } from './host-action-routes';
 
 export interface AndroidRuntimeInfo {
@@ -28,8 +29,10 @@ export interface AndroidRuntimeInfo {
 }
 
 const shutdownController = new AbortController();
+const appUpdater = createAndroidAppUpdater(androidAppUpdaterDeps());
 
 const cleanup = createShutdownCoordinator(() => [
+  { name: 'app updater', run: () => appUpdater.stop(), blocksDatabase: true },
   { name: 'Server App', run: () => stopServerApp(), blocksDatabase: true },
   { name: 'Main server', run: () => stopServer(), blocksDatabase: true },
   { name: 'KDS server', run: () => stopKdsServer(), blocksDatabase: true },
@@ -70,6 +73,7 @@ export async function startAndroidServices(): Promise<AndroidRuntimeInfo> {
   await startServerApp();
   throwIfShutdownRequested();
   await initPrinter();
+  appUpdater.start();
   return {
     serverPort: getServerPort(),
     kdsPort: getKdsPort(),
@@ -78,7 +82,11 @@ export async function startAndroidServices(): Promise<AndroidRuntimeInfo> {
 }
 
 export function androidHostActions(): HostActionHandler {
-  return createAndroidHostActionHandler(shutdownController.signal);
+  return createAndroidHostActionHandler(shutdownController.signal, appUpdater);
+}
+
+export function handleAppUpdateEvent(data: unknown): { accepted: boolean } {
+  return appUpdater.handleEvent(data);
 }
 
 export async function stopAndroidServices(): Promise<void> {

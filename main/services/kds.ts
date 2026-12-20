@@ -588,6 +588,22 @@ function activeOrdersCondition(): string {
   )`;
 }
 
+/** Orders the kitchen screen still shows a ticket for, before station and category filters. */
+export function countActiveKdsTickets(): number {
+  const row = getDatabase()
+    .prepare(`
+    SELECT COUNT(*) AS n FROM orders o
+    WHERE ${activeOrdersCondition()}
+      AND EXISTS (
+        SELECT 1 FROM order_items oi
+        WHERE oi.order_id = o.id
+          AND oi.status NOT IN ('completed', 'cancelled', 'refunded', 'void_adjustment', 'voided')
+      )
+  `)
+    .get() as { n: number };
+  return row.n;
+}
+
 function sendActiveOrders(
   ws: WebSocket,
   categoryIds: string[],

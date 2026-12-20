@@ -24,6 +24,7 @@ async function main(): Promise<void> {
     const { route, body } = (params ?? {}) as { route?: unknown; body?: unknown };
     return hostActions(String(route), body);
   });
+  onNativeRequest('update.event', (data) => services.handleAppUpdateEvent(data));
   onNativeRequest('shutdown', async () => {
     await services.stopAndroidServices();
     return { stopped: true };
