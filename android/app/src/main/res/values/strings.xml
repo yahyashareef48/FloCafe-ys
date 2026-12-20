@@ -8,6 +8,9 @@
     <string name="notification_channel">POS server</string>
     <string name="notification_title">Al Baik POS server is running</string>
     <string name="notification_text">Other devices can connect on this Wi-Fi.</string>
+    <string name="update_channel">App updates</string>
+    <string name="update_installed">Al Baik POS updated to %1$s.</string>
+    <string name="update_tap_to_open">Tap to open.</string>
     <string name="battery_title">Keep the POS server running</string>
     <string name="battery_message">Android may pause Al Baik POS to save battery, which disconnects waiter phones and the kitchen screen. Allow it to run without battery restrictions?</string>
     <string name="allow">Allow</string>

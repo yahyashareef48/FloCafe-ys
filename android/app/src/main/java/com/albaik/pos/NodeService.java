@@ -42,6 +42,7 @@ public class NodeService extends Service {
     private boolean listening;
     private PrinterHub printers;
     private RasterSurface raster;
+    private AppUpdater updater;
     private NsdManager.RegistrationListener advertisement;
     private final ShellBridge.Listener advertiseWhenReady = (state, info, error) -> {
         if (state == ShellBridge.State.READY && info != null) advertise(info);
@@ -70,6 +71,8 @@ public class NodeService extends Service {
             printers.register(ShellBridge.get());
             raster = new RasterSurface(this);
             raster.register(ShellBridge.get());
+            updater = new AppUpdater(this);
+            updater.register(ShellBridge.get());
             ShellBridge.get().addListener(advertiseWhenReady);
         }
         try {
