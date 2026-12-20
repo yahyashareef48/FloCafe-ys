@@ -140,6 +140,14 @@ async function main() {
       'upgraded order_item has ingredient_cost_known = 0',
     );
 
+    // The rest of the suite runs against the schema the app ships.
+    for (const migration of MIGRATIONS.filter((m: any) => m.version > 117)) {
+      db.transaction(() => {
+        migration.up();
+        db.pragma(`user_version = ${migration.version}`);
+      })();
+    }
+
     // ── 2. Unit normalization & Weighted Average Cost (WAC) + negative stock reset ──
     console.log('\n--- 2. Unit normalization & WAC + negative stock reset ---');
     db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('currency', 'USD')").run();

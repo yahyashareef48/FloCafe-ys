@@ -239,6 +239,10 @@ function verifyPrepaidCheckoutModalDiscountPreservation(): void {
     '@/store/auth': {
       useAuthStore: () => ({ currentTenant: { currency: 'THB', country: 'TH' } }),
     },
+    '@/store/offers': {
+      useOffersStore: (selector?: (state: { active: null }) => unknown) =>
+        selector ? selector({ active: null }) : { active: null },
+    },
     'use-intl': {
       useTranslations: () => (key: string, values?: Record<string, unknown>) =>
         values?.amount !== undefined ? `${key}:${values.amount}` : key,
