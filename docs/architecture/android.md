@@ -252,21 +252,99 @@ Keep `albaik-release.jks` and its passwords outside the repository. A lost key m
 cannot install as an update.
 
 With the secrets set, the workflow uploads `Al-Baik-POS-Android-debug` and
-`Al-Baik-POS-Android-release` APKs, gives every run a higher `versionCode` (the `package.json`
-version followed by the run number), and checks that all APKs carry the same certificate. Without
+`Al-Baik-POS-Android-release` APKs and checks that all APKs carry the same certificate. Without
 them it signs with a key made for that run, warns that its APKs cannot be updated in place, and
 publishes only the debug APKs.
+
+The stable key's certificate SHA-256 is pinned in
+[`android/release-cert.sha256`](../../android/release-cert.sha256). With the stable key, the
+workflow fails when the release certificate differs from the pin. A tablet installs an update only
+when the APK's signing certificate equals the installed app's (`AppUpdater.java`), so APKs signed
+with another key never reach an installed tablet, and a lost key ends updates for every tablet.
+
+Every run gives the release APKs the `versionCode`
+`(major * 10000 + minor * 100 + patch) * 10000 + run number % 10000`, from the `package.json`
+version and the `Android` workflow's run number (for example `313000048` for 3.13.0 in run 48), and
+the debug APKs that number minus one. People see the build as
+`<versionName> (build <versionCode % 10000>)`, for example `3.13.0 (build 48)`. Android refuses an
+update whose `versionCode` is not higher, so the scheme holds only while the run number stays below
+10000 within one `package.json` version: run 10000 of 3.13.0 gets `313000000`, lower than every
+earlier 3.13.0 build. Raise the `package.json` version before then. A locally built APK has the
+`versionCode` `31300` for 3.13.0 and cannot install over a CI build.
+
+### Releases
+
+Tablets update from this repository's GitHub Releases. To publish one:
+
+1. Set the version in `package.json` on the commit to release.
+2. Push the tag `android-v<version>` for that commit, for example `android-v3.13.0`. A second
+   release of the same version takes a suffix, for example `android-v3.13.0-2`.
+
+The tag runs the `Android` workflow. After the build and the emulator test pass, the `publish` job:
+
+- fails and publishes nothing unless the APKs carry the stable key;
+- writes `android-update.json` with
+  [`android/scripts/make-update-manifest.cjs`](../../android/scripts/make-update-manifest.cjs),
+  which reads the package, `versionCode`, `versionName`, `minSdk`, and ABI from each release APK
+  with `aapt2`, adds its SHA-256 and size, refuses debug builds, and refuses a tag that does not
+  name the APK's version;
+- fails unless the new `versionCode` is greater than the one in the published
+  `releases/latest/download/android-update.json` (a 404 means there is no release yet);
+- creates the GitHub Release `Al Baik POS Android <versionName> (build <N>)`, marked Latest, with
+  `AlBaikPOS-arm64-v8a-release.apk`, `AlBaikPOS-x86_64-release.apk`, and `android-update.json`.
+  Debug APKs are never attached.
+
+A new tablet installs from
+`https://github.com/yahyashareef48/FloCafe-ys/releases/latest/download/AlBaikPOS-arm64-v8a-release.apk`,
+which always serves the Latest release. Installed tablets read
+`https://github.com/yahyashareef48/FloCafe-ys/releases/latest/download/android-update.json`, so the
+newest Android release has to stay marked Latest. A desktop release promoted to Latest in the same
+repository hides the manifest from tablets until an Android release is Latest again.
+
+What a tablet shows when it installs an update depends on Android and the maker:
+
+- **Install unknown apps.** The first install from inside the app needs Al Baik POS to be allowed
+  to install apps. The app opens that settings screen when the permission is missing (on Android 7,
+  the Security screen with "Unknown sources").
+- **Android's confirm dialog.** Android 11 and older ask the person to tap Update for every
+  install. Android 12 and later can install without asking when Al Baik POS installed the version
+  on the tablet, and some versions also when an app updates itself. A tablet set up from a
+  downloaded APK was installed by the browser or file manager, so its first update may show the
+  dialog; later updates may install without it. Cancelling the dialog leaves the POS running.
+- **Samsung Auto Blocker.** With Auto Blocker on (Settings > Security and privacy > Auto Blocker),
+  a Samsung tablet blocks installs from apps other than the app stores, and the update fails as
+  `blocked`. Turn Auto Blocker off on the POS tablet.
+- **Never sleeping apps.** Samsung can stop background apps despite the battery exemption the app
+  asks for. Add Al Baik POS to Settings > Battery > Background usage limits > Never sleeping apps,
+  so the POS server and an update download keep running with the screen off.
 
 ### CI checks
 
 Before building, [`android/scripts/test-bluetooth-link.sh`](../../android/scripts/test-bluetooth-link.sh)
 runs `BluetoothLink` on a plain JVM against a simulated printer and clock: reuse, keep-alive, idle
 close, printers that switch off or drop the link, and 300 random shifts of 16 hours.
+[`android/scripts/test-app-updater.sh`](../../android/scripts/test-app-updater.sh) runs the update
+decisions (`UpdateChecks`) and the resumable download (`UpdateDownload`) on a plain JVM against a
+local server that drops connections, ignores ranges, redirects, and sends files of the wrong size.
+[`android/tests/make-update-manifest.test.cjs`](../../android/tests/make-update-manifest.test.cjs)
+checks the manifest generator and its "newer than the published release" guard.
 
 The workflow runs the x86_64 debug APK in an emulator and inspects the live WebView over the
 DevTools protocol ([`android/scripts/ci-smoke.sh`](../../android/scripts/ci-smoke.sh)): the servers
 and their bind addresses, the shims, the raster surface, a print job to an unanswered Bluetooth
 address (it must reach the connect step without closing the app), a refused backup that leaves no
-file on the device's shared storage, the system save and print screens, an update to the release APK that must reopen the
-existing database, a forced crash that must leave both crash reports, and Screen mode against a
-stand-in main device, including reconnecting after it goes away.
+file on the device's shared storage, the system save and print screens, a forced crash that must
+leave both crash reports, and Screen mode against a stand-in main device, including reconnecting
+after it goes away.
+
+It also has the debug build update itself to the release build
+([`android/scripts/cdp-self-update.cjs`](../../android/scripts/cdp-self-update.cjs)). The runner
+serves the release APK and its manifest through `adb reverse`
+([`android/scripts/update-server.cjs`](../../android/scripts/update-server.cjs)), drops the first
+transfer once so the download has to resume, and the debug build reads the manifest address from
+`update-manifest-url` in its files directory. The test sets up a store with a Master PIN, checks,
+downloads, and installs through `electronAPI`, taps Android's confirm dialog if it appears, and then
+checks the new `versionCode`, that the POS server restarts by itself, that the store and its owner
+survive, that the database is reopened rather than created, and the "updated" notification.
+Screenshots of each step and a screen recording are saved in the smoke artifact's `self-update`
+folder.
