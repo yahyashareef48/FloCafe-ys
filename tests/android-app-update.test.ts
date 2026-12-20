@@ -1205,6 +1205,12 @@ async function shellOrdering(): Promise<void> {
     const missing = await updater.status();
     assertEqualOrThrow(missing.status, 'available', 'a missing staged APK asks for a new download');
     assertEqualOrThrow(missing.android?.failure?.phase, 'install', 'the install failure is shown');
+    await new Promise((resolve) => setImmediate(resolve));
+    assertEqualOrThrow(
+      shell.methods().at(-1),
+      'update.discard',
+      'an APK Android rejected is deleted, so the next download fetches it again',
+    );
     const before = shell.methods().length;
     assertEqualOrThrow((await updater.download()).success, true, 'the update downloads again');
     assertEqualOrThrow(shell.methods().length, before + 1, 'the new download reaches the shell');

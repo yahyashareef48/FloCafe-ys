@@ -822,6 +822,13 @@ export function createAndroidAppUpdater(deps: AppUpdaterDeps): AndroidAppUpdater
         deps.log.warn(`[Update] ${event.phase} failed (${event.code}): ${event.message}`);
       else if (event.type !== 'progress') deps.log.info(`[Update] Shell reported ${event.type}`);
       state = applyEvent(state, event);
+      // Android rejected the staged APK itself, so the next download must fetch it again.
+      if (event.type === 'failed' && event.phase === 'install' && event.code === 'invalid')
+        void deps
+          .callNative('update.discard', {})
+          .catch((error) =>
+            deps.log.warn('[Update] Could not discard staged update files:', describe(error)),
+          );
       return { accepted: true };
     },
   };
