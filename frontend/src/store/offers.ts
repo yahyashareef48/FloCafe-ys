@@ -67,6 +67,8 @@ export function toActiveOffersCache(
     server_now: data?.server_now ?? new Date(receivedAt).toISOString(),
     timezone: typeof data?.timezone === 'string' && data.timezone ? data.timezone : 'UTC',
     resolution: data?.resolution === 'priority' ? 'priority' : 'best_for_customer',
+    remove_requires_pin: data?.remove_requires_pin !== false,
+    allow_manual_discount: data?.allow_manual_discount !== false,
     definitions: data?.enabled && Array.isArray(data?.definitions) ? data.definitions : [],
     serverOffsetMs: Number.isFinite(serverMs)
       ? serverMs - Math.round((sentAt + receivedAt) / 2)

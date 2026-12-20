@@ -15,6 +15,7 @@ import {
 } from '@/lib/cart-offers';
 import {
   hasOfferSelections,
+  isManualDiscountBlocked,
   offerSelectionsPayload,
   offersChangedLineNames,
 } from '@/lib/offer-selections';
@@ -2153,6 +2154,8 @@ export default function POSPage() {
           failureOperation === 'payment.create' ? 'payment.create' : 'order.create',
           failureCorrelationId,
         );
+      else if (failureOperation === 'order.discount' && isManualDiscountBlocked(error))
+        toast.error(tOffers('manualDiscountBlocked'));
       else {
         if (committedOrder && isNotFoundResponse(error)) {
           clearPrepaidAttempt();

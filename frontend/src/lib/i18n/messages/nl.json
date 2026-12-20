@@ -796,7 +796,8 @@
     "itemDiscountTitle": "Korting op {item}",
     "itemDiscountSaved": "Artikelkorting opgeslagen",
     "itemDiscountFailed": "Artikelkorting kon niet worden opgeslagen",
-    "itemDiscountMax": "Maximaal {max}"
+    "itemDiscountMax": "Maximaal {max}",
+    "manualDiscountBlocked": "Handmatige kortingen staan uit waar een aanbieding geldt"
   },
   "orders": {
     "active": "Actief",

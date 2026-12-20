@@ -796,7 +796,8 @@
     "itemDiscountTitle": "خصم على {item}",
     "itemDiscountSaved": "تم حفظ خصم الصنف",
     "itemDiscountFailed": "تعذّر حفظ خصم الصنف",
-    "itemDiscountMax": "حتى {max}"
+    "itemDiscountMax": "حتى {max}",
+    "manualDiscountBlocked": "الخصومات اليدوية متوقفة حيث يُطبَّق عرض"
   },
   "orders": {
     "active": "نشط",

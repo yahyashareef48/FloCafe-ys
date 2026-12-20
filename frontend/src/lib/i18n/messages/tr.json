@@ -796,7 +796,8 @@
     "itemDiscountTitle": "{item} için indirim",
     "itemDiscountSaved": "Ürün indirimi kaydedildi",
     "itemDiscountFailed": "Ürün indirimi kaydedilemedi",
-    "itemDiscountMax": "En fazla {max}"
+    "itemDiscountMax": "En fazla {max}",
+    "manualDiscountBlocked": "Kampanya uygulanan yerlerde manuel indirimler kapalı"
   },
   "orders": {
     "active": "Aktif",

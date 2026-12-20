@@ -63,7 +63,7 @@ import { OrdersMasterList } from '@/components/orders/OrdersMasterList';
 import { OrderDetailPanel } from '@/components/orders/OrderDetailPanel';
 import EditOrderItemModal from '@/components/orders/EditOrderItemModal';
 import { PriceOverrideModal } from '@/components/orders/PriceOverrideModal';
-import { offersChangedLineNames } from '@/lib/offer-selections';
+import { isManualDiscountBlocked, offersChangedLineNames } from '@/lib/offer-selections';
 import { useOrdersLayoutPreference } from '@/hooks/useOrdersLayout';
 import { useManagerApprovers } from '@/hooks/useManagerApprovers';
 import { ApproverSelect } from '@/components/ApproverSelect';
@@ -1320,6 +1320,10 @@ export default function OrdersPage() {
       toast.success(tOrders('discountApplied'));
       fetchOrders(undefined, { refreshLoadedPages: true });
     } catch (error) {
+      if (isManualDiscountBlocked(error)) {
+        toast.error(tOffers('manualDiscountBlocked'));
+        return;
+      }
       const failure = classifyOrderRequestFailure(error, {
         operation: 'order.discount',
         correlationId: operationId || '',

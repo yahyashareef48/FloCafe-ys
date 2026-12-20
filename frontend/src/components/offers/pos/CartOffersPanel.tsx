@@ -13,6 +13,7 @@ import {
   offerNamesById,
   type AppliedOfferView,
 } from '@/lib/cart-offers';
+import { offerRemovalMode } from '@/lib/offer-selections';
 import type { CartOffersState } from '@/hooks/useCartOffers';
 import { CartOffersSummary } from './CartOffersSummary';
 import { OfferSuggestionBanner } from './OfferSuggestionBanner';
@@ -44,8 +45,10 @@ export function CartOffersPanel({ offers }: { offers: CartOffersState }) {
   const names = useMemo(() => offerNamesById(active), [active]);
   const canPickPreset = presets.length > 0 && tenantCan(currentTenant, 'orders.offer.apply');
   const canAddCode = hasCouponOffers(active) && tenantCan(currentTenant, 'orders.coupon.apply');
-  const canRemoveFreely = tenantCan(currentTenant, 'orders.offer.remove');
-  const canRemove = canRemoveFreely || tenantCan(currentTenant, 'orders.create');
+  const removal = offerRemovalMode(active, {
+    remove: tenantCan(currentTenant, 'orders.offer.remove'),
+    create: tenantCan(currentTenant, 'orders.create'),
+  });
   const removed = selections.suppressedOfferIds.map((offerId) => ({
     offerId,
     name: names.get(offerId) ?? offerId,
@@ -58,7 +61,7 @@ export function CartOffersPanel({ offers }: { offers: CartOffersState }) {
         estimating={offers.estimating}
         removed={removed}
         couponCodes={selections.couponCodes}
-        onRemove={canRemove ? setRemoving : null}
+        onRemove={removal ? setRemoving : null}
         onRestore={restoreOffer}
         onRemoveCode={removeCouponCode}
       />
@@ -92,7 +95,7 @@ export function CartOffersPanel({ offers }: { offers: CartOffersState }) {
       {removing && (
         <RemoveOfferDialog
           offerName={removing.name}
-          requiresPin={!canRemoveFreely}
+          requiresPin={removal === 'pin'}
           onConfirm={(approval) => {
             suppressOffer(removing.offerId);
             if (approval) setOfferApproval(approval);

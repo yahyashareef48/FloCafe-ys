@@ -796,7 +796,8 @@
     "itemDiscountTitle": "{item}の割引",
     "itemDiscountSaved": "商品割引を保存しました",
     "itemDiscountFailed": "商品割引を保存できませんでした",
-    "itemDiscountMax": "最大{max}"
+    "itemDiscountMax": "最大{max}",
+    "manualDiscountBlocked": "オファーが適用されている場合、手動割引はオフです"
   },
   "orders": {
     "active": "有効",

@@ -46,7 +46,8 @@ import {
 import { ApproverSelect } from '@/components/ApproverSelect';
 import { useManagerApprovers } from '@/hooks/useManagerApprovers';
 import type { CartOffersState } from '@/hooks/useCartOffers';
-import { offerSelectionsPayload } from '@/lib/offer-selections';
+import { manualDiscountAllowed, offerSelectionsPayload } from '@/lib/offer-selections';
+import { useOffersStore } from '@/store/offers';
 import { OffersDiscountRow, YouSavedRow } from '@/components/offers/pos/OfferSavingsRows';
 
 interface LoyaltySettings {
@@ -192,7 +193,12 @@ export default function PrepaidCheckoutModal({
   const [upiQrAmount, setUpiQrAmount] = useState<number | null>(null);
   const [upiQrEnabled, setUpiQrEnabled] = useState(false);
 
+  const offerView = offers?.view ?? null;
+  const offerDiscount = offerView?.offerDiscount ?? 0;
+  const offerRules = useOffersStore((s) => s.active);
+  const manualAllowed = manualDiscountAllowed(offers ? offerRules : null, offerDiscount);
   const previewDiscount = useMemo(() => {
+    if (!manualAllowed) return null;
     const rawValue = Number.parseFloat(discountValue);
     if (!Number.isFinite(rawValue) || rawValue <= 0) return null;
     const normalizedValue =
@@ -204,7 +210,7 @@ export default function PrepaidCheckoutModal({
       type: discountType,
       value: discountType === 'percentage' ? normalizedValue : toStoredUnit(normalizedValue),
     };
-  }, [discountType, discountValue, toStoredUnit, unitAdapter.maxDecimals]);
+  }, [manualAllowed, discountType, discountValue, toStoredUnit, unitAdapter.maxDecimals]);
   const committedInitialDiscountUnchanged = Boolean(
     discountCommitted &&
     initialDiscount &&
@@ -245,8 +251,6 @@ export default function PrepaidCheckoutModal({
       : undefined,
   );
   const taxLoading = previewLoading;
-  const offerView = offers?.view ?? null;
-  const offerDiscount = offerView?.offerDiscount ?? 0;
 
   useEffect(() => {
     void loadCharges();
@@ -873,7 +877,7 @@ export default function PrepaidCheckoutModal({
   );
   const discountToggle = (
     <>
-      {discountModeLoaded && discountMode !== 'none' && (
+      {discountModeLoaded && discountMode !== 'none' && manualAllowed && (
         <button
           type="button"
           onClick={() => setDiscountOpen((open) => !open)}
@@ -894,7 +898,7 @@ export default function PrepaidCheckoutModal({
   const discountEditor = (
     <>
       {/* Cart-level discount editor. */}
-      {discountOpen && discountModeLoaded && discountMode !== 'none' && (
+      {discountOpen && discountModeLoaded && discountMode !== 'none' && manualAllowed && (
         <div className="overflow-hidden rounded-xl border border-purple-200 dark:border-purple-800/40 bg-purple-50 dark:bg-purple-950/40 p-3 space-y-2">
           <div className="flex rounded-lg overflow-hidden border border-purple-200 dark:border-purple-800/40">
             {isDiscountTypeAllowed(discountMode, 'percentage') && (

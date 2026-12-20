@@ -796,7 +796,8 @@
     "itemDiscountTitle": "ส่วนลดสำหรับ {item}",
     "itemDiscountSaved": "บันทึกส่วนลดรายการแล้ว",
     "itemDiscountFailed": "บันทึกส่วนลดรายการไม่ได้",
-    "itemDiscountMax": "สูงสุด {max}"
+    "itemDiscountMax": "สูงสุด {max}",
+    "manualDiscountBlocked": "ปิดส่วนลดแบบกำหนดเองเมื่อมีข้อเสนอใช้อยู่"
   },
   "orders": {
     "active": "ดำเนินการอยู่",

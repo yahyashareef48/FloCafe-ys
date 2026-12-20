@@ -114,6 +114,10 @@ export interface ActiveOffersResponse {
   server_now: string;
   timezone: string;
   resolution: OfferResolution;
+  /** Staff without the remove permission may remove an offer with a manager PIN. */
+  remove_requires_pin: boolean;
+  /** Manual discounts may stack on an offer saving. */
+  allow_manual_discount: boolean;
   definitions: OfferDefinition[];
 }
 

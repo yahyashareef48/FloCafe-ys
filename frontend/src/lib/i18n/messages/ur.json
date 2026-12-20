@@ -796,7 +796,8 @@
     "itemDiscountTitle": "{item} پر رعایت",
     "itemDiscountSaved": "آئٹم رعایت محفوظ ہو گئی",
     "itemDiscountFailed": "آئٹم رعایت محفوظ نہیں ہو سکی",
-    "itemDiscountMax": "زیادہ سے زیادہ {max}"
+    "itemDiscountMax": "زیادہ سے زیادہ {max}",
+    "manualDiscountBlocked": "جہاں پیشکش لاگو ہو وہاں دستی رعایت بند ہے"
   },
   "orders": {
     "active": "فعال",

@@ -796,7 +796,8 @@
     "itemDiscountTitle": "Remise sur {item}",
     "itemDiscountSaved": "Remise sur l’article enregistrée",
     "itemDiscountFailed": "Impossible d’enregistrer la remise sur l’article",
-    "itemDiscountMax": "Jusqu’à {max}"
+    "itemDiscountMax": "Jusqu’à {max}",
+    "manualDiscountBlocked": "Les remises manuelles sont désactivées là où une offre s’applique"
   },
   "orders": {
     "active": "Actives",

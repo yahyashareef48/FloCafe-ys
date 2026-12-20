@@ -796,7 +796,8 @@
     "itemDiscountTitle": "تخفیف روی {item}",
     "itemDiscountSaved": "تخفیف قلم ذخیره شد",
     "itemDiscountFailed": "تخفیف قلم ذخیره نشد",
-    "itemDiscountMax": "حداکثر {max}"
+    "itemDiscountMax": "حداکثر {max}",
+    "manualDiscountBlocked": "تخفیف دستی در جایی که پیشنهادی اعمال شده خاموش است"
   },
   "orders": {
     "active": "فعال",

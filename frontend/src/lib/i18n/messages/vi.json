@@ -796,7 +796,8 @@
     "itemDiscountTitle": "Giảm giá cho {item}",
     "itemDiscountSaved": "Đã lưu giảm giá món",
     "itemDiscountFailed": "Không lưu được giảm giá món",
-    "itemDiscountMax": "Tối đa {max}"
+    "itemDiscountMax": "Tối đa {max}",
+    "manualDiscountBlocked": "Giảm giá thủ công bị tắt khi đã áp dụng ưu đãi"
   },
   "orders": {
     "active": "Đang hoạt động",

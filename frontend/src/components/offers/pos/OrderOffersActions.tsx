@@ -10,7 +10,7 @@ import { storeLocalNow, useOffersStore } from '@/store/offers';
 import { tenantCan } from '@/lib/permissions';
 import { hasCouponOffers, livePresets } from '@/lib/cart-offers';
 import { classifyOrderOfferFailure } from '@/lib/order-attempt';
-import type { OfferApproval } from '@/lib/offer-selections';
+import { offerRemovalMode, type OfferApproval } from '@/lib/offer-selections';
 import type { Order, OrderAppliedOffer } from '@/lib/types';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
 import { couponReasonKey } from './CartOffersSummary';
@@ -55,8 +55,12 @@ export function OrderOffersActions({
     !locked && presets.length > 0 && tenantCan(currentTenant, 'orders.offer.apply');
   const canCode =
     !locked && hasCouponOffers(active) && tenantCan(currentTenant, 'orders.coupon.apply');
-  const canRemoveFreely = tenantCan(currentTenant, 'orders.offer.remove');
-  const canRemove = !locked && (canRemoveFreely || tenantCan(currentTenant, 'orders.create'));
+  const removal = locked
+    ? null
+    : offerRemovalMode(active, {
+        remove: tenantCan(currentTenant, 'orders.offer.remove'),
+        create: tenantCan(currentTenant, 'orders.create'),
+      });
   if (applied.length === 0 && codes.length === 0 && !canPickPreset && !canCode) return null;
 
   const run = async (
@@ -90,7 +94,7 @@ export function OrderOffersActions({
           </span>
           <span className="flex shrink-0 items-center gap-1">
             <span className="tabular-nums">− {fmt(Number(offer.amount))}</span>
-            {canRemove && (
+            {removal && (
               <button
                 type="button"
                 onClick={() => setRemoving(offer)}
@@ -168,7 +172,7 @@ export function OrderOffersActions({
       {removing && (
         <RemoveOfferDialog
           offerName={removing.name}
-          requiresPin={!canRemoveFreely}
+          requiresPin={removal === 'pin'}
           onConfirm={(approval) =>
             run(
               (headers) =>

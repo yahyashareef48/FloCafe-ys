@@ -796,7 +796,8 @@
     "itemDiscountTitle": "Diskon untuk {item}",
     "itemDiscountSaved": "Diskon item disimpan",
     "itemDiscountFailed": "Diskon item tidak dapat disimpan",
-    "itemDiscountMax": "Maksimal {max}"
+    "itemDiscountMax": "Maksimal {max}",
+    "manualDiscountBlocked": "Diskon manual dinonaktifkan jika ada promo yang berlaku"
   },
   "orders": {
     "active": "Aktif",

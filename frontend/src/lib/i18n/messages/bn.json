@@ -796,7 +796,8 @@
     "itemDiscountTitle": "{item}-এ ছাড়",
     "itemDiscountSaved": "আইটেমের ছাড় সংরক্ষিত",
     "itemDiscountFailed": "আইটেমের ছাড় সংরক্ষণ করা যায়নি",
-    "itemDiscountMax": "সর্বোচ্চ {max}"
+    "itemDiscountMax": "সর্বোচ্চ {max}",
+    "manualDiscountBlocked": "অফার প্রযোজ্য হলে ম্যানুয়াল ছাড় বন্ধ থাকে"
   },
   "orders": {
     "active": "সক্রিয়",

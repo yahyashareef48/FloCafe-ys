@@ -60,6 +60,7 @@ import {
 } from './OrderCard';
 import { canEditOrder } from '@/lib/order-edit';
 import { useOffersStore } from '@/store/offers';
+import { manualDiscountAllowed } from '@/lib/offer-selections';
 import { CartOfferBadge } from '@/components/offers/pos/CartOfferBadge';
 import { OrderOffersActions } from '@/components/offers/pos/OrderOffersActions';
 import { ItemDiscountDialog } from '@/components/orders/ItemDiscountDialog';
@@ -196,6 +197,7 @@ function OrderDetailContent({
   const fmt = useFormatCurrency();
   const { formatTime, formatDateTime } = useFormatDate();
   const offersEnabled = useOffersStore((s) => Boolean(s.active?.enabled));
+  const offerRules = useOffersStore((s) => s.active);
   const startOffersRefresh = useOffersStore((s) => s.startActiveRefresh);
   useEffect(() => startOffersRefresh(), [startOffersRefresh]);
   const offersLive = offersEnabled && Boolean(onItemEditResolved);
@@ -684,6 +686,7 @@ function OrderDetailContent({
                       )}
                     {canDiscountItems &&
                       offersLive &&
+                      manualDiscountAllowed(offerRules, Number(item.offer_discount_amount) || 0) &&
                       !isPaid &&
                       !['completed', 'cancelled'].includes(order.status) &&
                       !['cancelled', 'voided', 'void_adjustment'].includes(item.status) &&

@@ -796,7 +796,8 @@
     "itemDiscountTitle": "Rabatt auf {item}",
     "itemDiscountSaved": "Artikelrabatt gespeichert",
     "itemDiscountFailed": "Artikelrabatt konnte nicht gespeichert werden",
-    "itemDiscountMax": "Bis zu {max}"
+    "itemDiscountMax": "Bis zu {max}",
+    "manualDiscountBlocked": "Manuelle Rabatte sind bei Angeboten deaktiviert"
   },
   "orders": {
     "active": "Aktiv",

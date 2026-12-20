@@ -796,7 +796,8 @@
     "itemDiscountTitle": "{item} 할인",
     "itemDiscountSaved": "품목 할인이 저장되었습니다",
     "itemDiscountFailed": "품목 할인을 저장하지 못했습니다",
-    "itemDiscountMax": "최대 {max}"
+    "itemDiscountMax": "최대 {max}",
+    "manualDiscountBlocked": "오퍼가 적용된 곳에서는 수동 할인이 꺼져 있습니다"
   },
   "orders": {
     "active": "진행 중",

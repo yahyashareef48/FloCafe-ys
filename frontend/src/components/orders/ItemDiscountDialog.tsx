@@ -24,6 +24,7 @@ import {
 } from '@/lib/discount-settings';
 import { getDiscountInputStep } from '@/lib/currency-input';
 import { formatItemHeading } from '@/lib/printer/item-heading';
+import { isManualDiscountBlocked } from '@/lib/offer-selections';
 import type { OrderItem } from '@/lib/types';
 import { useCurrencyUnitAdapter } from '@/hooks/useCurrencyUnitAdapter';
 import { useFormatCurrency } from '@/hooks/useFormatCurrency';
@@ -125,8 +126,9 @@ export function ItemDiscountDialog({
     } catch (error) {
       const response = (error as { response?: { status?: number; data?: unknown } }).response;
       const data = (response?.data ?? {}) as { error?: unknown; requiresApproval?: unknown };
-      const message =
-        response?.status === 403 && data.requiresApproval === true
+      const message = isManualDiscountBlocked(error)
+        ? t('manualDiscountBlocked')
+        : response?.status === 403 && data.requiresApproval === true
           ? t('managerPinNeeded')
           : response?.status === 403 && typeof data.error === 'string' && /pin/i.test(data.error)
             ? t('pinInvalid')

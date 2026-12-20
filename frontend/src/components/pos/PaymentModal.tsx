@@ -69,6 +69,8 @@ import {
   YouSavedRow,
   grossSubtotal,
 } from '@/components/offers/pos/OfferSavingsRows';
+import { isManualDiscountBlocked, manualDiscountAllowed } from '@/lib/offer-selections';
+import { useOffersStore } from '@/store/offers';
 import { useManagerApprovers } from '@/hooks/useManagerApprovers';
 
 interface Props {
@@ -162,6 +164,12 @@ export default function PaymentModal({
   const tOrders = useTranslations('orders');
   const tReceipt = useTranslations('receipt');
   const tWhatsappSend = useTranslations('whatsapp.send');
+  const tOffers = useTranslations('offers');
+  const offerRules = useOffersStore((s) => s.active);
+  const manualDiscountShown = manualDiscountAllowed(
+    offerRules,
+    Number(bill.offer_discount_amount) || 0,
+  );
 
   // sendBillViaFlo (shared with OrdersPage) takes a translator callback;
   // bridge the typed `whatsapp.send` namespace to that contract.
@@ -930,6 +938,10 @@ export default function PaymentModal({
         onBillUpdate(data.bill);
       }
     } catch (error) {
+      if (isManualDiscountBlocked(error)) {
+        toast.error(tOffers('manualDiscountBlocked'));
+        return;
+      }
       const failure = classifyOrderRequestFailure(error, {
         operation: 'order.discount',
         correlationId: operationId || '',
@@ -1787,7 +1799,7 @@ export default function PaymentModal({
             )}
 
             {/* Discount */}
-            {!bill.split_group_id && discountMode !== 'none' && (
+            {!bill.split_group_id && discountMode !== 'none' && manualDiscountShown && (
               <div className="rounded-xl border border-border overflow-hidden">
                 <button
                   type="button"

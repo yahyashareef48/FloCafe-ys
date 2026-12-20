@@ -78,3 +78,34 @@ export function offersChangedLineNames(data: unknown): string[] {
     .map((line) => (line && typeof line === 'object' ? (line as { name?: unknown }).name : null))
     .filter((name): name is string => typeof name === 'string' && name.length > 0);
 }
+
+/** The owner's offer settings `/api/offers/active` carries for staff. */
+export interface OfferStaffRules {
+  enabled: boolean;
+  allow_manual_discount?: boolean;
+  remove_requires_pin?: boolean;
+}
+
+/** Whether a manual discount may be entered where `offerSaving` already applies. */
+export function manualDiscountAllowed(
+  rules: OfferStaffRules | null | undefined,
+  offerSaving: number,
+): boolean {
+  return !rules?.enabled || rules.allow_manual_discount !== false || !(offerSaving > 0);
+}
+
+/** How this user removes an applied offer: directly, with a manager PIN, or not at all. */
+export function offerRemovalMode(
+  rules: OfferStaffRules | null | undefined,
+  can: { remove: boolean; create: boolean },
+): 'direct' | 'pin' | null {
+  if (can.remove) return 'direct';
+  return can.create && rules?.remove_requires_pin !== false ? 'pin' : null;
+}
+
+/** `409 manual_discount_blocked`: the owner keeps manual discounts off where an offer applies. */
+export function isManualDiscountBlocked(error: unknown): boolean {
+  const response = (error as { response?: { status?: number; data?: { code?: unknown } } } | null)
+    ?.response;
+  return response?.status === 409 && response.data?.code === 'manual_discount_blocked';
+}

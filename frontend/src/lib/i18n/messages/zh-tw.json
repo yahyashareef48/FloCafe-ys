@@ -796,7 +796,8 @@
     "itemDiscountTitle": "{item} 的折扣",
     "itemDiscountSaved": "已儲存品項折扣",
     "itemDiscountFailed": "無法儲存品項折扣",
-    "itemDiscountMax": "最多 {max}"
+    "itemDiscountMax": "最多 {max}",
+    "manualDiscountBlocked": "套用優惠時已關閉手動折扣"
   },
   "orders": {
     "active": "進行中",

@@ -796,7 +796,8 @@
     "itemDiscountTitle": "{item} मा छुट",
     "itemDiscountSaved": "वस्तु छुट सुरक्षित भयो",
     "itemDiscountFailed": "वस्तु छुट सुरक्षित गर्न सकिएन",
-    "itemDiscountMax": "बढीमा {max}"
+    "itemDiscountMax": "बढीमा {max}",
+    "manualDiscountBlocked": "अफर लागू भएको ठाउँमा म्यानुअल छुट बन्द छ"
   },
   "orders": {
     "active": "सक्रिय",

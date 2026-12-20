@@ -796,7 +796,8 @@
     "itemDiscountTitle": "Скидка на «{item}»",
     "itemDiscountSaved": "Скидка на позицию сохранена",
     "itemDiscountFailed": "Не удалось сохранить скидку на позицию",
-    "itemDiscountMax": "Не более {max}"
+    "itemDiscountMax": "Не более {max}",
+    "manualDiscountBlocked": "Ручные скидки отключены там, где действует акция"
   },
   "orders": {
     "active": "Активные",

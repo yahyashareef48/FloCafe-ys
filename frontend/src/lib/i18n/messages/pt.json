@@ -796,7 +796,8 @@
     "itemDiscountTitle": "Desconto em {item}",
     "itemDiscountSaved": "Desconto no item salvo",
     "itemDiscountFailed": "Não foi possível salvar o desconto no item",
-    "itemDiscountMax": "Até {max}"
+    "itemDiscountMax": "Até {max}",
+    "manualDiscountBlocked": "Os descontos manuais estão desativados onde uma oferta se aplica"
   },
   "orders": {
     "active": "Ativos",
