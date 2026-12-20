@@ -684,6 +684,23 @@ async function updaterOnDevice(): Promise<void> {
     0,
     'a served ticket leaves the kitchen screen',
   );
+  for (const finished of ['voided', 'void_adjustment', 'refunded', 'partially_refunded', 'paid']) {
+    db.prepare('INSERT INTO orders (order_number, status) VALUES (?, ?)').run(
+      `ORD-F-${finished}`,
+      finished,
+    );
+  }
+  assertEqualOrThrow(
+    update.readInstallFacts().openOrders,
+    0,
+    'voided, refunded and paid orders never block an install',
+  );
+  const servedOrder = Number(
+    db.prepare("INSERT INTO orders (order_number, status) VALUES ('ORD-U-S', 'served')").run()
+      .lastInsertRowid,
+  );
+  assertEqualOrThrow(update.readInstallFacts().openOrders, 1, 'a served, unpaid order is open');
+  db.prepare('DELETE FROM orders WHERE id = ?').run(servedOrder);
 
   console.log('\n--- Unmetered: found, downloaded, staged, gated, installed ---');
   setAutoCheck(null);

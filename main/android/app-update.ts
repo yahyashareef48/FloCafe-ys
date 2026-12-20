@@ -834,7 +834,9 @@ export function createAndroidAppUpdater(deps: AppUpdaterDeps): AndroidAppUpdater
 export function readInstallFacts(): InstallFacts {
   const db = getDatabase();
   const { n } = db
-    .prepare("SELECT COUNT(*) AS n FROM orders WHERE status NOT IN ('completed', 'cancelled')")
+    .prepare(
+      "SELECT COUNT(*) AS n FROM orders WHERE status IN ('pending', 'preparing', 'ready', 'served')",
+    )
     .get() as { n: number };
   return {
     shiftOpen: getOpenSession(db) !== undefined,

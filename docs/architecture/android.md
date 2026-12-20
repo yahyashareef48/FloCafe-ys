@@ -191,7 +191,7 @@ and installs the APK over the [native bridge](#the-native-bridge).
   failure code through `update.event`, and Settings explains each failure.
 - **Install.** Install is never automatic. **Install update** in Settings asks for the Master PIN
   (the helper and attempt limit desktop restart-to-install uses), and Node refuses while a cash
-  session is open, while any order is neither completed nor cancelled, or while the kitchen screen
+  session is open, while any order is still pending, preparing, ready, or served, or while the kitchen screen
   still shows a ticket. If Android has not yet allowed the app to install packages, Settings offers
   **Allow installs**, which opens that system screen.
 - **Before the installer runs.** Node writes the time and the `<from> -> <to>` build labels to the
