@@ -8,7 +8,6 @@ on:
   push:
     branches:
       - claude/android-native-port-dt6xng
-      - claude/pensive-faraday-zyikzp # TEMP
     tags: ['android-v*']
   workflow_dispatch:
 
@@ -183,18 +182,6 @@ jobs:
           name: Al-Baik-POS-Android-smoke
           path: android-smoke
           retention-days: 14
-      # TEMP proof dump
-      - name: Print the self-update screenshots and video (TEMP)
-        if: always()
-        run: |
-          proof=android-smoke/self-update
-          [ -d "$proof" ] || { echo "no $proof folder"; exit 0; }
-          ls -la "$proof"
-          skip=()
-          if [ "$(du -sm "$proof" | cut -f1)" -gt 30 ]; then echo "The videos are too large for the log and are left out."; skip=(--exclude='*.mp4'); fi
-          echo "===PROOF-BEGIN==="
-          tar -czf - "${skip[@]}" -C android-smoke self-update | base64 -w 120
-          echo "===PROOF-END==="
 
   publish:
     name: Publish the GitHub Release
