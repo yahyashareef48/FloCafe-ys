@@ -3521,7 +3521,7 @@
     "androidInstallButton": "تثبيت التحديث",
     "androidAllowInstallsButton": "السماح بالتثبيت",
     "androidBlockedShiftOpen": "أغلق الوردية أولًا. لا يُثبَّت التحديث إلا عندما لا تكون هناك وردية مفتوحة.",
-    "androidBlockedOrdersOpen": "أكمل الطلبات المفتوحة أو ألغها أولًا، بما في ذلك التذاكر التي لا تزال على شاشة المطبخ.",
+    "androidBlockedOrdersOpen": "أكمل الطلبات المفتوحة أو ألغها أولًا.",
     "androidBlockedPermission": "اسمح بالتثبيت من هذا التطبيق حتى يتمكن Android من تثبيت التحديث.",
     "androidBlockedNoBuild": "لا يوجد إصدار لهذا الجهاز. هذا الإصدار لا يدعم معالج هذا الجهاز اللوحي.",
     "androidBlockedMinSdk": "يتطلب هذا التحديث إصدارًا أحدث من Android مما يوجد على هذا الجهاز اللوحي.",

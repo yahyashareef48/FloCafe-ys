@@ -232,7 +232,7 @@ function pureDecisions(): void {
   );
 
   console.log('\n--- Install gate ---');
-  const facts = { shiftOpen: false, openOrders: 0, activeKdsTickets: 0 };
+  const facts = { shiftOpen: false, openOrders: 0 };
   assertEqualOrThrow(update.installGate(facts), null, 'no shift and no orders: install may start');
   assertEqualOrThrow(
     update.installGate({ ...facts, shiftOpen: true }),
@@ -245,12 +245,7 @@ function pureDecisions(): void {
     'open orders block',
   );
   assertEqualOrThrow(
-    update.installGate({ ...facts, activeKdsTickets: 1 }),
-    'orders-open',
-    'an active kitchen ticket blocks',
-  );
-  assertEqualOrThrow(
-    update.installGate({ shiftOpen: true, openOrders: 3, activeKdsTickets: 1 }),
+    update.installGate({ shiftOpen: true, openOrders: 3 }),
     'shift-open',
     'the shift is reported first',
   );
@@ -652,10 +647,10 @@ async function updaterOnDevice(): Promise<void> {
   const db = getDatabase();
   const ownerId = seedOwnerUser(db).userId;
 
-  console.log('\n--- Real shift, order and kitchen queries ---');
+  console.log('\n--- Real shift and order queries ---');
   assertEqualOrThrow(
     JSON.stringify(update.readInstallFacts()),
-    JSON.stringify({ shiftOpen: false, openOrders: 0, activeKdsTickets: 0 }),
+    JSON.stringify({ shiftOpen: false, openOrders: 0 }),
     'an empty store has nothing open',
   );
   db.prepare(
@@ -671,19 +666,20 @@ async function updaterOnDevice(): Promise<void> {
   ).run(orderId);
   assertEqualOrThrow(update.readInstallFacts().openOrders, 1, 'a pending order is open');
   db.prepare("UPDATE orders SET status = 'completed' WHERE id = ?").run(orderId);
-  const paidButCooking = update.readInstallFacts();
-  assertEqualOrThrow(paidButCooking.openOrders, 0, 'a paid order is not open');
+  assertEqualOrThrow(update.readInstallFacts().openOrders, 0, 'a paid order is not open');
+  // A paid order keeps a voided, refunded or never-served line forever; it must not block.
+  for (const line of ['refunded', 'voided', 'void_adjustment', 'pending', 'served']) {
+    db.prepare(
+      "INSERT INTO order_items (order_id, product_id, product_name, unit_price, subtotal, total, status) VALUES (?, 'p-2', 'Tea', 30, 30, 30, ?)",
+    ).run(orderId, line);
+  }
+  db.prepare("UPDATE cash_sessions SET status = 'closed', closed_at = '2026-12-20 22:00:00'").run();
   assertEqualOrThrow(
-    paidButCooking.activeKdsTickets,
-    1,
-    'a paid order still cooking is a kitchen ticket',
+    update.installGate(update.readInstallFacts()),
+    null,
+    'a paid order with refunded, voided or unserved lines never blocks an install',
   );
-  db.prepare("UPDATE order_items SET status = 'served' WHERE order_id = ?").run(orderId);
-  assertEqualOrThrow(
-    update.readInstallFacts().activeKdsTickets,
-    0,
-    'a served ticket leaves the kitchen screen',
-  );
+  db.prepare("UPDATE cash_sessions SET status = 'open', closed_at = NULL").run();
   for (const finished of ['voided', 'void_adjustment', 'refunded', 'partially_refunded', 'paid']) {
     db.prepare('INSERT INTO orders (order_number, status) VALUES (?, ?)').run(
       `ORD-F-${finished}`,

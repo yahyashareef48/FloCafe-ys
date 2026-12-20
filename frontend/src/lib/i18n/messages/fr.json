@@ -3521,7 +3521,7 @@
     "androidInstallButton": "Installer la mise à jour",
     "androidAllowInstallsButton": "Autoriser les installations",
     "androidBlockedShiftOpen": "Fermez d’abord le poste. La mise à jour ne s’installe que lorsqu’aucun poste n’est ouvert.",
-    "androidBlockedOrdersOpen": "Terminez ou annulez d’abord les commandes ouvertes, y compris les bons encore affichés en cuisine.",
+    "androidBlockedOrdersOpen": "Terminez ou annulez d’abord les commandes ouvertes.",
     "androidBlockedPermission": "Autorisez les installations depuis cette application pour qu’Android puisse installer la mise à jour.",
     "androidBlockedNoBuild": "Aucune version pour cet appareil. Cette version ne prend pas en charge le processeur de cette tablette.",
     "androidBlockedMinSdk": "Cette mise à jour nécessite une version d’Android plus récente que celle de cette tablette.",

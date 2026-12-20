@@ -3521,7 +3521,7 @@
     "androidInstallButton": "Install update",
     "androidAllowInstallsButton": "Allow installs",
     "androidBlockedShiftOpen": "Close the shift first. The update installs only when no shift is open.",
-    "androidBlockedOrdersOpen": "Finish or cancel open orders first, including tickets still on the kitchen screen.",
+    "androidBlockedOrdersOpen": "Finish or cancel open orders first.",
     "androidBlockedPermission": "Allow installs from this app so Android can install the update.",
     "androidBlockedNoBuild": "No build for this device. This release does not support this tablet's processor.",
     "androidBlockedMinSdk": "This update needs a newer version of Android than this tablet has.",

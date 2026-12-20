@@ -3521,7 +3521,7 @@
     "androidInstallButton": "अपडेट इंस्टॉल करें",
     "androidAllowInstallsButton": "इंस्टॉल की अनुमति दें",
     "androidBlockedShiftOpen": "पहले पारी बंद करें। अपडेट तभी इंस्टॉल होता है जब कोई पारी खुली न हो।",
-    "androidBlockedOrdersOpen": "पहले खुले ऑर्डर पूरे या रद्द करें, रसोई स्क्रीन पर बचे टिकट भी।",
+    "androidBlockedOrdersOpen": "पहले खुले ऑर्डर पूरे या रद्द करें।",
     "androidBlockedPermission": "इस ऐप से इंस्टॉल की अनुमति दें ताकि Android अपडेट इंस्टॉल कर सके।",
     "androidBlockedNoBuild": "इस डिवाइस के लिए कोई बिल्ड नहीं है। यह रिलीज़ इस टैबलेट के प्रोसेसर को सपोर्ट नहीं करती।",
     "androidBlockedMinSdk": "इस अपडेट के लिए इस टैबलेट से नए Android संस्करण की ज़रूरत है।",

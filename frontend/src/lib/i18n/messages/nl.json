@@ -3521,7 +3521,7 @@
     "androidInstallButton": "Update installeren",
     "androidAllowInstallsButton": "Installaties toestaan",
     "androidBlockedShiftOpen": "Sluit eerst de dienst. De update wordt alleen geïnstalleerd als er geen dienst open is.",
-    "androidBlockedOrdersOpen": "Rond open bestellingen eerst af of annuleer ze, ook bonnen die nog op het keukenscherm staan.",
+    "androidBlockedOrdersOpen": "Rond open bestellingen eerst af of annuleer ze.",
     "androidBlockedPermission": "Sta installaties vanuit deze app toe, zodat Android de update kan installeren.",
     "androidBlockedNoBuild": "Geen build voor dit apparaat. Deze release ondersteunt de processor van deze tablet niet.",
     "androidBlockedMinSdk": "Deze update heeft een nieuwere Android-versie nodig dan deze tablet heeft.",

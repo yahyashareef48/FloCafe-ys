@@ -3521,7 +3521,7 @@
     "androidInstallButton": "আপডেট ইনস্টল করুন",
     "androidAllowInstallsButton": "ইনস্টলের অনুমতি দিন",
     "androidBlockedShiftOpen": "আগে শিফট বন্ধ করুন। কোনো শিফট খোলা না থাকলেই কেবল আপডেট ইনস্টল হয়।",
-    "androidBlockedOrdersOpen": "আগে খোলা অর্ডারগুলো শেষ বা বাতিল করুন, রান্নাঘরের স্ক্রিনে থাকা টিকিটসহ।",
+    "androidBlockedOrdersOpen": "আগে খোলা অর্ডারগুলো শেষ বা বাতিল করুন।",
     "androidBlockedPermission": "এই অ্যাপ থেকে ইনস্টলের অনুমতি দিন যাতে Android আপডেটটি ইনস্টল করতে পারে।",
     "androidBlockedNoBuild": "এই ডিভাইসের জন্য কোনো বিল্ড নেই। এই রিলিজ এই ট্যাবলেটের প্রসেসর সমর্থন করে না।",
     "androidBlockedMinSdk": "এই আপডেটের জন্য এই ট্যাবলেটের চেয়ে নতুন Android সংস্করণ প্রয়োজন।",

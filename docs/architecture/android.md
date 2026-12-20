@@ -191,8 +191,9 @@ and installs the APK over the [native bridge](#the-native-bridge).
   failure code through `update.event`, and Settings explains each failure.
 - **Install.** Install is never automatic. **Install update** in Settings asks for the Master PIN
   (the helper and attempt limit desktop restart-to-install uses), and Node refuses while a cash
-  session is open, while any order is still pending, preparing, ready, or served, or while the kitchen screen
-  still shows a ticket. If Android has not yet allowed the app to install packages, Settings offers
+  session is open or while any order is still pending, preparing, ready, or served. Paid orders
+  never block, even with a voided, refunded, or unserved line, so the gate always clears once the
+  day is closed. If Android has not yet allowed the app to install packages, Settings offers
   **Allow installs**, which opens that system screen.
 - **Before the installer runs.** Node writes the time and the `<from> -> <to>` build labels to the
   `android_update_last_install_at` and `android_update_last_install` settings, logs the approval to
@@ -322,7 +323,9 @@ Tablets update from this repository's GitHub Releases. To publish one:
 
 1. Set the version in `package.json` on the commit to release.
 2. Push the tag `android-v<version>` for that commit, for example `android-v3.13.0`. A second
-   release of the same version takes a suffix, for example `android-v3.13.0-2`.
+   release of the same version takes a suffix, for example `android-v3.13.0-2`. Every
+   `android-v*` tag reaches every tablet once its run passes, so never push one to try a build;
+   use **Run workflow** instead, which builds and tests without publishing.
 
 The tag runs the `Android` workflow. After the build and the emulator test pass, the `publish` job:
 

@@ -3521,7 +3521,7 @@
     "androidInstallButton": "Pasang pembaruan",
     "androidAllowInstallsButton": "Izinkan pemasangan",
     "androidBlockedShiftOpen": "Tutup shift terlebih dahulu. Pembaruan hanya dipasang saat tidak ada shift yang terbuka.",
-    "androidBlockedOrdersOpen": "Selesaikan atau batalkan pesanan terbuka terlebih dahulu, termasuk tiket yang masih ada di layar dapur.",
+    "androidBlockedOrdersOpen": "Selesaikan atau batalkan pesanan terbuka terlebih dahulu.",
     "androidBlockedPermission": "Izinkan pemasangan dari aplikasi ini agar Android dapat memasang pembaruan.",
     "androidBlockedNoBuild": "Tidak ada build untuk perangkat ini. Rilis ini tidak mendukung prosesor tablet ini.",
     "androidBlockedMinSdk": "Pembaruan ini memerlukan versi Android yang lebih baru daripada yang ada di tablet ini.",

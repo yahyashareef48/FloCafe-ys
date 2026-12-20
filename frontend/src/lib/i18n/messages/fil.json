@@ -3521,7 +3521,7 @@
     "androidInstallButton": "I-install ang update",
     "androidAllowInstallsButton": "Payagan ang pag-install",
     "androidBlockedShiftOpen": "Isara muna ang shift. Mag-iinstall lang ang update kapag walang bukas na shift.",
-    "androidBlockedOrdersOpen": "Tapusin o kanselahin muna ang mga bukas na order, kasama ang mga ticket na nasa screen pa ng kusina.",
+    "androidBlockedOrdersOpen": "Tapusin o kanselahin muna ang mga bukas na order.",
     "androidBlockedPermission": "Payagan ang pag-install mula sa app na ito para ma-install ng Android ang update.",
     "androidBlockedNoBuild": "Walang build para sa device na ito. Hindi sinusuportahan ng release na ito ang processor ng tablet na ito.",
     "androidBlockedMinSdk": "Kailangan ng update na ito ng mas bagong bersyon ng Android kaysa sa nasa tablet na ito.",

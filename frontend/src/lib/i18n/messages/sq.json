@@ -3521,7 +3521,7 @@
     "androidInstallButton": "Instalo përditësimin",
     "androidAllowInstallsButton": "Lejo instalimet",
     "androidBlockedShiftOpen": "Mbyllni fillimisht turnin. Përditësimi instalohet vetëm kur nuk ka asnjë turn të hapur.",
-    "androidBlockedOrdersOpen": "Përfundoni ose anuloni fillimisht porositë e hapura, përfshirë biletat që janë ende në ekranin e kuzhinës.",
+    "androidBlockedOrdersOpen": "Përfundoni ose anuloni fillimisht porositë e hapura.",
     "androidBlockedPermission": "Lejoni instalimet nga ky aplikacion që Android të mund ta instalojë përditësimin.",
     "androidBlockedNoBuild": "Nuk ka version për këtë pajisje. Ky publikim nuk e mbështet procesorin e këtij tableti.",
     "androidBlockedMinSdk": "Ky përditësim kërkon një version më të ri të Android se ai i këtij tableti.",

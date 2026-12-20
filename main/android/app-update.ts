@@ -7,7 +7,6 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { getDatabase, getSettingValue, upsertSettings, withDatabaseRequest } from '../db';
 import { now } from '../services/clock';
-import { countActiveKdsTickets } from '../services/kds';
 import { authorizeMasterPin, type MasterPinAuthResult } from '../services/master-pin';
 import { getOpenSession } from '../services/shift-session-gate';
 import {
@@ -141,7 +140,6 @@ export type UpdateEvent =
 export interface InstallFacts {
   shiftOpen: boolean;
   openOrders: number;
-  activeKdsTickets: number;
 }
 
 export type InstallGate = 'shift-open' | 'orders-open';
@@ -438,7 +436,7 @@ export function applyEvent(state: UpdaterState, event: UpdateEvent): UpdaterStat
 
 export function installGate(facts: InstallFacts): InstallGate | null {
   if (facts.shiftOpen) return 'shift-open';
-  if (facts.openOrders > 0 || facts.activeKdsTickets > 0) return 'orders-open';
+  if (facts.openOrders > 0) return 'orders-open';
   return null;
 }
 
@@ -734,7 +732,7 @@ export function createAndroidAppUpdater(deps: AppUpdaterDeps): AndroidAppUpdater
       if (gate === 'orders-open')
         return {
           success: false,
-          error: 'Finish or cancel open orders and kitchen tickets first, then install the update.',
+          error: 'Finish or cancel open orders first, then install the update.',
         };
       const auth = deps.authorize(typeof pin === 'string' ? pin : undefined);
       if (!auth.ok) {
@@ -841,7 +839,6 @@ export function readInstallFacts(): InstallFacts {
   return {
     shiftOpen: getOpenSession(db) !== undefined,
     openOrders: n,
-    activeKdsTickets: countActiveKdsTickets(),
   };
 }
 

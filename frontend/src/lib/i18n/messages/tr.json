@@ -3521,7 +3521,7 @@
     "androidInstallButton": "Güncellemeyi yükle",
     "androidAllowInstallsButton": "Yüklemelere izin ver",
     "androidBlockedShiftOpen": "Önce vardiyayı kapatın. Güncelleme yalnızca açık vardiya yokken yüklenir.",
-    "androidBlockedOrdersOpen": "Önce açık siparişleri tamamlayın veya iptal edin; mutfak ekranında hâlâ duran fişler de dahil.",
+    "androidBlockedOrdersOpen": "Önce açık siparişleri tamamlayın veya iptal edin.",
     "androidBlockedPermission": "Android'in güncellemeyi yükleyebilmesi için bu uygulamadan yüklemelere izin verin.",
     "androidBlockedNoBuild": "Bu cihaz için derleme yok. Bu sürüm bu tabletin işlemcisini desteklemiyor.",
     "androidBlockedMinSdk": "Bu güncelleme, bu tablettekinden daha yeni bir Android sürümü gerektiriyor.",

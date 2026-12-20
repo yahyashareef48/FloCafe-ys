@@ -3521,7 +3521,7 @@
     "androidInstallButton": "اپ ڈیٹ انسٹال کریں",
     "androidAllowInstallsButton": "انسٹال کی اجازت دیں",
     "androidBlockedShiftOpen": "پہلے شفٹ بند کریں۔ اپ ڈیٹ صرف اس وقت انسٹال ہوتی ہے جب کوئی شفٹ کھلی نہ ہو۔",
-    "androidBlockedOrdersOpen": "پہلے کھلے آرڈرز مکمل یا منسوخ کریں، بشمول ان ٹکٹوں کے جو ابھی کچن اسکرین پر ہیں۔",
+    "androidBlockedOrdersOpen": "پہلے کھلے آرڈرز مکمل یا منسوخ کریں۔",
     "androidBlockedPermission": "اس ایپ سے انسٹال کی اجازت دیں تاکہ Android اپ ڈیٹ انسٹال کر سکے۔",
     "androidBlockedNoBuild": "اس ڈیوائس کے لیے کوئی بلڈ نہیں ہے۔ یہ ریلیز اس ٹیبلیٹ کے پروسیسر کو سپورٹ نہیں کرتی۔",
     "androidBlockedMinSdk": "اس اپ ڈیٹ کو اس ٹیبلیٹ سے نئے Android ورژن کی ضرورت ہے۔",

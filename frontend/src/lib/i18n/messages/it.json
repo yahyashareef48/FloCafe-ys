@@ -3521,7 +3521,7 @@
     "androidInstallButton": "Installa aggiornamento",
     "androidAllowInstallsButton": "Consenti installazioni",
     "androidBlockedShiftOpen": "Chiudi prima il turno. L'aggiornamento si installa solo quando nessun turno è aperto.",
-    "androidBlockedOrdersOpen": "Completa o annulla prima gli ordini aperti, compresi i ticket ancora sullo schermo della cucina.",
+    "androidBlockedOrdersOpen": "Completa o annulla prima gli ordini aperti.",
     "androidBlockedPermission": "Consenti le installazioni da questa app perché Android possa installare l'aggiornamento.",
     "androidBlockedNoBuild": "Nessuna build per questo dispositivo. Questa versione non supporta il processore di questo tablet.",
     "androidBlockedMinSdk": "Questo aggiornamento richiede una versione di Android più recente di quella di questo tablet.",

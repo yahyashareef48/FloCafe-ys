@@ -3521,7 +3521,7 @@
     "androidInstallButton": "نصب به‌روزرسانی",
     "androidAllowInstallsButton": "اجازهٔ نصب",
     "androidBlockedShiftOpen": "ابتدا شیفت را ببندید. به‌روزرسانی فقط وقتی نصب می‌شود که هیچ شیفتی باز نباشد.",
-    "androidBlockedOrdersOpen": "ابتدا سفارش‌های باز را تکمیل یا لغو کنید، از جمله فیش‌هایی که هنوز روی نمایشگر آشپزخانه هستند.",
+    "androidBlockedOrdersOpen": "ابتدا سفارش‌های باز را تکمیل یا لغو کنید.",
     "androidBlockedPermission": "اجازهٔ نصب از این برنامه را بدهید تا Android بتواند به‌روزرسانی را نصب کند.",
     "androidBlockedNoBuild": "نسخه‌ای برای این دستگاه وجود ندارد. این انتشار از پردازندهٔ این تبلت پشتیبانی نمی‌کند.",
     "androidBlockedMinSdk": "این به‌روزرسانی به نسخهٔ جدیدتری از Android نسبت به نسخهٔ این تبلت نیاز دارد.",

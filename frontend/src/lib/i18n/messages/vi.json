@@ -3521,7 +3521,7 @@
     "androidInstallButton": "Cài đặt bản cập nhật",
     "androidAllowInstallsButton": "Cho phép cài đặt",
     "androidBlockedShiftOpen": "Hãy kết thúc ca trước. Bản cập nhật chỉ được cài khi không có ca nào đang mở.",
-    "androidBlockedOrdersOpen": "Hãy hoàn tất hoặc hủy các đơn đang mở trước, kể cả các phiếu vẫn còn trên màn hình bếp.",
+    "androidBlockedOrdersOpen": "Hãy hoàn tất hoặc hủy các đơn đang mở trước.",
     "androidBlockedPermission": "Cho phép cài đặt từ ứng dụng này để Android có thể cài bản cập nhật.",
     "androidBlockedNoBuild": "Không có bản dựng cho thiết bị này. Bản phát hành này không hỗ trợ bộ xử lý của máy tính bảng này.",
     "androidBlockedMinSdk": "Bản cập nhật này cần phiên bản Android mới hơn phiên bản trên máy tính bảng này.",

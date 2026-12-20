@@ -3521,7 +3521,7 @@
     "androidInstallButton": "更新をインストール",
     "androidAllowInstallsButton": "インストールを許可",
     "androidBlockedShiftOpen": "先にシフトを終了してください。更新は開いているシフトがないときにのみインストールされます。",
-    "androidBlockedOrdersOpen": "先に未完了の注文を完了またはキャンセルしてください。キッチン画面に残っている伝票も含みます。",
+    "androidBlockedOrdersOpen": "先に未完了の注文を完了またはキャンセルしてください。",
     "androidBlockedPermission": "Android が更新をインストールできるよう、このアプリからのインストールを許可してください。",
     "androidBlockedNoBuild": "この端末向けのビルドはありません。このリリースはこのタブレットのプロセッサに対応していません。",
     "androidBlockedMinSdk": "この更新には、このタブレットより新しいバージョンの Android が必要です。",

@@ -3521,7 +3521,7 @@
     "androidInstallButton": "Update installieren",
     "androidAllowInstallsButton": "Installation erlauben",
     "androidBlockedShiftOpen": "Schließen Sie zuerst die Schicht. Das Update wird nur installiert, wenn keine Schicht offen ist.",
-    "androidBlockedOrdersOpen": "Schließen oder stornieren Sie zuerst offene Bestellungen, auch Bons, die noch auf dem Küchenbildschirm stehen.",
+    "androidBlockedOrdersOpen": "Schließen oder stornieren Sie zuerst offene Bestellungen.",
     "androidBlockedPermission": "Erlauben Sie Installationen aus dieser App, damit Android das Update installieren kann.",
     "androidBlockedNoBuild": "Kein Build für dieses Gerät. Diese Version unterstützt den Prozessor dieses Tablets nicht.",
     "androidBlockedMinSdk": "Dieses Update benötigt eine neuere Android-Version, als dieses Tablet hat.",

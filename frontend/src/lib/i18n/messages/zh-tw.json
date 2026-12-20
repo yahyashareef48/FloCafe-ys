@@ -3521,7 +3521,7 @@
     "androidInstallButton": "安裝更新",
     "androidAllowInstallsButton": "允許安裝",
     "androidBlockedShiftOpen": "請先結束班次。只有在沒有開啟中的班次時才會安裝更新。",
-    "androidBlockedOrdersOpen": "請先完成或取消未結訂單，包括仍在廚房螢幕上的單據。",
+    "androidBlockedOrdersOpen": "請先完成或取消未結訂單。",
     "androidBlockedPermission": "請允許從此應用程式安裝，讓 Android 能夠安裝更新。",
     "androidBlockedNoBuild": "沒有適用於此裝置的版本。此發行版不支援這台平板的處理器。",
     "androidBlockedMinSdk": "此更新需要比這台平板更新的 Android 版本。",
