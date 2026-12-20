@@ -13,6 +13,7 @@ import {
 import { storeLocalNow, type ActiveOffersCache } from '@/store/offers';
 
 const QUOTE_DEBOUNCE_MS = 300;
+const QUOTE_RETRY_DELAYS_MS = [2000, 5000];
 
 export interface CartOffersState {
   /** The quote once it answers for this cart, the engine estimate until then. */
@@ -30,8 +31,9 @@ interface QuoteEntry {
 
 /**
  * Offers for a cart: an instant estimate from the shared engine, reconciled with
- * `POST /api/offers/quote` after a short debounce. Null while offers are off or the cart is empty,
- * so callers render exactly what they rendered before offers existed.
+ * `POST /api/offers/quote` after a short debounce, retrying a failed quote after 2 s and 5 s.
+ * Null while offers are off or the cart is empty, so callers render exactly what they rendered
+ * before offers existed.
  */
 export function useCartOffers({
   input,
@@ -64,7 +66,7 @@ export function useCartOffers({
     if (requestedRef.current === requestId) return;
     let cancelled = false;
     let settled = false;
-    const timer = setTimeout(() => {
+    const request = (failures: number) => {
       requestedRef.current = requestId;
       fetchRef.current(JSON.parse(body)).then(
         (quote) => {
@@ -72,11 +74,18 @@ export function useCartOffers({
           if (!cancelled) setEntry({ cartKey: body, quote });
         },
         () => {
+          if (cancelled) return;
+          const delay = QUOTE_RETRY_DELAYS_MS[failures];
+          if (delay !== undefined) {
+            timer = setTimeout(() => request(failures + 1), delay);
+            return;
+          }
           settled = true;
-          if (!cancelled) setEntry((previous) => (previous?.cartKey === body ? previous : null));
+          setEntry((previous) => (previous?.cartKey === body ? previous : null));
         },
       );
-    }, QUOTE_DEBOUNCE_MS);
+    };
+    let timer = setTimeout(() => request(0), QUOTE_DEBOUNCE_MS);
     return () => {
       cancelled = true;
       clearTimeout(timer);
