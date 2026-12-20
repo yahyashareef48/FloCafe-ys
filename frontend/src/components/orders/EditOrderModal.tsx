@@ -152,6 +152,7 @@ export default function EditOrderModal({ order, onClose, onSaved }: EditOrderMod
   const t = useTranslations('orders');
   const tCommon = useTranslations('common');
   const tPos = useTranslations('pos');
+  const tOffers = useTranslations('offers');
   const fmt = useFormatCurrency();
   const user = useAuthStore((state) => state.user);
   const currentTenant = useAuthStore((state) => state.currentTenant);
@@ -183,6 +184,8 @@ export default function EditOrderModal({ order, onClose, onSaved }: EditOrderMod
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [ownersFailed, setOwnersFailed] = useState(false);
+  /** Set after `409 offers_changed`: the server's new total, repriced before the next save. */
+  const [offersChangedTotal, setOffersChangedTotal] = useState<number | null>(null);
   const initialPayloadKey = useRef<string | null>(null);
   const saveAttempt = useRef<{ fingerprint: string; key: string } | null>(null);
 
@@ -322,7 +325,11 @@ export default function EditOrderModal({ order, onClose, onSaved }: EditOrderMod
   useEffect(() => {
     if (!initial || !itemsPayload) return;
     const seq = ++previewSeq.current;
-    if (sendToKitchen && JSON.stringify(itemsPayload) === initialPayloadKey.current) {
+    if (
+      offersChangedTotal === null &&
+      sendToKitchen &&
+      JSON.stringify(itemsPayload) === initialPayloadKey.current
+    ) {
       // Back to the order as loaded: the first preview already priced it.
       setPreview(initial);
       setPreviewError(null);
@@ -351,7 +358,7 @@ export default function EditOrderModal({ order, onClose, onSaved }: EditOrderMod
         });
     }, 250);
     return () => clearTimeout(timer);
-  }, [initial, itemsPayload, sendToKitchen, order.id, t]);
+  }, [initial, itemsPayload, sendToKitchen, order.id, t, offersChangedTotal]);
 
   const tookMoney = !!initial && (initial.payments_must_match_total || initial.paid_amount > 0);
   const newTotal = preview ? (preview.bill_total ?? preview.order_total) : 0;
@@ -487,6 +494,7 @@ export default function EditOrderModal({ order, onClose, onSaved }: EditOrderMod
       expected_version: initial.version,
       items: itemsPayload,
       send_to_kitchen: sendToKitchen,
+      ...(preview ? { expected_total_minor: toMinor(preview.order_total) } : {}),
       ...(tookMoney && !allRemoved
         ? {
             payments: rows.map((row) => ({
@@ -523,7 +531,16 @@ export default function EditOrderModal({ order, onClose, onSaved }: EditOrderMod
       }
       onSaved({ deleted: result.deleted });
     } catch (error) {
-      const status = (error as { response?: { status?: number } })?.response?.status;
+      const response = (
+        error as {
+          response?: { status?: number; data?: { code?: unknown; order_total?: unknown } };
+        }
+      )?.response;
+      const status = response?.status;
+      if (status === 409 && response?.data?.code === 'offers_changed') {
+        setOffersChangedTotal(Number(response.data.order_total) || 0);
+        return;
+      }
       if (status === 409 && /changed after you opened/.test(errorMessage(error) ?? '')) {
         // The loaded order is out of date; reopening shows what is saved now.
         toast.error(t('editOrderChanged'));
@@ -870,6 +887,17 @@ export default function EditOrderModal({ order, onClose, onSaved }: EditOrderMod
             >
               {previewError}
             </p>
+          )}
+
+          {offersChangedTotal !== null && (
+            <div
+              role="alert"
+              data-testid="edit-order-offers-changed"
+              className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800/50 dark:bg-amber-950/40 dark:text-amber-100"
+            >
+              <p className="font-semibold">{tOffers('offersChangedTitle')}</p>
+              <p>{tOffers('offersChangedBody', { total: fmt(offersChangedTotal) })}</p>
+            </div>
           )}
 
           {initial && !allRemoved && (
