@@ -141,6 +141,8 @@ if [ "$crash_checks" = 0 ] && [ -n "$RELEASE_APK" ]; then
   echo "--- Settings offers the tablet's private-VPN address to devices outside the store ---"
   # Stands in for the VPN app: another interface holding an address from the range VPNs use.
   adb shell 'su 0 sh -c "ip link add dummy0 type dummy 2>/dev/null; ip addr add 100.101.102.103/32 dev dummy0; ip link set dummy0 up; ip -4 addr"'
+  adb shell am start -W -n "$PKG/.LauncherActivity" > /dev/null
+  wait_health
   pid="$(adb shell pidof "$PKG" | tr -d '\r')"
   adb forward tcp:9225 "localabstract:webview_devtools_remote_${pid}"
   node "$SCRIPTS/cdp-vpn-address.cjs" 9225 100.101.102.103 "$OUT/vpn-address.png" | tee "$OUT/vpn-checks.txt"
@@ -155,6 +157,8 @@ screen_check() {
   node "$SCRIPTS/fake-main-server.cjs" 3902 "$bind" > "$log" 2>&1 &
   fake=$!
   sleep 1
+  # A running Screen would only be brought to the front, with the address it already has.
+  adb shell am force-stop "$PKG"
   adb shell am start -W -n "$PKG/.LauncherActivity" --es albaik.debug.screen "KITCHEN,$host,3902"
   sleep 8
   pid="$(adb shell pidof "$PKG" | tr -d '\r')"
