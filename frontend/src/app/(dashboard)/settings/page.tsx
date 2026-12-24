@@ -6403,10 +6403,10 @@ export default function SettingsPage() {
                     : isAndroid
                       ? tUpdate('androidUpdatesHint')
                       : updateStatus?.status === 'store-managed'
-                      ? t('softwareUpdatesHintStore')
-                      : updateStatus?.status === 'linux-managed'
-                        ? t('softwareUpdatesHintLinuxManaged')
-                        : t('softwareUpdatesHintDefault')}
+                        ? t('softwareUpdatesHintStore')
+                        : updateStatus?.status === 'linux-managed'
+                          ? t('softwareUpdatesHintLinuxManaged')
+                          : t('softwareUpdatesHintDefault')}
                 </p>
 
                 {/* Update controls only exist in the desktop app; hide them for

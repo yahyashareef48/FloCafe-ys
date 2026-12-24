@@ -93,7 +93,11 @@ export function UpdateInstallGuardDialog({
         </DialogHeader>
 
         {/* Prominent red warning: restarting to install takes the whole POS down. */}
-        <div className="rounded-lg border-2 border-red-600 bg-red-50 p-4" role="alert" data-testid="update-install-warning">
+        <div
+          className="rounded-lg border-2 border-red-600 bg-red-50 p-4"
+          role="alert"
+          data-testid="update-install-warning"
+        >
           <div className="flex items-start gap-2">
             <AlertTriangle size={20} className="mt-0.5 shrink-0 text-red-600" aria-hidden />
             <div className="space-y-1.5 text-sm text-red-700">
@@ -109,7 +113,9 @@ export function UpdateInstallGuardDialog({
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="update-install-pin">{android ? tSettings('masterPin') : t('installPinLabel')}</Label>
+          <Label htmlFor="update-install-pin">
+            {android ? tSettings('masterPin') : t('installPinLabel')}
+          </Label>
           <Input
             id="update-install-pin"
             type="password"

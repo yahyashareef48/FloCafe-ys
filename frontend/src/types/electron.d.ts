@@ -280,7 +280,12 @@ export interface AndroidUpdateDetail {
     sizeBytes: number;
     notesUrl?: string;
   };
-  blockedReason?: 'shift-open' | 'orders-open' | 'permission-needed' | 'no-build-for-device' | 'min-sdk';
+  blockedReason?:
+    | 'shift-open'
+    | 'orders-open'
+    | 'permission-needed'
+    | 'no-build-for-device'
+    | 'min-sdk';
   failure?: { phase: 'check' | 'download' | 'verify' | 'install'; code: string; message: string };
   lastCheckedAt?: string;
   autoCheck: boolean;
