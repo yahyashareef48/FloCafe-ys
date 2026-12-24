@@ -135,32 +135,60 @@ if [ "$checks" = 0 ]; then
   adb shell am force-stop "$PKG"
 fi
 
-screen_checks=1
-if [ "$checks" = 0 ]; then
-  echo "--- Screen mode against a stand-in main device on the CI host (10.0.2.2) ---"
-  node "$SCRIPTS/fake-main-server.cjs" 3902 > "$OUT/fake-main.log" 2>&1 &
+# The self-update check above set up the store this signs in to.
+vpn_checks=0
+if [ "$crash_checks" = 0 ] && [ -n "$RELEASE_APK" ]; then
+  echo "--- Settings offers the tablet's private-VPN address to devices outside the store ---"
+  # Stands in for the VPN app: another interface holding an address from the range VPNs use.
+  adb shell 'su 0 sh -c "ip link add dummy0 type dummy 2>/dev/null; ip addr add 100.101.102.103/32 dev dummy0; ip link set dummy0 up; ip -4 addr"'
+  pid="$(adb shell pidof "$PKG" | tr -d '\r')"
+  adb forward tcp:9225 "localabstract:webview_devtools_remote_${pid}"
+  node "$SCRIPTS/cdp-vpn-address.cjs" 9225 100.101.102.103 "$OUT/vpn-address.png" | tee "$OUT/vpn-checks.txt"
+  vpn_checks=${PIPESTATUS[0]}
+fi
+
+screen_checks=0
+# Runs a Screen against a stand-in main device on the CI host, then takes that device away and back.
+screen_check() {
+  local host="$1" name="$2" bind="$3" log="$OUT/fake-main-$2.log" fake pid before after
+  echo "--- Screen mode with its main device at $host ---"
+  node "$SCRIPTS/fake-main-server.cjs" 3902 "$bind" > "$log" 2>&1 &
   fake=$!
   sleep 1
-  adb shell am start -W -n "$PKG/.LauncherActivity" --es albaik.debug.screen "KITCHEN,10.0.2.2,3902"
+  adb shell am start -W -n "$PKG/.LauncherActivity" --es albaik.debug.screen "KITCHEN,$host,3902"
   sleep 8
   pid="$(adb shell pidof "$PKG" | tr -d '\r')"
   adb forward tcp:9223 "localabstract:webview_devtools_remote_${pid}"
-  node "$SCRIPTS/cdp-screen-check.cjs" 9223 http://10.0.2.2:3902 | tee "$OUT/screen-checks.txt"
-  screen_checks=${PIPESTATUS[0]}
-  adb exec-out screencap -p > "$OUT/screen-mode.png" || true
+  node "$SCRIPTS/cdp-screen-check.cjs" 9223 "http://$host:3902" | tee "$OUT/screen-checks-$name.txt"
+  [ "${PIPESTATUS[0]}" = 0 ] || screen_checks=1
+  adb exec-out screencap -p > "$OUT/screen-mode-$name.png" || true
 
   echo "--- The Screen reconnects when the main device comes back ---"
   kill "$fake"
   sleep 50
-  adb exec-out screencap -p > "$OUT/screen-reconnecting.png" || true
-  before="$(grep -c 'GET /kds-standalone/ page' "$OUT/fake-main.log")"
-  node "$SCRIPTS/fake-main-server.cjs" 3902 >> "$OUT/fake-main.log" 2>&1 &
+  adb exec-out screencap -p > "$OUT/screen-reconnecting-$name.png" || true
+  before="$(grep -c 'GET /kds-standalone/ page' "$log")"
+  node "$SCRIPTS/fake-main-server.cjs" 3902 "$bind" >> "$log" 2>&1 &
   fake=$!
   sleep 15
-  after="$(grep -c 'GET /kds-standalone/ page' "$OUT/fake-main.log")"
+  after="$(grep -c 'GET /kds-standalone/ page' "$log")"
+  adb exec-out screencap -p > "$OUT/screen-reconnected-$name.png" || true
   kill "$fake"
   echo "page requests before=$before after=$after"
-  if [ "$after" -le "$before" ]; then echo "FAIL the Screen did not reload the page after the main device returned"; screen_checks=1; fi
+  if [ "$after" -gt "$before" ]; then
+    echo "PASS the Screen reloaded the page from $host after the main device returned"
+  else
+    echo "FAIL the Screen did not reload the page after the main device returned"
+    screen_checks=1
+  fi
+}
+if [ "$checks" = 0 ]; then
+  screen_check 10.0.2.2 wifi 127.0.0.1
+  # An address from the private-VPN range, routed to the CI host.
+  sudo ip addr add 100.101.102.104/32 dev lo
+  screen_check 100.101.102.104 vpn 100.101.102.104
+else
+  screen_checks=1
 fi
 
 adb exec-out screencap -p > "$OUT/screen.png" || true
@@ -177,4 +205,4 @@ for port in 3001 3002 3003; do
   hex="$(printf '%04X' $port)"
   grep -q "00000000:$hex" "$OUT/summary.txt" || { echo "port $port is not listening on all interfaces"; exit 1; }
 done
-[ "$ok" = 1 ] && [ "$checks" = 0 ] && [ "$update_checks" = 0 ] && [ "$crash_checks" = 0 ] && [ "$screen_checks" = 0 ]
+[ "$ok" = 1 ] && [ "$checks" = 0 ] && [ "$update_checks" = 0 ] && [ "$crash_checks" = 0 ] && [ "$vpn_checks" = 0 ] && [ "$screen_checks" = 0 ]
