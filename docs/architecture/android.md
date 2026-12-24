@@ -333,15 +333,17 @@ earlier 3.13.0 build. Raise the `package.json` version before then. A locally bu
 
 ### Releases
 
-Tablets update from this repository's GitHub Releases. To publish one:
+Tablets update from this repository's GitHub Releases. To publish one, merge a new `version` in
+`package.json` to `main`. When `main` has a version with no `android-v<version>` tag, the `Android`
+workflow ([`android/scripts/plan-release.sh`](../../android/scripts/plan-release.sh)) builds it,
+publishes it, and creates that tag; later pushes of the same version build nothing. To publish the
+same version again, push a suffixed tag such as `android-v3.13.0-2` on the commit to release.
 
-1. Set the version in `package.json` on the commit to release.
-2. Push the tag `android-v<version>` for that commit, for example `android-v3.13.0`. A second
-   release of the same version takes a suffix, for example `android-v3.13.0-2`. Every
-   `android-v*` tag reaches every tablet once its run passes, so never push one to try a build;
-   use **Run workflow** instead, which builds and tests without publishing.
+Every release reaches every tablet, so never bump the version on `main` or push an `android-v*` tag
+to try a build; use **Run workflow** on another branch instead, which builds and tests without
+publishing.
 
-The tag runs the `Android` workflow. After the build and the emulator test pass, the `publish` job:
+After the build and the emulator test pass, the `publish` job:
 
 - fails and publishes nothing unless the APKs carry the stable key;
 - writes `android-update.json` with
