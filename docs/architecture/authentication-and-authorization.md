@@ -325,7 +325,8 @@ Al Baik POS relies on the deployment environment rather than on the application.
 WebSocket. The CORS origin check restricts which browser origins may call the API, and CORS is not
 transport security: it does not stop an attacker on the same network from reading a bearer token
 from the wire. The deployment rule is to treat the LAN as trusted. Do not expose the API or KDS
-port to a guest or shared network.
+port to a guest or shared network, or to the internet. Devices outside the store connect through a
+[private VPN](android.md#devices-outside-the-store).
 
 **The GPU process sandbox is relaxed on Windows.** The Windows build appends Chromium's
 `disable-gpu-sandbox` switch as a compatibility workaround. The main window itself runs with

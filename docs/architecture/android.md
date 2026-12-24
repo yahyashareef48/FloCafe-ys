@@ -42,6 +42,20 @@ page load, or a lost network, it shows "Reconnecting", retries every 3 seconds, 
 when the main device answers, and after five failed retries looks for the saved `Flo` service again
 in case the main device's address changed.
 
+### Devices outside the store
+
+The servers have no encryption of their own, so a Screen outside the store reaches the main tablet
+through a private VPN app such as Tailscale on both devices, never through a port opened on the
+router. Settings lists the main tablet's VPN address, with a QR code, next to its Wi-Fi address. The
+Screen is set up with that address like any other.
+
+- **The Screen stays on a VPN address.** An address in `100.64.0.0/10`, the range these VPNs use, is
+  never swapped for a `Flo` service found on the Wi-Fi (`MainAddress`). That address would stop
+  working once the device leaves the store.
+- **Use the address, not the VPN's device name.** The CORS check accepts `localhost`, `.local` names,
+  and private or `100.64.0.0/10` addresses, so sign-in through a name such as `*.ts.net` is refused.
+- **Devices in the store stay on Wi-Fi,** so they keep working when the internet is down.
+
 ## Process model
 
 One Android process holds both halves:
@@ -373,6 +387,8 @@ close, printers that switch off or drop the link, and 300 random shifts of 16 ho
 [`android/scripts/test-app-updater.sh`](../../android/scripts/test-app-updater.sh) runs the update
 decisions (`UpdateChecks`) and the resumable download (`UpdateDownload`) on a plain JVM against a
 local server that drops connections, ignores ranges, redirects, and sends files of the wrong size.
+[`android/scripts/test-main-address.sh`](../../android/scripts/test-main-address.sh) checks when a
+Screen follows its main device to a new address (`MainAddress`).
 [`android/tests/make-update-manifest.test.cjs`](../../android/tests/make-update-manifest.test.cjs)
 checks the manifest generator and its "newer than the published release" guard.
 
@@ -381,8 +397,8 @@ DevTools protocol ([`android/scripts/ci-smoke.sh`](../../android/scripts/ci-smok
 and their bind addresses, the shims, the raster surface, a print job to an unanswered Bluetooth
 address (it must reach the connect step without closing the app), a refused backup that leaves no
 file on the device's shared storage, the system save and print screens, a forced crash that must
-leave both crash reports, and Screen mode against a stand-in main device, including reconnecting
-after it goes away.
+leave both crash reports, Settings offering a private-VPN address, and Screen mode against a stand-in
+main device at a local and at a VPN address, including reconnecting after it goes away.
 
 It also has the debug build update itself to the release build
 ([`android/scripts/cdp-self-update.cjs`](../../android/scripts/cdp-self-update.cjs)). The runner

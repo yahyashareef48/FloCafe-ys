@@ -257,6 +257,7 @@
     "test:android-app-update": "ts-node --transpile-only -P tests/tsconfig.json tests/android-app-update.test.ts",
     "test:android-bluetooth-link": "bash android/scripts/test-bluetooth-link.sh",
     "test:android-app-updater": "bash android/scripts/test-app-updater.sh",
+    "test:android-main-address": "bash android/scripts/test-main-address.sh",
     "test:android-update-manifest": "node --test android/tests/make-update-manifest.test.cjs",
     "test:android-print-width": "ts-node --transpile-only -P tests/tsconfig.json tests/android-print-width.test.ts",
     "test:android-raster-surface": "ts-node --transpile-only -P tests/tsconfig.json tests/android-raster-surface.test.ts",

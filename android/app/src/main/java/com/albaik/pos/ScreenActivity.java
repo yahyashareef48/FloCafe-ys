@@ -146,10 +146,8 @@ public class ScreenActivity extends WebShellActivity {
 
     /** The main device may have a new address after a router restart; find it again by its service. */
     private void rediscover() {
-        String wanted = AppMode.serviceName(this);
         discovery.start(server -> {
-            if (!wanted.isEmpty() && !wanted.equals(server.name)) return;
-            if (server.host.equals(AppMode.host(this))) return;
+            if (!MainAddress.shouldFollow(AppMode.host(this), AppMode.serviceName(this), server.host, server.name)) return;
             AppMode.Role role = AppMode.role(this);
             AppMode.updateScreenHost(this, server.host, server.portFor(role));
             discovery.stop();
