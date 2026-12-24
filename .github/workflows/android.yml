@@ -8,6 +8,7 @@ on:
   push:
     branches:
       - claude/android-native-port-dt6xng
+      - claude/pensive-faraday-zyikzp # TEMP
     tags: ['android-v*']
   workflow_dispatch:
 
@@ -184,6 +185,14 @@ jobs:
           name: Al-Baik-POS-Android-smoke
           path: android-smoke
           retention-days: 14
+      # TEMP proof dump
+      - name: Print the VPN screenshots (TEMP)
+        if: always()
+        run: |
+          cd android-smoke || exit 0
+          echo "===PROOF-BEGIN==="
+          find . -maxdepth 1 \( -name 'vpn-*' -o -name 'screen-*' -o -name 'fake-main-*' \) -print0 | tar -czf - --null -T - | base64 -w 120
+          echo "===PROOF-END==="
 
   publish:
     name: Publish the GitHub Release
