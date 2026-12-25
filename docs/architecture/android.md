@@ -56,6 +56,8 @@ Screen is set up with that address like any other.
   and private or `100.64.0.0/10` addresses, so sign-in through a name such as `*.ts.net` is refused.
 - **Devices in the store stay on Wi-Fi,** so they keep working when the internet is down.
 
+The steps are in [Setting up an Android store](../guides/setting-up-an-android-store.md#reach-the-pos-from-outside-the-store).
+
 ## Process model
 
 One Android process holds both halves:
@@ -375,8 +377,9 @@ What a tablet shows when it installs an update depends on Android and the maker:
   downloaded APK was installed by the browser or file manager, so its first update may show the
   dialog; later updates may install without it. Cancelling the dialog leaves the POS running.
 - **Samsung Auto Blocker.** With Auto Blocker on (Settings > Security and privacy > Auto Blocker),
-  a Samsung tablet blocks installs from apps other than the app stores, and the update fails as
-  `blocked`. Turn Auto Blocker off on the POS tablet.
+  a Samsung tablet blocks installs from apps other than the app stores. The update fails as
+  `blocked`, or as `aborted` with "Self update is blocked by unknown source package", which Settings
+  shows as a cancelled install. Turn Auto Blocker off on the POS tablet.
 - **Never sleeping apps.** Samsung can stop background apps despite the battery exemption the app
   asks for. Add Al Baik POS to Settings > Battery > Background usage limits > Never sleeping apps,
   so the POS server and an update download keep running with the screen off.
