@@ -500,7 +500,7 @@ export default function ProductGrid({
   const renderPrice = (product: Product, offer: OfferBadge | undefined) =>
     offer ? (
       <>
-        <span className="me-1 text-xs font-normal text-muted-foreground line-through">
+        <span className="me-1 text-[0.75em] font-normal text-muted-foreground line-through">
           {fmt(Number(product.price))}
         </span>
         <span data-testid="pos-product-offer-price">{fmt(offer.offerPrice)}</span>
@@ -590,7 +590,10 @@ export default function ProductGrid({
               {inCartQty}
             </span>
           )}
-          <span className="shrink-0 text-brand font-bold" style={scaledFont(1)}>
+          <span
+            className="shrink-0 text-brand dark:text-indigo-300 font-bold"
+            style={scaledFont(1)}
+          >
             {renderPrice(product, offer)}
           </span>
         </button>
@@ -606,7 +609,7 @@ export default function ProductGrid({
         type="button"
         disabled={disabled}
         onClick={selectProduct}
-        className="min-h-36 bg-card rounded-xl p-2.5 border border-border hover:border-brand/40 active:border-brand active:bg-muted/40 hover:shadow-md transition-all text-start relative cursor-pointer overflow-hidden touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50 disabled:cursor-not-allowed"
+        className="flex min-h-36 min-w-0 flex-col bg-card rounded-xl p-2.5 border border-border hover:border-brand/40 active:border-brand active:bg-muted/40 hover:shadow-md transition-all text-start relative cursor-pointer overflow-hidden touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {stockBadge && (
           <span
@@ -622,7 +625,9 @@ export default function ProductGrid({
         )}
 
         {showProductImages && (
-          <div className={`w-full ${aspectClass} rounded-lg mb-3 relative overflow-hidden`}>
+          <div
+            className={`w-full shrink-0 ${aspectClass} rounded-lg mb-3 relative overflow-hidden`}
+          >
             {/* Always-visible background tile — no flash when image loads */}
             <div
               className="absolute inset-0 flex items-center justify-center"
@@ -668,7 +673,7 @@ export default function ProductGrid({
         ) : (
           <div
             data-testid="pos-product-text-tile"
-            className={`w-full ${aspectClass} rounded-lg mb-2 flex items-center justify-center px-1 py-2 text-center`}
+            className={`w-full shrink-0 ${aspectClass} rounded-lg mb-2 flex items-center justify-center px-1 py-2 text-center`}
             style={{ backgroundColor: nameToColor(product.name) }}
           >
             <h3
@@ -679,15 +684,14 @@ export default function ProductGrid({
             </h3>
           </div>
         )}
-        <div className="flex items-center justify-between mt-1">
+        <div className="flex flex-wrap items-center justify-between gap-x-1 mt-1">
           <p
-            className="text-brand font-bold"
-            style={editableLayout ? scaledFont(1, 10) : undefined}
+            className="flex min-w-0 flex-wrap items-baseline text-brand dark:text-indigo-300 font-bold"
+            style={editableLayout ? scaledFont(1, 14) : undefined}
           >
             {renderPrice(product, offer)}
           </p>
           <div className="flex items-center gap-1 shrink-0">
-            {!showProductImages && offer && <ProductOfferBadge badge={offer} formatPrice={fmt} />}
             {!showProductImages && product.tags && product.tags.length > 0 && (
               <TagBadge tag={product.tags[0]} />
             )}
@@ -702,6 +706,11 @@ export default function ProductGrid({
             )}
           </div>
         </div>
+        {!showProductImages && offer && (
+          <div className="mt-1 flex w-full min-w-0">
+            <ProductOfferBadge badge={offer} formatPrice={fmt} />
+          </div>
+        )}
       </button>
     );
   };

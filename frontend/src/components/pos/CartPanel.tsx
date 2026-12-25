@@ -327,7 +327,7 @@ export default function CartPanel({
                   onClick={() => cart.setOrderType(type)}
                   className={`touch-target flex-1 gap-1 px-2 rounded-md text-xs font-medium transition-colors ${showIcon ? '' : 'whitespace-nowrap'} ${
                     cart.orderType === type
-                      ? 'bg-card text-brand shadow-sm'
+                      ? 'bg-card text-brand shadow-sm dark:text-indigo-300'
                       : 'text-muted-foreground hover:text-foreground'
                   }`}
                 >
@@ -667,7 +667,7 @@ export default function CartPanel({
         </div>
         <div className="flex justify-between mb-4 text-lg">
           <span className="font-semibold text-foreground">{t('subtotal')}</span>
-          <span className="font-bold text-brand">{fmt(cart.subtotal())}</span>
+          <span className="font-bold text-brand dark:text-indigo-300">{fmt(cart.subtotal())}</span>
         </div>
         {offers && <CartOffersPanel offers={offers} />}
         {(appliedCharges.length > 0 || addableCharges.length > 0) && (

@@ -10,6 +10,24 @@ const PRODUCT_NAMES = [
   'Chocolate Croissant',
 ];
 
+type CatalogItem = { name: string; price: number; tags?: string[] };
+
+const DEFAULT_CATALOG: CatalogItem[] = PRODUCT_NAMES.map((name, index) => ({
+  name,
+  price: 3 + index,
+}));
+
+const OFFER_CATALOG: CatalogItem[] = [
+  { name: 'Mini Shawarma Samoli', price: 50, tags: ['non-veg'] },
+  { name: 'Shawarma Samoli', price: 100, tags: ['non-veg'] },
+  { name: 'Special Shawarma Samoli', price: 120, tags: ['non-veg'] },
+  { name: 'Shawarma Rumali', price: 120, tags: ['non-veg'] },
+  { name: 'Special Shawarma Rumali', price: 140, tags: ['non-veg'] },
+  { name: 'Grill Shawarma Rumali', price: 150 },
+  { name: 'Fries', price: 80 },
+  { name: 'Crispy Chicken Wrap', price: 140 },
+];
+
 const SHOT_DIR = process.env.POS_CARD_LAYOUT_SHOTS;
 
 async function shot(page: Page, name: string) {
@@ -19,7 +37,7 @@ async function shot(page: Page, name: string) {
   await page.screenshot({ path: `${SHOT_DIR}/${name}.png` });
 }
 
-async function seedCatalog(page: Page) {
+async function seedCatalog(page: Page, catalog: CatalogItem[] = DEFAULT_CATALOG) {
   await page.setViewportSize({ width: 1366, height: 820 });
   await page.goto(`${BASE}/auth/login`);
   await page.locator('#email').fill('owner@flo.local');
@@ -42,13 +60,14 @@ async function seedCatalog(page: Page) {
     await page.request.delete(`${BASE}/api/categories/${categoryId}`, { headers }).catch(() => {});
   };
   try {
-    for (const [index, name] of PRODUCT_NAMES.entries()) {
+    for (const { name, price, tags } of catalog) {
       const response = await page.request.post(`${BASE}/api/products`, {
         headers,
         data: {
           name,
           category_id: categoryId,
-          price: 3 + index,
+          price,
+          tags,
           tax_category_id: null,
           tax_behavior: 'exempt',
         },
@@ -58,7 +77,7 @@ async function seedCatalog(page: Page) {
     }
     await page.reload();
     await page.getByRole('button', { name: 'Card Layout Cafe' }).click();
-    await expect(page.getByTestId('pos-product-card')).toHaveCount(PRODUCT_NAMES.length);
+    await expect(page.getByTestId('pos-product-card')).toHaveCount(catalog.length);
   } catch (error) {
     await cleanup();
     throw error;
@@ -210,6 +229,116 @@ test('POS card shape switches between square, rectangle, tall, and rows', async 
     await page.getByRole('button', { name: 'Card Layout Cafe' }).click();
     await expect(cards.first()).toHaveAttribute('data-shape', 'rows');
     await pick('square');
+  } finally {
+    await cleanup();
+  }
+});
+
+test('offer labels, prices, and tags fit inside picture-free cards in every layout', async ({
+  page,
+}) => {
+  await page.route('**/api/offers/active', (route) =>
+    route.fulfill({
+      json: {
+        enabled: true,
+        server_now: new Date().toISOString(),
+        timezone: 'UTC',
+        resolution: 'best_for_customer',
+        allow_manual_discount: true,
+        remove_requires_pin: true,
+        definitions: [
+          {
+            id: 'happy-hours',
+            revision: 1,
+            name: 'Happy Hours',
+            kind: 'item_discount',
+            activation: 'auto',
+            priority: 0,
+            combinable: false,
+            schedule: { windows: [{ days: [0, 1, 2, 3, 4, 5, 6], start: '00:00', end: '23:59' }] },
+            channels: { includeOnlinePlatformOrders: false },
+            limits: {},
+            targets: {},
+            params: { mode: 'fixed_price', value: 10000, applyToAddons: false },
+          },
+        ],
+      },
+    }),
+  );
+  const cleanup = await seedCatalog(page, OFFER_CATALOG);
+  try {
+    await page.evaluate(() => document.documentElement.classList.add('dark'));
+    const menu = page.getByTestId('pos-card-layout-menu');
+    const cards = page.getByTestId('pos-product-card');
+    const change = async (apply: () => Promise<void>) => {
+      await page.getByTestId('pos-card-layout-button').click();
+      await expect(menu).toBeVisible();
+      await apply();
+      await page.keyboard.press('Escape');
+      await expect(menu).toBeHidden();
+    };
+    // Everything the cashier reads must end inside the card, which clips the rest.
+    const cutOff = () =>
+      cards.evaluateAll((elements) =>
+        elements.flatMap((card) => {
+          const box = card.getBoundingClientRect();
+          return [...card.querySelectorAll('span, p, h3')]
+            .filter((node) => node.childElementCount === 0 || node.matches('[data-testid]'))
+            .filter((node) => !node.matches('[data-testid="pos-product-offer-until"]'))
+            .filter((node) => {
+              const r = node.getBoundingClientRect();
+              return r.width > 0 && (r.left < box.left - 1 || r.right > box.right + 1);
+            })
+            .map((node) => `${card.querySelector('h3')?.textContent}: ${node.textContent}`);
+        }),
+      );
+    const shortenedLabels = () =>
+      page.getByTestId('pos-product-offer-amount').evaluateAll(
+        (labels) =>
+          labels.filter((label) => {
+            const text = label.firstElementChild as HTMLElement;
+            return text.scrollWidth > text.clientWidth;
+          }).length,
+      );
+
+    await change(() => menu.getByRole('switch', { name: 'Show pictures' }).click());
+    await expect(page.getByTestId('pos-product-offer-badge')).toHaveCount(5);
+
+    for (const shape of ['rectangle', 'square', 'tall']) {
+      await change(() => menu.getByTestId(`pos-card-shape-${shape}`).click());
+      for (const columns of ['3', '4', '5', '6', '8']) {
+        await change(() => menu.getByRole('button', { name: columns, exact: true }).click());
+        expect(await cutOff(), `${shape}, ${columns} per row`).toEqual([]);
+        if (Number(columns) <= 5) {
+          expect(await shortenedLabels(), `${shape}, ${columns} per row: full label`).toBe(0);
+        }
+        const priceSizes = await page
+          .getByTestId('pos-product-offer-price')
+          .first()
+          .evaluate((price) =>
+            [price, price.previousElementSibling!].map((node) =>
+              parseFloat(getComputedStyle(node).fontSize),
+            ),
+          );
+        expect(priceSizes[0], 'the offer price is the larger one').toBeGreaterThan(priceSizes[1]);
+        const offsets = await cards.evaluateAll((elements) =>
+          elements.map((card) =>
+            Math.round(
+              card.querySelector('[data-testid="pos-product-text-tile"]')!.getBoundingClientRect()
+                .top - card.getBoundingClientRect().top,
+            ),
+          ),
+        );
+        expect(new Set(offsets).size, 'tiles start at the same height').toBe(1);
+        if (columns === '4') await shot(page, `8-offers-${shape}-4-per-row`);
+        if (columns === '8') await shot(page, `8-offers-${shape}-8-per-row`);
+      }
+    }
+
+    await change(() => menu.getByRole('button', { name: 'Auto' }).click());
+    await change(() => menu.getByTestId('pos-card-shape-rows').click());
+    expect(await cutOff(), 'rows').toEqual([]);
+    await shot(page, '9-offers-rows');
   } finally {
     await cleanup();
   }
